@@ -16,7 +16,7 @@ from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import phonetic
+from . import hebrew_numbers, phonetic, waypoints
 from .airport import GROUND_ZONES, ZONES, Airport, load_points
 from .config import ROOT
 from .transcribe import llm_client, log_usage
@@ -72,6 +72,8 @@ def _knowledge() -> str:
         "AIRPORT KNOWLEDGE (AIP Herzlia, Oct 2025): elevation 121 ft; runway 10/28 (903 m); the circuit is NORTH of the "
         "runway at 800 ft: left-hand for runway 10, right-hand for runway 28. Herzlia CTR is GND-2000 ft. "
         "Entry/exit reporting points (Hebrew / English = code): " + pts + ". Coastal legs are flown at 800/1200/1600 ft. "
+        "Bazra (בצרה) is the entry/exit point of the Herzliya CTR and is used constantly: 'at/over Bazra', 'inbound from Bazra' "
+        "(מבצרה), 'outbound to Bazra'; an ATC call containing 'בצהריים' (at noon) is probably בצרה mis-heard. "
         "Departures north of Shfayim and to Ganei Am / Ben Gurion need real-time controller approval ('Pluto West' coordination); "
         "with no contact before Shfayim the pilot holds. Traffic joining from Bazra at 2000 ft may be told to descend to 1500 ft by "
         "the Beit Berl line. Common phrases: טראפיק = traffic call, מגדל = tower, מסלול = runway, הקפה = circuit, "
@@ -100,6 +102,8 @@ the pilot reads it back with the short callsign ("1 SN" = number one, Sierra Nov
 - Hebrew radio words: קיבלתי = roger (received), חיובי/שלילי = affirm/negative, המתן = standby, תיקון = correction, \
 "שומעים?" / "קריא חמש" = radio check / readability. Numbers are spoken digit by digit; thousands as a unit ("אלף מאתיים" = \
 1200 ft). "לחץ" + four digits ("שתיים תשע שמונה שמונה") is the pressure setting (29.88 inHg): put it in qnh as heard.
+- Standard altitudes: 800, 1200, 1600 and 2000 (שמונה מאות, אלף מאתיים, אלף שש מאות, אלפיים) are the normal CVFR \
+altitudes in feet. When one of them is said it is an altitude (altitude_ft), never wind, QNH, heading or runway.
 - One recording often holds several calls in a row from different speakers (pilot call, tower reply, pilot readback); \
 describe the most informative one and mention the others in summary_en.
 - "RULE HINTS" in the input are computed by simple rules from the transcript and may be wrong; use them with the context.
@@ -262,11 +266,15 @@ class Tracker:
         t_new = now.astimezone()
         known = {k: len(v["history"]) for k, v in self.aircraft.items()}
         hint = phonetic.hints(row["text"], known)
+        wp = waypoints.hints(row["text"])
+        alts = sorted(set(hebrew_numbers.altitudes(row["text"])))
         return (f"AIRPORT STATE: {json.dumps(airport, ensure_ascii=False)}\n"
                 f"ACTIVE AIRCRAFT: {json.dumps(active, ensure_ascii=False)}\n"
                 f"RECENT TRANSMISSIONS (oldest first):\n" + ("\n".join(lines) or "(none)") +
                 f"\n\nNEW TRANSMISSION [{row['id'][-7:-1]}] {t_new:%H:%M:%S}{gap_new}:\n{row['text']}"
-                + (f"\nRULE HINTS (callsign candidates): {hint}" if hint else ""))
+                + (f"\nRULE HINTS (callsign candidates): {hint}" if hint else "")
+                + (f"\nRULE HINTS (reporting points mentioned): {wp}" if wp else "")
+                + (f"\nRULE HINTS (standard altitudes mentioned, in feet): {', '.join(map(str, alts))}" if alts else ""))
 
     def extract(self, row: dict, api=None) -> dict:
         api = api or llm_client(self.cfg)
@@ -285,6 +293,12 @@ class Tracker:
         ex = self.extract(row, api)
         known = {k: len(v["history"]) for k, v in self.aircraft.items()}
         ex["callsign"] = phonetic.validate(ex.get("callsign"), row["text"], known) or phonetic.fallback(row["text"], known)
+        if not ex.get("position_point"):
+            ex["position_point"] = waypoints.fallback(row["text"])         # an unambiguous spelled point the LLM left blank
+        if ex.get("altitude_ft") is None:
+            alts = set(hebrew_numbers.altitudes(row["text"]))
+            if len(alts) == 1:                                              # exactly one standard altitude was said
+                ex["altitude_ft"] = float(alts.pop())
         rec = {k: row[k] for k in ("id", "ts_utc", "ts_local", "duration_s", "audio", "text")} | ex
         path = self._log_dir() / f"{row['id'][:10]}.picture.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)

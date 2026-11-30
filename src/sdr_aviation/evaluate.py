@@ -18,38 +18,7 @@ from .transcribe import build_prompt, client
 LABELS = ROOT / "data/eval/labels.jsonl"
 
 
-_DIGITS = {"אפס": "0", "אחד": "1", "אחת": "1", "שתיים": "2", "שניים": "2", "שתי": "2", "שלוש": "3", "שלושה": "3",
-           "ארבע": "4", "ארבעה": "4", "חמש": "5", "חמישה": "5", "שש": "6", "שישה": "6", "שבע": "7", "שבעה": "7",
-           "שמונה": "8", "תשע": "9", "תשעה": "9"}
-_HUNDREDS = {"מאה": 100, "מאתיים": 200, "מאתים": 200}
-
-
-def _numbers(toks: list[str]) -> list[str]:
-    """Spoken Hebrew numbers -> digits: "אחד אפס" -> "10", "אלף מאתיים" -> "1200", "שלוש מאות" -> "300"."""
-    out: list[str] = []
-    i = 0
-    while i < len(toks):
-        t = toks[i]
-        if t == "אלף":
-            val, i = 1000, i + 1
-            if i < len(toks) and toks[i] in _HUNDREDS:
-                val, i = val + _HUNDREDS[toks[i]], i + 1
-            elif i + 1 < len(toks) and toks[i] in _DIGITS and toks[i + 1] == "מאות":
-                val, i = val + int(_DIGITS[toks[i]]) * 100, i + 2
-            out.append(str(val))
-        elif t in _DIGITS and i + 1 < len(toks) and toks[i + 1] == "מאות":
-            out.append(str(int(_DIGITS[t]) * 100))
-            i += 2
-        elif t in _DIGITS:
-            digits = ""
-            while i < len(toks) and toks[i] in _DIGITS:
-                digits += _DIGITS[toks[i]]
-                i += 1
-            out.append(digits)
-        else:
-            out.append(t)
-            i += 1
-    return out
+from .hebrew_numbers import numbers as _numbers
 
 
 def words(text: str) -> list[str]:

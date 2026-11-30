@@ -91,3 +91,26 @@ def test_blank_callsign_is_filled_from_a_clear_spelled_callsign(tmp_path):
     t, _ = make(tmp_path)
     t.ingest(row(1, "צ'רלי וויסקי קילו עם הרוח"), FakeAPI({"callsign": None, "phase": "circuit"}))
     assert t.snapshot()["aircraft"][0]["callsign"] == "CWK"
+
+
+def test_blank_position_point_is_filled_from_an_unambiguous_spelled_point(tmp_path):
+    t, _ = make(tmp_path)
+    api = FakeAPI({"callsign": "CWK", "phase": "inbound", "position_point": None})
+    t.ingest(row(1, "צ'רלי וויסקי קילו מעל בצרה"), api)
+    assert t.snapshot()["aircraft"][0]["position_label"] == "Bazra"
+    assert "reporting points mentioned): BAZRA" in api.prompts[0]
+
+
+def test_uncertain_mishearing_is_only_a_hint(tmp_path):
+    t, _ = make(tmp_path)
+    api = FakeAPI({"callsign": "CYS", "phase": "inbound", "position_point": None})
+    t.ingest(row(1, "צ'רלי יאנקי סיירה בצהריים"), api)
+    assert "uncertain" in api.prompts[0] and t.snapshot()["aircraft"][0].get("position_label") is None
+
+
+def test_standard_altitude_fills_a_blank_altitude_and_reaches_the_prompt(tmp_path):
+    t, _ = make(tmp_path)
+    api = FakeAPI({"callsign": "CWK", "phase": "airborne", "altitude_ft": None})
+    t.ingest(row(1, "צ'רלי וויסקי קילו שומר גובה אלף מאתיים"), api)
+    assert t.snapshot()["aircraft"][0]["altitude_ft"] == 1200
+    assert "standard altitudes mentioned, in feet): 1200" in api.prompts[0]
