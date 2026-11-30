@@ -160,6 +160,14 @@ class Tracker:
         self.feed: deque[dict] = deque(maxlen=400)
         self._load()
 
+    def reset(self) -> None:
+        """Forget everything (used when a replay restarts)."""
+        with self.lock:
+            self.aircraft.clear()
+            self.feed.clear()
+            self.airport.update(runway_in_use=None, runway_ts=None, wind=None, qnh=None, ops=[])
+            self.version += 1
+
     # ---- persistence ----------------------------------------------------
     def _log_dir(self) -> Path:
         return self.root / self.cfg["storage"]["log_dir"]
@@ -296,7 +304,7 @@ class Tracker:
             return {
                 "version": self.version,
                 "now": self.clock().isoformat(timespec="seconds"),
-                "replay": self.replay,
+                "replay": self.replay() if callable(self.replay) else self.replay,
                 "airport": {**self.airport, "icao": self.ap.cfg["icao"], "lat": self.ap.lat, "lon": self.ap.lon,
                             "runway": self.ap.runway_line(), "runway_ids": self.ap.ids,
                             "frequency": self.cfg["radio"]["frequency_mhz"],
