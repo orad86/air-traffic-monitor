@@ -1,0 +1,269 @@
+"""Session-aware aerial picture.
+
+Every transcript goes to an LLM together with the *current state* (active aircraft, airport
+status) and the last few transmissions, so it can tell which call belongs to which aircraft and
+what runway/operations are in force. The LLM's structured answer is applied to the state; the
+answers are also appended to data/log/YYYY-MM-DD.picture.jsonl so the state can be rebuilt by
+replaying that file (no LLM needed).
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+from collections import deque
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from .airport import GROUND_ZONES, ZONES, Airport, load_points
+from .config import ROOT
+from .transcribe import client, log_usage
+
+PHASES = ["parked", "taxiing", "holding", "takeoff", "departing", "circuit", "inbound",
+          "landing", "airborne", "unknown"]
+
+
+POINTS = load_points()
+
+
+def _nullable(t, enum=None):
+    d = {"type": [t, "null"]}
+    if enum:
+        d["enum"] = enum + [None]
+    return d
+
+
+SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["speaker", "callsign", "reply_to", "intent", "summary_en", "phase", "zone", "position_point", "runway",
+                 "circuit_side", "distance_nm", "altitude_ft", "origin", "destination", "aircraft_type",
+                 "position_note", "runway_in_use", "wind", "qnh", "airport_ops", "confidence"],
+    "properties": {
+        "speaker": {"type": "string", "enum": ["aircraft", "tower", "unknown"]},
+        "callsign": _nullable("string"),
+        "reply_to": _nullable("string"),
+        "intent": {"type": "string"},
+        "summary_en": {"type": "string"},
+        "phase": _nullable("string", PHASES),
+        "zone": _nullable("string", ZONES),
+        "position_point": _nullable("string", list(POINTS)),
+        "runway": _nullable("string"),
+        "circuit_side": _nullable("string", ["left", "right"]),
+        "distance_nm": _nullable("number"),
+        "altitude_ft": _nullable("number"),
+        "origin": _nullable("string"),
+        "destination": _nullable("string"),
+        "aircraft_type": _nullable("string"),
+        "position_note": _nullable("string"),
+        "runway_in_use": _nullable("string"),
+        "wind": _nullable("string"),
+        "qnh": _nullable("string"),
+        "airport_ops": _nullable("string"),
+        "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
+    },
+}
+
+def _knowledge() -> str:
+    pts = "; ".join(f"{p['he']} / {p['en']} = {p['id']}" for p in POINTS.values())
+    return (
+        "AIRPORT KNOWLEDGE (AIP Herzlia, Oct 2025): elevation 121 ft; runway 10/28 (903 m); the circuit is NORTH of the "
+        "runway at 800 ft: left-hand for runway 10, right-hand for runway 28. Herzlia CTR is GND-2000 ft. "
+        "Entry/exit reporting points (Hebrew / English = code): " + pts + ". Coastal legs are flown at 800/1200/1600 ft. "
+        "Departures north of Shfayim and to Ganei Am / Ben Gurion need real-time controller approval ('Pluto West' coordination); "
+        "with no contact before Shfayim the pilot holds. Traffic joining from Bazra at 2000 ft may be told to descend to 1500 ft by "
+        "the Beit Berl line. Common phrases: טראפיק = traffic call, מגדל = tower, מסלול = runway, הקפה = circuit, "
+        "רוח = wind, ריתוק/המתנה = hold, נחיתה = landing, המראה = takeoff, מונית/הסעה = taxi.\n"
+    )
+
+
+SYSTEM = _knowledge() + """You maintain the live air picture for Herzliya airport (LLHZ, runway 10/28, Israel) from radio \
+transcripts of its tower frequency. Transcripts are machine-made from noisy Hebrew speech with English \
+terms, so expect errors and fragments; use context to repair them.
+
+For each NEW TRANSMISSION fill the fields. You get the current state and recent transmissions so you can \
+tell who is calling and what a reply refers to.
+
+Rules:
+- speaker: "tower" for the controller/ground station, "aircraft" for a pilot.
+- callsign: the aircraft the transmission is from (pilot) or addressed to (tower), as 3 uppercase letters, the \
+last letters of a 4X- registration (phonetic "Charlie Sierra November"/"צ'רלי סיירה נובמבר" -> "CSN"). \
+If it matches an aircraft in the state (even with garbled letters, same flight, tower reply to its last call) \
+use EXACTLY that aircraft's callsign. Use null when it is a general call (e.g. traffic call, broadcast) or \
+you cannot tell. Never invent one.
+- reply_to: id of the earlier transmission this one answers, else null.
+- intent: short English phrase (inbound, request taxi, ready for departure, cleared takeoff, report downwind, \
+readback, landing clearance, runway vacated, ...).
+- position_point: the reporting point (code) the aircraft is at, over, abeam or reports; null if none.
+- phase/zone/runway/circuit_side/distance_nm/altitude_ft/origin/destination/aircraft_type/position_note: only \
+what this transmission says or clearly implies about that aircraft; null otherwise. zone is relative to \
+the airport (apron, taxiway, holding_point, runway, departure, crosswind, downwind, base, final, inbound, \
+outbound, overhead). altitude_ft in feet (a pilot may say altitude as "one thousand"); distance in nautical miles.
+- runway: runway number mentioned for this aircraft (10 or 28; the old numbers 11/29 mean 10/28).
+- runway_in_use: set only when the tower states the runway in use or active runway/landing direction, or a \
+pilot is clearly told to land/depart on it; else null.
+- wind, qnh: only if stated (e.g. "280/10", "1014").
+- airport_ops: ramp, taxiway, holding point, vehicles, closures, sweeper, parachute/helicopter activity, \
+or other airport operations mentioned; else null.
+- confidence: how sure you are of callsign and meaning. If the transcript is fragmentary or does not make \
+aviation sense, say so in summary_en, set confidence "low" and leave the structured fields null: do not \
+invent clearances, positions or altitudes that the words do not support.
+Answer only with the JSON object."""
+
+
+def norm_callsign(s) -> str | None:
+    if not s:
+        return None
+    t = re.sub(r"[^A-Z0-9]", "", str(s).upper())
+    if t.startswith("4X") and len(t) > 2:
+        t = t[2:]
+    return t or None
+
+
+def _parse(ts: str) -> datetime:
+    return datetime.fromisoformat(ts)
+
+
+class Tracker:
+    def __init__(self, cfg: dict, root: Path = ROOT):
+        self.cfg, self.root = cfg, root
+        self.ap = Airport(cfg["airport"])
+        self.lock = threading.RLock()
+        self.version = 0
+        self.aircraft: dict[str, dict] = {}
+        self.airport = {"runway_in_use": None, "runway_ts": None, "wind": None, "qnh": None, "ops": []}
+        self.feed: deque[dict] = deque(maxlen=400)
+        self._load()
+
+    # ---- persistence ----------------------------------------------------
+    def _log_dir(self) -> Path:
+        return self.root / self.cfg["storage"]["log_dir"]
+
+    def _load(self) -> None:
+        for p in sorted(self._log_dir().glob("????-??-??.picture.jsonl")):
+            for line in p.read_text(encoding="utf-8").splitlines():
+                if line:
+                    self._apply(json.loads(line))
+
+    # ---- state update (pure, no LLM) ------------------------------------
+    def _apply(self, rec: dict) -> None:
+        with self.lock:
+            ts = rec["ts_utc"]
+            cs = norm_callsign(rec.get("callsign"))
+            rid = self.ap.norm_runway(rec.get("runway_in_use"))
+            if rid:
+                self.airport["runway_in_use"], self.airport["runway_ts"] = rid, ts
+            for k in ("wind", "qnh"):
+                if rec.get(k):
+                    self.airport[k] = rec[k]
+            if rec.get("airport_ops"):
+                self.airport["ops"] = (self.airport["ops"] + [{"ts": ts, "id": rec["id"], "text": rec["airport_ops"]}])[-30:]
+
+            if cs:
+                ac = self.aircraft.setdefault(cs, {"callsign": cs, "history": []})
+                ac["last_seen"] = ts
+                ac["intent"] = rec.get("intent")
+                ac["history"] = (ac["history"] + [rec["id"]])[-60:]
+                for k_src, k_dst in (("phase", "phase"), ("zone", "zone"), ("position_point", "point"), ("altitude_ft", "altitude_ft"),
+                                     ("origin", "origin"), ("destination", "destination"),
+                                     ("aircraft_type", "aircraft_type"), ("position_note", "position_note"),
+                                     ("circuit_side", "circuit_side")):
+                    if rec.get(k_src) is not None:
+                        ac[k_dst] = rec[k_src]
+                run = self.ap.norm_runway(rec.get("runway")) or rid
+                if run:
+                    ac["runway"] = run
+                pt = POINTS.get(rec.get("position_point") or "")
+                if pt:
+                    ac["lat"], ac["lon"], ac["pos_ts"] = pt["lat"], pt["lon"], ts
+                    ac["position_label"] = pt["en"]
+                elif rec.get("zone"):
+                    ac.pop("position_label", None)
+                    pos = self.ap.locate(rec["zone"], ac.get("runway") or self.airport["runway_in_use"],
+                                         rec.get("circuit_side") or ac.get("circuit_side"), rec.get("distance_nm"))
+                    if pos:
+                        ac["lat"], ac["lon"], ac["pos_ts"] = pos[0], pos[1], ts
+                ac["on_ground"] = ac.get("zone") in GROUND_ZONES if ac.get("zone") else ac.get("phase") in ("parked", "taxiing", "holding")
+                if ac["on_ground"] and rec.get("altitude_ft") is None:
+                    ac.pop("altitude_ft", None)   # a stale airborne altitude must not stick to a parked/taxiing aircraft
+
+            self.feed.append({k: rec.get(k) for k in (
+                "id", "ts_utc", "ts_local", "duration_s", "audio", "text", "speaker", "callsign", "reply_to",
+                "intent", "summary_en", "confidence")} | {"callsign": cs})
+            self.version += 1
+
+    # ---- LLM -------------------------------------------------------------
+    def _context(self, row: dict) -> str:
+        now = _parse(row["ts_utc"])
+        pc = self.cfg["picture"]
+        horizon = now - timedelta(minutes=pc["active_min"])
+        with self.lock:
+            active = []
+            for ac in self.aircraft.values():
+                if _parse(ac["last_seen"]) >= horizon:
+                    age = int((now - _parse(ac["last_seen"])).total_seconds())
+                    active.append({k: v for k, v in {
+                        "callsign": ac["callsign"], "seen_s_ago": age, "phase": ac.get("phase"),
+                        "zone": ac.get("zone"), "point": ac.get("point"), "runway": ac.get("runway"), "altitude_ft": ac.get("altitude_ft"),
+                        "from": ac.get("origin"), "to": ac.get("destination"), "type": ac.get("aircraft_type"),
+                        "last_intent": ac.get("intent")}.items() if v is not None})
+            a = self.airport
+            airport = {k: v for k, v in {"runway_in_use": a["runway_in_use"], "wind": a["wind"], "qnh": a["qnh"],
+                                         "recent_ops": [o["text"] for o in a["ops"][-5:]]}.items() if v}
+            recent = list(self.feed)[-pc["recent_tx"]:]
+        lines, prev = [], None
+        for f in recent:
+            t = _parse(f["ts_utc"]).astimezone()
+            gap = f"+{int((_parse(f['ts_utc']) - prev).total_seconds())}s" if prev else ""
+            prev = _parse(f["ts_utc"])
+            who = f["speaker"] + (f" {f['callsign']}" if f.get("callsign") else "")
+            lines.append(f"[{f['id'][-7:-1]}] {t:%H:%M:%S} {gap} {who}: {f['text']}")
+        gap_new = f" ({int((now - prev).total_seconds())}s after previous)" if prev else ""
+        t_new = now.astimezone()
+        return (f"AIRPORT STATE: {json.dumps(airport, ensure_ascii=False)}\n"
+                f"ACTIVE AIRCRAFT: {json.dumps(active, ensure_ascii=False)}\n"
+                f"RECENT TRANSMISSIONS (oldest first):\n" + ("\n".join(lines) or "(none)") +
+                f"\n\nNEW TRANSMISSION [{row['id'][-7:-1]}] {t_new:%H:%M:%S}{gap_new}:\n{row['text']}")
+
+    def extract(self, row: dict, api=None) -> dict:
+        api = api or client()
+        model = os.environ.get("EXTRACT_MODEL", "gpt-5.4-mini")
+        r = api.chat.completions.create(
+            model=model,
+            messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": self._context(row)}],
+            response_format={"type": "json_schema", "json_schema": {"name": "transmission", "strict": True, "schema": SCHEMA}},
+        )
+        u = getattr(r, "usage", None)
+        log_usage("picture", model, tokens=getattr(u, "total_tokens", None))
+        return json.loads(r.choices[0].message.content)
+
+    def ingest(self, row: dict, api=None) -> dict:
+        """Analyse one transcribed transmission, update the picture, and log the analysis."""
+        ex = self.extract(row, api)
+        rec = {k: row[k] for k in ("id", "ts_utc", "ts_local", "duration_s", "audio", "text")} | ex
+        path = self._log_dir() / f"{row['id'][:10]}.picture.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        self._apply(rec)
+        return rec
+
+    # ---- view -------------------------------------------------------------
+    def snapshot(self) -> dict:
+        with self.lock:
+            usage = 0
+            up = self._log_dir() / "usage.jsonl"
+            if up.exists():
+                today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                usage = sum(1 for l in up.read_text().splitlines() if f'"ts": "{today}' in l)
+            return {
+                "version": self.version,
+                "now": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "airport": {**self.airport, "icao": self.ap.cfg["icao"], "lat": self.ap.lat, "lon": self.ap.lon,
+                            "runway": self.ap.runway_line(), "runway_ids": self.ap.ids,
+                            "points": list(POINTS.values())},
+                "aircraft": sorted((dict(a) for a in self.aircraft.values()), key=lambda a: a["last_seen"], reverse=True),
+                "feed": list(self.feed),
+                "api_calls_today": usage,
+            }

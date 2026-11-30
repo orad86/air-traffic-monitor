@@ -90,8 +90,70 @@ def transcribe_log() -> None:
         typer.echo(f"{row['ts_local'][11:19]}  {row['text']}")
 
 
+def _fmt(rec: dict) -> str:
+    who = rec["speaker"] + (f" {rec['callsign']}" if rec.get("callsign") else "")
+    bits = [b for b in (rec.get("phase"), rec.get("zone"), f"rwy {rec['runway']}" if rec.get("runway") else None,
+                        f"{rec['altitude_ft']:.0f}ft" if rec.get("altitude_ft") else None) if b]
+    return f"   [{who}] {rec['summary_en']}  ({', '.join(bits)})" + ("  [RWY IN USE " + rec["runway_in_use"] + "]" if rec.get("runway_in_use") else "")
+
+
+@app.command("analyze-log")
+def analyze_log() -> None:
+    """Build the air picture from transcripts that have not been analysed yet (oldest first)."""
+    from .picture import Tracker
+    from .pipeline import pending_picture
+
+    cfg = config.load()
+    tracker = Tracker(cfg)
+    todo = pending_picture(cfg)
+    typer.echo(f"{len(todo)} transcript(s) to analyse")
+    for row in todo:
+        typer.echo(f"{row['ts_local'][11:19]}  {row['text']}")
+        typer.echo(_fmt(tracker.ingest(row)))
+
+
+def _serve(tracker, host: str, port: int) -> None:
+    import uvicorn
+
+    from .web.app import create_app
+
+    uvicorn.run(create_app(tracker), host=host, port=port, log_level="warning")
+
+
 @app.command()
-def run() -> None:
-    """Capture + transcribe + dashboard (arrives in later steps)."""
-    typer.echo("Not implemented yet: see issues #2-#4.")
-    raise typer.Exit(1)
+def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
+    """Dashboard only: shows everything already analysed (no radio)."""
+    from .picture import Tracker
+
+    typer.echo(f"Dashboard on http://{host}:{port}")
+    _serve(Tracker(config.load()), host, port)
+
+
+@app.command()
+def run(host: str = "127.0.0.1", port: int = 8000) -> None:
+    """Everything: capture -> transcribe -> air picture -> dashboard."""
+    import threading
+
+    from .capture import run_capture
+    from .picture import Tracker
+    from .pipeline import Worker
+
+    cfg = config.load()
+    tracker = Tracker(cfg)
+
+    def on_result(rec: dict) -> None:
+        typer.echo(_fmt(rec) if rec.get("_analysed") else f"   {rec['ts_local'][11:19]}  {rec['text']}")
+
+    worker = Worker(cfg, on_result=on_result,
+                    on_error=lambda e, err: typer.echo(f"   failed for {e['audio']}: {err}", err=True),
+                    tracker=tracker)
+
+    def listen() -> None:
+        try:
+            run_capture(cfg, lambda e: (typer.echo(f"{e['ts_local']}  {e['duration_s']:.1f}s  {e['audio']}"), worker.submit(e)))
+        except Exception as err:
+            typer.echo(f"Radio stopped: {err}", err=True)
+
+    threading.Thread(target=listen, daemon=True).start()
+    typer.echo(f"Listening on {config.radio(cfg).frequency_mhz} MHz. Dashboard: http://{host}:{port}  (Ctrl-C to stop)")
+    _serve(tracker, host, port)

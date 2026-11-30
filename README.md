@@ -2,7 +2,7 @@
 
 Experiments with an RTL-SDR dongle for aviation: monitor LLHZ (Herzliya) 125.6 MHz, record each transmission, transcribe it (Hebrew + English callsigns), and show reported aircraft positions on a live map.
 
-Status: setup, `calibrate`, `capture` and transcription done. Dashboard is tracked in issue #4.
+Status: setup, capture, transcription and the live air-picture dashboard are done.
 
 ## Install (macOS, Apple Silicon)
 
@@ -17,6 +17,9 @@ cp .env.example .env          # add OPENAI_API_KEY (needed from step 3)
 
 ```sh
 uv run sdr-aviation calibrate            # live level / noise floor; wait for or key a transmission
+uv run sdr-aviation run                 # everything: listen -> transcribe -> air picture -> dashboard at http://127.0.0.1:8000
+uv run sdr-aviation serve               # dashboard only (shows what is already logged)
+uv run sdr-aviation analyze-log         # build the picture from transcripts not yet analysed
 uv run sdr-aviation capture             # save every transmission (Ctrl-C to stop; --seconds N to limit)
 uv run sdr-aviation transcribe-log      # transcribe captured clips that have no transcript yet
 uv run sdr-aviation transcribe FILE.wav  # transcribe one file (not logged)
@@ -36,3 +39,11 @@ Settings live in [config.toml](config.toml): frequency, tuner gain, PPM correcti
 ## Antenna tips
 
 Extend each whip element to about 58–61 cm (quarter wave at 122 MHz), vertical, near a window. Find PPM error with `rtl_test -p` and set `ppm` in config.toml.
+
+## Air picture and dashboard
+
+`run` sends every transcript, one at a time and in order, to an LLM (`EXTRACT_MODEL`, default `gpt-5.4-mini`) together with its **session memory**: the current state (active aircraft with phase/position/altitude/route, runway in use, wind, QNH, recent airport operations) and the last 12 transmissions. That is how it tells which call belongs to which aircraft, who a reply is for, and which runway is active. Aircraft not heard for 30 minutes drop out of the prompt; everything stays in the logs. Each analysis is appended to `data/log/YYYY-MM-DD.picture.jsonl`, and the state is rebuilt from those files on restart (no LLM needed).
+
+The dashboard has a map (runway, reporting points, aircraft markers that fade after 5 min and disappear after 15), an **Aircraft** tab (a card and conversation thread per aircraft), a **Tower** tab (runway in use, wind, QNH, airport operations, tower calls) and **All transmissions**; every line has a play button. Positions come from what is *said* (circuit leg, runway, reporting point), so they are approximate: see [docs/llhz-reference.md](docs/llhz-reference.md) for the chart data used and `[airport]` in config.toml for the geometry.
+
+**Frequency note:** the AIP charts list Herzliya TWR 122.20, CPT 121.70 and 129.40, not 125.6. This project listens on 125.6 because that is where Herzliya traffic was heard; what 125.6 is exactly is unverified.

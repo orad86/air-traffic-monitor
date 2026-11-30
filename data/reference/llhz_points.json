@@ -1,0 +1,93 @@
+{
+ "source": "Names/selection: AIP Herzlia Appendix C (02 Oct 2025). Coordinates: ai-aero-tools vfr-waypoints-il.ts",
+ "points": [
+  {
+   "id": "APOLN",
+   "he": "אפולוניה",
+   "en": "Apollonia",
+   "reporting": "on-request",
+   "lat": 32.191111,
+   "lon": 34.797222
+  },
+  {
+   "id": "ARENA",
+   "he": "ארנה",
+   "en": "Arena",
+   "reporting": "on-request",
+   "lat": 32.164722,
+   "lon": 34.785556
+  },
+  {
+   "id": "BAZRA",
+   "he": "בצרה",
+   "en": "Bazra",
+   "reporting": "mandatory",
+   "lat": 32.218611,
+   "lon": 34.8825
+  },
+  {
+   "id": "DEROR",
+   "he": "בני דרור",
+   "en": "Bnei Dror",
+   "reporting": "mandatory",
+   "lat": 32.257222,
+   "lon": 34.891111
+  },
+  {
+   "id": "GNYAM",
+   "he": "גני עם",
+   "en": "Ganei Am",
+   "reporting": "mandatory",
+   "lat": 32.150278,
+   "lon": 34.894167
+  },
+  {
+   "id": "HTZUK",
+   "he": "הצוק",
+   "en": "HaTzuk",
+   "reporting": "mandatory",
+   "lat": 32.145556,
+   "lon": 34.778333
+  },
+  {
+   "id": "KNTRY",
+   "he": "קאנטרי קלאב",
+   "en": "Country Club",
+   "reporting": "mandatory",
+   "lat": 32.140833,
+   "lon": 34.801389
+  },
+  {
+   "id": "PARDS",
+   "he": "פרדס",
+   "en": "Pardes",
+   "reporting": "mandatory",
+   "lat": 32.102778,
+   "lon": 34.847778
+  },
+  {
+   "id": "ROKCH",
+   "he": "רוקח",
+   "en": "Rokach",
+   "reporting": "on-request",
+   "lat": 32.1025,
+   "lon": 34.803611
+  },
+  {
+   "id": "SFAIM",
+   "he": "שפיים",
+   "en": "Shfayim",
+   "reporting": "mandatory",
+   "lat": 32.210556,
+   "lon": 34.807222
+  },
+  {
+   "id": "VINGT",
+   "he": "וינגייט",
+   "en": "Wingate",
+   "reporting": "on-request",
+   "lat": 32.255556,
+   "lon": 34.816944
+  }
+ ]
+}
