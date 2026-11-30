@@ -75,3 +75,16 @@ The radio traffic is structured, and that is built into three places:
 - **Analysis rules** ([picture.py](src/sdr_aviation/picture.py)): start/end-of-call rule for tower vs pilot, wind comes with takeoff/landing clearances, "1-0"/"2-8" right after "runway" is the runway and never wind or altitude. Rule hints are appended to each transmission sent to the LLM.
 
 On 8 hand-picked clips the domain prompt made repeated transcriptions agree on the callsign (e.g. "Charlie Whiskey Kilo" both times instead of different words), and the analysis resolved callsigns it previously missed. This was judged by consistency, not against ground truth, and the prompt can bias the model toward "Charlie": confirm with `label` + `eval`.
+
+## Transcription models compared (Nov 2026, 7 labelled clips, mean word error; noise about +-5-8 points)
+
+| Model | Error | Notes |
+|---|---|---|
+| `gpt-4o-transcribe` + domain prompt (**used**) | ~70-73% | first call of a clip usually right, later calls often lost |
+| `gpt-transcribe` (newer, Jul 2026) | 90-95% | returns empty text when given the prompt; works with `language="he"` only |
+| `gpt-4o-mini-transcribe` (also the 2025-12-15 version) | 340-400% | repeats the prompt back on weak audio |
+| `gpt-4o-transcribe-diarize` | not scored | no prompt allowed, guessed English without a language hint |
+| `gpt-audio-1.5` (audio chat model, long instruction) | 94-224% | best structure on multi-call clips (even found CXF in 071305) but often refuses, returns nothing or invents words |
+| local ivrit.ai Whisper turbo | much worse | frequent "תודה רבה" hallucinations |
+
+Without the domain prompt the same model scores 95-100%. Cutting clips at pauses, loudness normalisation, band-pass filtering and listing recently active callsigns did not help. `uv run sdr-aviation eval` reproduces the variant comparison.
