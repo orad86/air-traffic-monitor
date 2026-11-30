@@ -26,12 +26,18 @@ def client():
     return OpenAI()
 
 
+PROMPT_ALPHABET = ("צ'רלי, וויסקי, קילו, דלתא, ג'ולייט, סיירה, נובמבר, יאנקי, פוקסטרוט, אוסקר, ויקטור, פאפא, "
+                   "גולף, אלפא, ברבו, הוטל, אינדיה, לימה, מייק, רומיאו, טנגו, יוניפורם, זולו, אקו, קוויבק, אקס-ריי")
+
+
 def build_prompt() -> str:
-    """Vocabulary hint only. No example callsigns: on weak audio the model tends to echo or invent what the prompt shows."""
+    """Vocabulary and conventions only. No example calls: on weak audio the model echoes or invents what the prompt shows."""
     return (
         "תעבורת רדיו של בקרת תעופה בשדה התעופה הרצליה (LLHZ), בעברית עם מונחים באנגלית. "
-        "Herzliya tower and VFR aircraft: runway 10 / 28, downwind, base, final, touch and go, full stop, "
-        "circuit, traffic, wind, QNH, taxi, holding point."
+        "סימן הקריאה של מטוס הוא שלוש אותיות באלפבית הפונטי, לרוב מתחיל ב'צ'רלי', ולפעמים רק שתי האותיות האחרונות. "
+        f"האלפבית: {PROMPT_ALPHABET}. "
+        "מסלול אחד אפס (1-0) או שתיים שמונה (2-8). רוח, המראה, נחיתה, הסעה, הקפה, פיינל, בייס, דאונווינד, שמאל, ימין, "
+        "מותר לנחות, מותר להמריא, נקודת המתנה, QNH. Herzliya tower and VFR aircraft."
     )
 
 

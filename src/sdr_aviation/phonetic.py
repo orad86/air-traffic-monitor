@@ -1,0 +1,124 @@
+"""NATO phonetic alphabet as it comes out of a Hebrew/English speech model, and rule-based callsign detection.
+
+Callsigns at LLHZ are three phonetic letters (mostly starting with C = Charlie), often shortened to the last two
+(CWK -> "Whiskey Kilo"). Detection is fuzzy because the transcripts are noisy; results are *hints* for the LLM.
+"""
+from __future__ import annotations
+
+import difflib
+import re
+from dataclasses import dataclass
+
+# spellings seen / expected from Hebrew speech models (Hebrew script first, then English)
+ALPHABET: dict[str, list[str]] = {
+    "A": ["אלפא", "אלפה", "alfa", "alpha"], "B": ["ברבו", "בראבו", "bravo"],
+    "C": ["צרלי", "צארלי", "שרלי", "charlie", "charley"], "D": ["דלתא", "delta"],
+    "E": ["אקו", "אכו", "echo"], "F": ["פוקסטרוט", "פוקסטרוד", "פוקסטראט", "foxtrot"],
+    "G": ["גולף", "golf"], "H": ["הוטל", "הוטאל", "hotel"], "I": ["אינדיה", "אינדיא", "india"],
+    "J": ["גולייט", "גוליה", "גוליאט", "ג'ולייט", "ג'וליה", "juliet", "juliett"], "K": ["קילו", "kilo"],
+    "L": ["לימה", "ליימה", "lima"], "M": ["מייק", "מאיק", "mike"], "N": ["נובמבר", "november"],
+    "O": ["אוסקר", "oscar"], "P": ["פאפא", "פפה", "papa"], "Q": ["קוויבק", "קבק", "quebec"],
+    "R": ["רומיאו", "romeo"], "S": ["סיירה", "סירה", "sierra"], "T": ["טנגו", "tango"],
+    "U": ["יוניפורם", "יוניפרם", "uniform"], "V": ["ויקטור", "victor"], "W": ["וויסקי", "ויסקי", "whiskey", "whisky"],
+    "X": ["אקסריי", "אקס-ריי", "xray", "x-ray"], "Y": ["יאנקי", "ינקי", "yankee"], "Z": ["זולו", "zulu"],
+}
+_FORMS = {s: letter for letter, forms in ALPHABET.items() for s in forms}
+_STRIP = re.compile(r"[\"'’׳״,.;:!?()\[\]\-]")
+
+
+def _norm(tok: str) -> str:
+    return _STRIP.sub("", tok.lower().replace("'", ""))
+
+
+def letter_for(token: str, cutoff: float = 0.8) -> str | None:
+    t = _norm(token)
+    if len(t) < 3:
+        return None
+    if t in _FORMS:
+        return _FORMS[t]
+    m = difflib.get_close_matches(t, _FORMS, n=1, cutoff=cutoff)
+    return _FORMS[m[0]] if m else None
+
+
+def _garbled_charlie(token: str) -> bool:
+    t = _norm(token)
+    return len(t) >= 3 and t[0] in "צש" and difflib.SequenceMatcher(None, t, "צרלי").ratio() >= 0.5
+
+
+@dataclass
+class Candidate:
+    letters: str
+    at_start: bool      # within the first 3 words of the call
+    at_end: bool        # in the last 3 words and not at the start: a pilot answering
+
+    @property
+    def call(self) -> str:
+        return self.letters
+
+
+def candidates(text: str) -> list[Candidate]:
+    """Callsign-like runs of phonetic words in a transcript (3 letters, or the 2-letter short form)."""
+    out: list[Candidate] = []
+    for m in re.finditer(r"4\s*X\s*-?\s*([A-Za-z]{2,3})", text, re.I):
+        out.append(Candidate(m.group(1).upper(), m.start() < 12, len(text) - m.end() < 12))
+    toks = text.replace("\n", " ").split()
+    n = len(toks)
+    i = 0
+    while i < n:
+        run, j = [], i
+        while j < n and (L := letter_for(toks[j])):
+            run.append(L)
+            j += 1
+        if run:
+            letters = "".join(run)
+            if len(letters) > 3:                       # e.g. several callsigns back to back: keep the first 3
+                letters = letters[:3]
+            if len(letters) == 2 and i > 0 and _garbled_charlie(toks[i - 1]):
+                letters = "C" + letters                # callsigns mostly start with C: a mangled "Charlie" before 2 letters
+            if len(letters) >= 2 or letters == "C":
+                out.append(Candidate(letters, i < 3, n - j < 3 and i >= 3))
+        i = max(j, i + 1)
+    return out
+
+
+def resolve(cands: list[Candidate], known: dict[str, int]) -> list[tuple[str, str]]:
+    """Map candidates to known callsigns where possible. Returns (callsign, how) pairs, best first."""
+    res: list[tuple[str, str]] = []
+    for c in cands:
+        s = c.letters
+        if len(s) == 3 and s in known:
+            res.append((s, "known"))
+        elif len(s) == 2:
+            m = [k for k in known if k.endswith(s)]
+            res.append((m[0], "short form of known") if len(m) == 1 else (s, "short form, ambiguous" if m else "short form"))
+        elif len(s) == 3:
+            near = [k for k in known if sum(a != b for a, b in zip(k, s)) == 1]
+            res.append((near[0], f"close to known (heard {s})") if len(near) == 1 else (s, "new" if s[0] == "C" else "new, not starting with C"))
+    return res
+
+
+def hints(text: str, known: dict[str, int]) -> str:
+    """One line for the LLM prompt, or '' when nothing was detected."""
+    parts = []
+    for c, (call, how) in zip(candidates(text), resolve(candidates(text), known)):
+        pos = "end of call (usually the pilot answering)" if c.at_end and not c.at_start else "start of call" if c.at_start else "middle of call"
+        parts.append(f"{call} ({how}; {pos})")
+    return "; ".join(parts)
+
+
+def validate(callsign: str | None, text: str, known: dict[str, int]) -> str | None:
+    """Reject a callsign the transcript does not support (LLMs like to complete or invent letters).
+
+    Known aircraft are always accepted. Otherwise the letters must have been heard: equal to a detected run,
+    or its short form. If the model added letters that were not heard, fall back to what was heard."""
+    if not callsign:
+        return None
+    cs = re.sub(r"[^A-Z]", "", callsign.upper().replace("4X", ""))
+    if not cs:
+        return None
+    if cs in known:
+        return cs
+    heard = [c.letters for c in candidates(text)]
+    if any(cs == h or cs.endswith(h) for h in heard):
+        return cs
+    return heard[0] if heard else None

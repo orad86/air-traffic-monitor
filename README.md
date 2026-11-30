@@ -66,3 +66,12 @@ brew install whisper-cpp llama.cpp
 ```
 
 Measured on an M4 (Nov 2026), on ~80 real transmissions: the Hebrew Whisper turbo runs at ~0.2x real time but its text is much worse than the cloud on this noisy AM audio (frequent "תודה רבה" hallucinations, missed callsigns), so **transcription stays on the cloud by default**. Qwen3-4B with schema-constrained JSON returns valid output every time (~7 s per call) and rarely invents a runway, but agrees with the cloud analysis on speaker only ~50% and callsign ~17% (the cloud is not ground truth). Qwen3-1.7B without constrained JSON was unusable. Installing llama.cpp upgrades the shared `ggml` library; if `whisper-server` then fails with a missing `libggml` error, run `brew reinstall whisper-cpp`.
+
+## Domain knowledge used for accuracy
+
+The radio traffic is structured, and that is built into three places:
+- **Transcription prompt** ([transcribe.py](src/sdr_aviation/transcribe.py)): the NATO alphabet as spelled in Hebrew, "callsigns are three phonetic letters, mostly starting with Charlie, sometimes only the last two", runways "1-0"/"2-8" and the common phraseology. It lists vocabulary and conventions only, never sample calls.
+- **Rule-based callsign detector** ([phonetic.py](src/sdr_aviation/phonetic.py)): finds phonetic runs (fuzzy), maps 2-letter short forms to known aircraft (WK -> CWK), notes whether the callsign is at the start of the call or the end (end = usually the pilot answering), and rejects callsign letters the transcript does not support.
+- **Analysis rules** ([picture.py](src/sdr_aviation/picture.py)): start/end-of-call rule for tower vs pilot, wind comes with takeoff/landing clearances, "1-0"/"2-8" right after "runway" is the runway and never wind or altitude. Rule hints are appended to each transmission sent to the LLM.
+
+On 8 hand-picked clips the domain prompt made repeated transcriptions agree on the callsign (e.g. "Charlie Whiskey Kilo" both times instead of different words), and the analysis resolved callsigns it previously missed. This was judged by consistency, not against ground truth, and the prompt can bias the model toward "Charlie": confirm with `label` + `eval`.
