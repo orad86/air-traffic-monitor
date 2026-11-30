@@ -1,0 +1,97 @@
+"""Adaptive squelch: turns a stream of fixed-size audio blocks into transmission segments.
+
+Pure logic (no I/O) so it can be tested on synthetic signals.
+"""
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+import numpy as np
+
+
+@dataclass
+class Segment:
+    audio: np.ndarray        # float32 mono
+    sample_rate: int
+    start: datetime          # UTC, start of audio (including pre-roll)
+    peak_db: float
+    avg_db: float
+    floor_db: float
+
+    @property
+    def duration_s(self) -> float:
+        return len(self.audio) / self.sample_rate
+
+
+def block_db(block: np.ndarray) -> float:
+    rms = float(np.sqrt(np.mean(block.astype(np.float64) ** 2)))
+    return 20 * np.log10(max(rms, 1e-9))
+
+
+class Squelch:
+    def __init__(self, cfg: dict, sample_rate: int, block_s: float = 0.1,
+                 clock=lambda: datetime.now(timezone.utc)):
+        self.sr, self.block_s, self.clock = sample_rate, block_s, clock
+        self.open_db = cfg["open_db"]
+        self.close_db = cfg["open_db"] - cfg.get("close_margin_db", 3.0)
+        self.hang = round(cfg["hang_s"] / block_s)
+        self.min_blocks = round(cfg["min_duration_s"] / block_s)
+        self.max_blocks = round(cfg.get("max_duration_s", 60.0) / block_s)
+        self.warmup = round(cfg.get("warmup_s", 3.0) / block_s)
+        self.levels: deque[float] = deque(maxlen=round(cfg["noise_window_s"] / block_s))
+        self.preroll: deque[np.ndarray] = deque(maxlen=max(1, round(cfg.get("preroll_s", 0.5) / block_s)))
+        self.n = 0
+        self.floor = float("nan")
+        self._reset()
+
+    def _reset(self) -> None:
+        self.active = False
+        self.blocks: list[np.ndarray] = []
+        self.dbs: list[float] = []
+        self.quiet = 0
+        self.start: datetime | None = None
+        self.floor_at_open = self.floor
+
+    def feed(self, block: np.ndarray) -> Segment | None:
+        """Process one block; return a finished Segment when a transmission ends."""
+        self.n += 1
+        db = block_db(block)
+        if self.n <= self.warmup:
+            self.levels.append(db)
+            self.floor = float(np.percentile(self.levels, 20))
+            return None
+
+        if not self.active:
+            if db > self.floor + self.open_db:
+                self.active = True
+                self.floor_at_open = self.floor
+                lead = list(self.preroll)
+                self.start = self.clock() - timedelta(seconds=(len(lead) + 1) * self.block_s)
+                self.blocks = lead + [block]
+                self.dbs = [db]
+                self.quiet = 0
+                return None
+            # idle: track the noise floor, remember audio for pre-roll
+            self.levels.append(db)
+            self.floor = float(np.percentile(self.levels, 20))
+            self.preroll.append(block)
+            return None
+
+        self.blocks.append(block)
+        self.dbs.append(db)
+        self.quiet = self.quiet + 1 if db < self.floor_at_open + self.close_db else 0
+        if self.quiet >= self.hang or len(self.dbs) >= self.max_blocks:
+            return self._finish()
+        return None
+
+    def _finish(self) -> Segment | None:
+        voiced = len(self.dbs) - self.quiet
+        seg = None
+        if voiced >= self.min_blocks:
+            seg = Segment(np.concatenate(self.blocks).astype(np.float32), self.sr, self.start,
+                          max(self.dbs), float(np.mean(self.dbs[:voiced])), self.floor_at_open)
+        self.preroll.clear()
+        self._reset()
+        return seg

@@ -33,8 +33,15 @@ def stream_blocks(r: Radio, block_s: float = 0.1) -> Iterator[np.ndarray]:
                 raise RuntimeError("rtl_fm stopped (is the dongle busy or unplugged?)")
             yield np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
     finally:
+        # Close our end first: rtl_fm may be blocked writing into a full pipe and
+        # would never see SIGTERM otherwise.
+        proc.stdout.close()
         proc.terminate()
-        proc.wait()
+        try:
+            proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
 
 
 def level_db(block: np.ndarray) -> float:
