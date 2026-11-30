@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Secrets
+.env
+
+# Runtime data (recordings and logs)
+data/audio/
+data/log/
+
+# OS / editor
+.DS_Store
+.vscode/
