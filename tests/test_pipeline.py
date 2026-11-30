@@ -1,0 +1,48 @@
+import json
+from types import SimpleNamespace
+
+from sdr_aviation import pipeline, transcribe
+
+CFG = {"transcribe": {"language": "he"}, "storage": {"audio_dir": "a", "log_dir": "l"}}
+
+
+class FakeAPI:
+    def __init__(self, text):
+        self.calls = []
+        self.audio = SimpleNamespace(transcriptions=SimpleNamespace(create=self._create))
+        self.text = text
+
+    def _create(self, **kw):
+        self.calls.append(kw)
+        return SimpleNamespace(text=f"  {self.text}  ")
+
+
+def entry(root, name="062418"):
+    wav = root / "a" / "2026-11-30" / f"{name}.wav"
+    wav.parent.mkdir(parents=True, exist_ok=True)
+    wav.write_bytes(b"RIFF")
+    return {"id": f"2026-11-30T{name}Z", "ts_utc": "2026-11-30T06:24:18+00:00",
+            "ts_local": "2026-11-30T08:24:18+02:00", "duration_s": 2.0, "audio": f"a/2026-11-30/{name}.wav"}
+
+
+def test_transcribe_passes_hebrew_and_aviation_prompt(tmp_path, monkeypatch):
+    monkeypatch.setattr(transcribe, "log_usage", lambda *a, **k: None)
+    api = FakeAPI("שלום")
+    wav = tmp_path / "x.wav"
+    wav.write_bytes(b"RIFF")
+    assert transcribe.transcribe(wav, CFG, api) == "שלום"
+    call = api.calls[0]
+    assert call["language"] == "he" and "LLHZ" in call["prompt"]
+
+
+def test_process_entry_logs_row_and_pending_skips_done(tmp_path, monkeypatch):
+    monkeypatch.setattr(transcribe, "log_usage", lambda *a, **k: None)
+    e = entry(tmp_path)
+    (tmp_path / "l").mkdir()
+    (tmp_path / "l" / "2026-11-30.jsonl").write_text(json.dumps(e) + "\n")
+    assert pipeline.pending(CFG, tmp_path) == [e]
+    row = pipeline.process_entry(e, CFG, FakeAPI("ג'ולייט וואן שלוש שמאל"), tmp_path)
+    assert row["text"] == "ג'ולייט וואן שלוש שמאל"
+    saved = json.loads((tmp_path / "l" / "2026-11-30.tx.jsonl").read_text())
+    assert saved["id"] == e["id"] and saved["text"] == row["text"]
+    assert pipeline.pending(CFG, tmp_path) == []

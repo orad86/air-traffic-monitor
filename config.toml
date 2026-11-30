@@ -18,3 +18,7 @@ max_duration_s = 60.0     # force-cut very long transmissions
 [storage]
 audio_dir = "data/audio"
 log_dir = "data/log"
+
+[transcribe]
+language = "he"           # Hebrew with English terms/callsigns
+group_gap_s = 6.0         # transmissions closer than this belong to one exchange

@@ -1,0 +1,62 @@
+"""Transcribe captured transmissions; results go to data/log/YYYY-MM-DD.tx.jsonl."""
+from __future__ import annotations
+
+import json
+import queue
+import threading
+from pathlib import Path
+
+from .config import ROOT
+from .transcribe import transcribe
+
+
+def tx_path(entry_id: str, log_dir: str = "data/log", root: Path = ROOT) -> Path:
+    return root / log_dir / f"{entry_id[:10]}.tx.jsonl"
+
+
+def process_entry(entry: dict, cfg: dict, api=None, root: Path = ROOT) -> dict:
+    """Transcribe one capture-log entry and append the result."""
+    text = transcribe(root / entry["audio"], cfg, api)
+    row = {"id": entry["id"], "ts_utc": entry["ts_utc"], "ts_local": entry["ts_local"],
+           "duration_s": entry["duration_s"], "audio": entry["audio"], "text": text}
+    path = tx_path(entry["id"], cfg["storage"]["log_dir"], root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return row
+
+
+def pending(cfg: dict, root: Path = ROOT) -> list[dict]:
+    """Capture-log entries that have no transcript yet."""
+    log_dir = root / cfg["storage"]["log_dir"]
+    done = set()
+    for p in log_dir.glob("*.tx.jsonl"):
+        done |= {json.loads(l)["id"] for l in p.read_text().splitlines() if l}
+    out = []
+    for p in sorted(log_dir.glob("????-??-??.jsonl")):
+        out += [e for e in map(json.loads, filter(None, p.read_text().splitlines())) if e["id"] not in done]
+    return out
+
+
+class Worker:
+    """Background thread: feed entries with .submit(); results reported through on_result."""
+
+    def __init__(self, cfg, on_result=lambda row: None, on_error=lambda e, err: None):
+        self.cfg, self.on_result, self.on_error = cfg, on_result, on_error
+        self.q: queue.Queue = queue.Queue()
+        self.t = threading.Thread(target=self._loop, daemon=True)
+        self.t.start()
+
+    def submit(self, entry: dict) -> None:
+        self.q.put(entry)
+
+    def _loop(self) -> None:
+        while (entry := self.q.get()) is not None:
+            try:
+                self.on_result(process_entry(entry, self.cfg))
+            except Exception as err:  # keep the worker alive on API/network errors
+                self.on_error(entry, err)
+
+    def close(self) -> None:
+        self.q.put(None)
+        self.t.join(timeout=60)
