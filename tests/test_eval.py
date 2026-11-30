@@ -20,3 +20,8 @@ def test_label_roundtrip_and_evaluate(tmp_path):
         create=lambda **kw: SimpleNamespace(text="אחד שתיים"))))
     res = ev.evaluate(tmp_path, {"v": dict(model="m", language="he", prompt=False, prep=False)}, api)
     assert abs(res["v"] - 1.0) < 1e-9          # clip 1 exact (0%), clip 2: 1 reference word vs 2 wrong words (200%)
+
+
+def test_phonetic_words_equal_letters():
+    assert ev.words("צ'רלי סיירה נובמבר עם הרוח") == ["csn", "עם", "הרוח"]
+    assert ev.wer("CSN עם הרוח", "צ'רלי סיירה נובמבר עם הרוח") == 0

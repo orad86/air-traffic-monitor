@@ -11,13 +11,26 @@ from pathlib import Path
 import numpy as np
 
 from .config import ROOT
+from .phonetic import letter_for
 from .transcribe import build_prompt, client
 
 LABELS = ROOT / "data/eval/labels.jsonl"
 
 
 def words(text: str) -> list[str]:
-    return re.sub(r"[^\w\s]", " ", text.lower().replace("-", " ")).split()
+    """Lower-case words; runs of phonetic-alphabet words become letters ("Charlie Sierra November" -> "csn")."""
+    text = text.lower().replace("'", "").replace("\u2019", "").replace("\u05f3", "")   # keep צ'רלי in one piece
+    toks = re.sub(r"[^\w\s]", " ", text.replace("-", " ")).split()
+    out: list[tuple[str, bool]] = []                    # (word, is_letter_run)
+    for t in toks:
+        L = letter_for(t)
+        if L and out and out[-1][1]:
+            out[-1] = (out[-1][0] + L.lower(), True)
+        elif L:
+            out.append((L.lower(), True))
+        else:
+            out.append((t, False))
+    return [w for w, _ in out]
 
 
 def wer(ref: str, hyp: str) -> float:

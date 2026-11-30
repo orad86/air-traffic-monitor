@@ -94,6 +94,11 @@ ENDS with a callsign is mostly a pilot answering/reading back the tower.
 - Wind given by the tower almost always comes with a takeoff or landing clearance (and usually the runway).
 - The runways are 10 and 28, spoken "1-0"/"אחד אפס" and "2-8"/"שתיים שמונה". Numbers right after runway/מסלול are the \
 runway, never wind or altitude. Wind sounds like "280 at 10" / "רוח 270 עשר".
+- Circuit vocabulary: in the circuit "עם הרוח" ("with the wind") means DOWNWIND, not the weather wind; also בסיס = base, \
+פיינל = final. "מספר אחד / number one" (or just "1") from the tower sequences the aircraft as number one in the circuit; \
+the pilot reads it back with the short callsign ("1 SN" = number one, Sierra November).
+- One recording often holds several calls in a row from different speakers (pilot call, tower reply, pilot readback); \
+describe the most informative one and mention the others in summary_en.
 - "RULE HINTS" in the input are computed by simple rules from the transcript and may be wrong; use them with the context.
 
 For each NEW TRANSMISSION fill the fields. You get the current state and recent transmissions so you can \
