@@ -1,5 +1,5 @@
 [radio]
-frequency_mhz = 122.2     # LLHZ Herzliya
+frequency_mhz = 125.6     # LLHZ Herzliya
 gain = 40                 # tuner gain in dB; 0 = auto (use rtl_test to list valid values)
 ppm = 0                   # frequency correction (find with `rtl_test -p`)
 device = 0

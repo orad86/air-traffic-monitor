@@ -1,6 +1,6 @@
 # sdr-aviation
 
-Python (uv) project. RTL-SDR → `rtl_fm` (AM, 122.2 MHz LLHZ) → squelch → WAV → OpenAI transcription (Hebrew) → extraction → JSONL → FastAPI/Leaflet map.
+Python (uv) project. RTL-SDR → `rtl_fm` (AM, 125.6 MHz LLHZ) → squelch → WAV → OpenAI transcription (Hebrew) → extraction → JSONL → FastAPI/Leaflet map.
 
 - Code: `src/sdr_aviation/` (`cli.py`, `config.py`, `radio.py`; later `capture`, `squelch`, `transcribe`, `extract`, `geo`, `tracker`, `web/`).
 - Config: `config.toml`; secrets in `.env` (never commit). Models via `TRANSCRIBE_MODEL`, `EXTRACT_MODEL`.

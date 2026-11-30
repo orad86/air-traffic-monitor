@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 
 from . import config, radio
 
-app = typer.Typer(help="RTL-SDR aviation monitor (LLHZ 122.2).", no_args_is_help=True)
+app = typer.Typer(help="RTL-SDR aviation monitor (LLHZ 125.6).", no_args_is_help=True)
 
 
 @app.callback()

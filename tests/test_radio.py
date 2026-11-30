@@ -11,6 +11,6 @@ def test_level_db_full_scale_and_silence():
 def test_rtl_fm_cmd_uses_config(monkeypatch):
     monkeypatch.setattr("shutil.which", lambda _: "/bin/rtl_fm")
     cmd = radio.rtl_fm_cmd(config.radio(config.load()))
-    assert cmd[cmd.index("-f") + 1] == "122.2M"
+    assert cmd[cmd.index("-f") + 1] == "125.6M"
     assert cmd[cmd.index("-M") + 1] == "am"
     assert cmd[-1] == "-"

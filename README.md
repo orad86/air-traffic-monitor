@@ -1,6 +1,6 @@
 # sdr-aviation
 
-Experiments with an RTL-SDR dongle for aviation: monitor LLHZ (Herzliya) 122.2 MHz, record each transmission, transcribe it (Hebrew + English callsigns), and show reported aircraft positions on a live map.
+Experiments with an RTL-SDR dongle for aviation: monitor LLHZ (Herzliya) 125.6 MHz, record each transmission, transcribe it (Hebrew + English callsigns), and show reported aircraft positions on a live map.
 
 Status: setup + `calibrate` done. Capture, transcription and dashboard are tracked in issues #2–#4.
 
