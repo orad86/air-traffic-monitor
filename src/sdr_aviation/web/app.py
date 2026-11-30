@@ -19,6 +19,8 @@ def create_app(tracker: Tracker, root: Path = ROOT) -> FastAPI:
     audio.mkdir(parents=True, exist_ok=True)
     app.mount("/audio", StaticFiles(directory=audio), name="audio")
 
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")      # fonts, bundled so the page works offline
+
     @app.get("/api/state")
     def state() -> dict:
         return tracker.snapshot()

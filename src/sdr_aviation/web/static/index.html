@@ -3,111 +3,241 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LLHZ air picture</title>
+<title>Air Traffic Monitor</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-  :root { --bg:#0d1117; --panel:#151b23; --line:#263040; --ink:#e6edf3; --dim:#8b98a9; --amber:#ffb454; --green:#5fd38d; --blue:#6cb6ff; --red:#ff7b72; }
-  * { box-sizing: border-box; }
-  html, body { height:100%; margin:0; background:var(--bg); color:var(--ink); font:14px/1.4 -apple-system, "Segoe UI", system-ui, sans-serif; }
-  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
-  header { display:flex; align-items:center; gap:18px; padding:10px 16px; border-bottom:1px solid var(--line); background:var(--panel); flex-wrap:wrap; }
-  header h1 { font-size:15px; margin:0; letter-spacing:.08em; text-transform:uppercase; }
-  .live { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--dim); margin-right:6px; }
-  .live.on { background:var(--green); box-shadow:0 0 8px var(--green); }
-  .badge { background:var(--amber); color:#1a1200; font:700 11px ui-monospace, Menlo, monospace; letter-spacing:.08em; padding:3px 8px; border-radius:4px; }
-  .auto { color:var(--dim); font-size:12px; cursor:pointer; }
-  .stat { display:flex; flex-direction:column; line-height:1.15; }
-  .stat small { color:var(--dim); font-size:10px; letter-spacing:.1em; text-transform:uppercase; }
-  .stat b { font-size:17px; }
-  .rwy b { color:var(--amber); font-size:22px; }
-  main { display:grid; grid-template-columns: minmax(0,1.25fr) minmax(360px,1fr); height:calc(100% - 59px); }
-  #map { height:100%; background:#0a0e13; }
-  aside { display:flex; flex-direction:column; min-height:0; border-left:1px solid var(--line); }
-  nav { display:flex; border-bottom:1px solid var(--line); background:var(--panel); }
-  nav button { flex:1; padding:10px; background:none; border:0; border-bottom:2px solid transparent; color:var(--dim); font:inherit; cursor:pointer; }
+  @font-face { font-family:"B612"; src:url(/static/fonts/B612-Regular.ttf); font-weight:400; font-display:swap; }
+  @font-face { font-family:"B612"; src:url(/static/fonts/B612-Bold.ttf); font-weight:700; font-display:swap; }
+  @font-face { font-family:"B612 Mono"; src:url(/static/fonts/B612Mono-Regular.ttf); font-weight:400; font-display:swap; }
+  @font-face { font-family:"B612 Mono"; src:url(/static/fonts/B612Mono-Bold.ttf); font-weight:700; font-display:swap; }
+  @font-face { font-family:"Plex Hebrew"; src:url(/static/fonts/IBMPlexSansHebrew-Regular.ttf); font-weight:400; font-display:swap; }
+  @font-face { font-family:"Plex Hebrew"; src:url(/static/fonts/IBMPlexSansHebrew-Medium.ttf); font-weight:500; font-display:swap; }
+
+  :root {
+    --bg:#0b0e11; --panel:#0e1215; --raised:#12171b; --line:#1d252b; --line2:#2b353d;
+    --ink:#dde3e8; --mute:#8794a0; --faint:#56626c; --amber:#ffb000; --white:#f4f7f9;
+    --ui:"B612", "Plex Hebrew", sans-serif; --mono:"B612 Mono", ui-monospace, monospace; --text:"Plex Hebrew", "B612", sans-serif;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; background:var(--bg); color:var(--ink); font:13px/1.4 var(--ui); -webkit-font-smoothing:antialiased; }
+  button { font:inherit; color:inherit; }
+  :focus-visible { outline:1px solid var(--amber); outline-offset:2px; }
+
+  /* ---------- status bar ---------- */
+  .bar { display:flex; align-items:stretch; height:58px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .cell { display:flex; flex-direction:column; justify-content:center; padding:0 18px; border-right:1px solid var(--line); min-width:0; }
+  .cell label { font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); margin-bottom:3px; }
+  .cell b { font:400 16px/1 var(--mono); color:var(--ink); letter-spacing:-.02em; white-space:nowrap; }
+  .cell.title { padding-left:20px; }
+  .cell.title .t { font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:var(--mute); }
+  .cell.title .s { font:400 12px/1 var(--mono); color:var(--faint); margin-top:5px; letter-spacing:.04em; }
+  .cell.rwy b { font-size:26px; font-weight:700; color:var(--amber); }
+  .cell.rwy b.unk { color:var(--faint); font-weight:400; }
+  .grow { flex:1; border-right:0; }
+  .mode { display:flex; align-items:center; gap:10px; padding:0 18px; border-left:1px solid var(--line); }
+  .tag { font:700 10px/1 var(--mono); letter-spacing:.12em; padding:5px 8px; border:1px solid var(--line2); color:var(--mute); }
+  .tag.rx { color:var(--faint); }
+  .tag.rx.on { background:var(--amber); border-color:var(--amber); color:#120d00; }
+  .tag.replay { border-color:var(--amber); color:var(--amber); }
+
+  /* ---------- layout ---------- */
+  main { display:grid; grid-template-columns:minmax(0,1fr) 440px; height:calc(100% - 58px); }
+  #map { position:relative; background:var(--bg); }
+  aside { display:flex; flex-direction:column; min-height:0; border-left:1px solid var(--line); background:var(--panel); }
+  nav { display:flex; border-bottom:1px solid var(--line); }
+  nav button { flex:1; padding:13px 8px 11px; background:none; border:0; border-bottom:2px solid transparent; color:var(--faint);
+               font-size:10px; letter-spacing:.16em; text-transform:uppercase; cursor:pointer; margin-bottom:-1px; }
+  nav button:hover { color:var(--mute); }
   nav button.on { color:var(--ink); border-bottom-color:var(--amber); }
-  .pane { flex:1; overflow:auto; padding:10px; display:none; }
+  nav button i { font:400 11px var(--mono); font-style:normal; color:var(--faint); margin-left:6px; letter-spacing:0; }
+  .pane { flex:1; overflow:auto; display:none; scrollbar-width:thin; scrollbar-color:var(--line2) transparent; }
   .pane.on { display:block; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:10px; cursor:pointer; }
-  .card.sel { border-color:var(--amber); }
-  .card.old { opacity:.55; }
-  .row { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
-  .cs { font-size:18px; font-weight:700; color:var(--blue); }
-  .chip { font-size:11px; padding:1px 7px; border-radius:99px; border:1px solid var(--line); color:var(--dim); }
-  .chip.air { color:var(--blue); border-color:#2d4a6b; } .chip.gnd { color:var(--green); border-color:#2b5a40; }
-  .meta { color:var(--dim); font-size:12px; margin-top:3px; }
-  .tx { display:grid; grid-template-columns: 54px 1fr auto; gap:8px; padding:6px 0; border-top:1px solid var(--line); align-items:start; }
-  .tx:first-of-type { border-top:0; }
-  .t { color:var(--dim); font-size:11px; padding-top:2px; }
-  .who { font-size:10px; letter-spacing:.08em; font-weight:700; margin-right:6px; } .who.tower { color:var(--amber); } .who.aircraft { color:var(--blue); } .who.unknown { color:var(--dim); }
-  .he { font-size:15px; } .en { color:var(--dim); font-size:12px; }
-  .play { background:none; border:1px solid var(--line); color:var(--ink); border-radius:6px; width:28px; height:28px; cursor:pointer; }
+  .foot { display:flex; align-items:center; justify-content:space-between; padding:9px 16px; border-top:1px solid var(--line); font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); }
+  .sw { display:flex; align-items:center; gap:9px; background:none; border:0; cursor:pointer; color:var(--mute); font-size:9px; letter-spacing:.14em; text-transform:uppercase; padding:0; }
+  .sw .box { width:26px; height:13px; border:1px solid var(--line2); position:relative; }
+  .sw .box::after { content:""; position:absolute; top:2px; left:2px; width:7px; height:7px; background:var(--faint); transition:transform .15s, background .15s; }
+  .sw[aria-pressed="true"] .box { border-color:var(--amber); }
+  .sw[aria-pressed="true"] .box::after { transform:translateX(13px); background:var(--amber); }
+
+  /* ---------- flight strips ---------- */
+  .strip { border-bottom:1px solid var(--line); padding:12px 16px 4px 13px; border-left:3px solid transparent; cursor:pointer; }
+  .strip:hover { background:var(--raised); }
+  .strip.sel { border-left-color:var(--amber); background:var(--raised); }
+  .strip.old { opacity:.5; }
+  .strip .top { display:flex; align-items:center; gap:10px; }
+  .strip .sym { color:var(--white); flex:none; }
+  .strip.gnd .sym { color:var(--mute); }
+  .strip .cs { font:700 19px/1 var(--mono); letter-spacing:.04em; color:var(--white); }
+  .strip .phase { font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--mute); border:1px solid var(--line2); padding:3px 6px; }
+  .strip .age { margin-left:auto; font:400 11px var(--mono); color:var(--faint); }
+  .strip .meta { margin:6px 0 4px 24px; font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); line-height:1.6; }
+  .strip .meta span + span::before { content:"·"; margin:0 7px; color:var(--faint); }
+  .more { display:block; margin:2px 0 8px 24px; background:none; border:0; padding:0; font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--amber); cursor:pointer; }
+
+  /* ---------- transmissions ---------- */
+  .tx { display:grid; grid-template-columns:62px 34px 1fr 24px; gap:10px; align-items:start; padding:9px 0; border-top:1px solid var(--line); }
+  .strip .tx:first-of-type { border-top:0; }
+  .tx .t { font:400 11px/1.9 var(--mono); color:var(--faint); white-space:nowrap; }
+  .tx .who { font:700 9px/1 var(--mono); letter-spacing:.1em; padding:4px 0; text-align:center; border:1px solid var(--line2); color:var(--ink); margin-top:2px; }
+  .tx .who.tower { border-color:var(--amber); color:var(--amber); }
+  .tx .who.unknown { color:var(--faint); }
+  .tx .he { font:400 15px/1.5 var(--text); color:var(--white); }
+  .tx .en { font:400 11.5px/1.45 var(--text); color:var(--mute); margin-top:1px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .tx .cs-chip { font:700 11px var(--mono); color:var(--mute); margin-right:8px; letter-spacing:.04em; }
+  .tx.low .he, .tx.low .en { color:var(--faint); }
+  .tx .unclear { font:700 8px var(--mono); letter-spacing:.12em; color:var(--faint); border:1px solid var(--line2); padding:1px 4px; margin-left:8px; vertical-align:middle; }
+  .play { width:24px; height:24px; background:none; border:1px solid var(--line2); cursor:pointer; display:grid; place-items:center; color:var(--mute); padding:0; }
   .play:hover { border-color:var(--amber); color:var(--amber); }
-  .low { opacity:.6; font-style:italic; }
-  h3 { font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--dim); margin:14px 0 6px; }
-  .empty { color:var(--dim); padding:24px; text-align:center; }
-  .ops li { margin:4px 0; }
-  .ac-icon { display:flex; align-items:center; gap:4px; white-space:nowrap; transform:translate(-7px,-7px); }
-  .ac-icon .d { width:14px; height:14px; border-radius:50%; background:var(--blue); border:2px solid #0d1117; box-shadow:0 0 0 2px var(--blue); }
-  .ac-icon.gnd .d { background:var(--green); box-shadow:0 0 0 2px var(--green); border-radius:3px; }
-  .ac-icon.sel .d { box-shadow:0 0 0 3px var(--amber); }
-  .ac-icon span { background:rgba(13,17,23,.85); color:var(--ink); padding:1px 5px; border-radius:4px; font:700 11px ui-monospace, Menlo, monospace; }
-  .leaflet-container { font:inherit; }
-  @media (max-width: 900px) { main { grid-template-columns:1fr; grid-template-rows:45% 55%; } aside { border-left:0; border-top:1px solid var(--line); } }
+  .play.on { background:var(--amber); border-color:var(--amber); color:#120d00; }
+  .tx.fresh { animation:arrive .5s ease-out; }
+  @keyframes arrive { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
+  @media (prefers-reduced-motion: reduce) { .tx.fresh { animation:none; } }
+  .list { padding:0 16px 16px; }
+  .strip .list { padding:0; }
+
+  /* ---------- tower pane ---------- */
+  .block { padding:16px; border-bottom:1px solid var(--line); }
+  .block h3 { margin:0 0 12px; font-size:9px; letter-spacing:.16em; text-transform:uppercase; color:var(--faint); font-weight:400; }
+  .kv { display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; }
+  .kv label { display:block; font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); margin-bottom:5px; }
+  .kv b { font:400 20px/1 var(--mono); }
+  .kv b.amb { color:var(--amber); font-weight:700; }
+  .ops { list-style:none; margin:0; padding:0; }
+  .ops li { display:grid; grid-template-columns:62px 1fr; gap:10px; padding:7px 0; border-top:1px solid var(--line); font:400 13px/1.45 var(--text); }
+  .ops li:first-child { border-top:0; }
+  .ops .t { font:400 11px/1.9 var(--mono); color:var(--faint); white-space:nowrap; }
+  .none { color:var(--faint); font-size:12px; padding:2px 0; }
+  .empty { color:var(--faint); padding:36px 20px; text-align:center; font-size:11px; letter-spacing:.1em; text-transform:uppercase; line-height:1.8; }
+
+  /* ---------- map ---------- */
+  .leaflet-container { background:var(--bg); font:11px var(--ui); }
+  .leaflet-control-attribution { background:rgba(11,14,17,.72) !important; color:var(--faint) !important; font-size:9px; }
+  .leaflet-control-attribution a { color:var(--mute) !important; }
+  .leaflet-control-zoom a { background:var(--panel) !important; color:var(--mute) !important; border-color:var(--line2) !important; border-radius:0 !important; }
+  .leaflet-control-scale-line { background:transparent; border-color:var(--mute); color:var(--mute); font:400 10px var(--mono); }
+  .pt { display:flex; align-items:center; gap:5px; transform:translate(-6px,-6px); color:#8f9db0; pointer-events:auto; }
+  .pt span { font:400 9px var(--ui); letter-spacing:.12em; text-transform:uppercase; white-space:nowrap; opacity:0; transition:opacity .15s; }
+  .labels .pt span { opacity:1; }
+  .pt:hover span { opacity:1; }
+  .rwid { font:700 12px var(--mono); color:var(--amber); transform:translate(-8px,-8px); }
+  .trk { position:relative; display:flex; align-items:center; transform:translate(-6px,-6px); color:var(--white); white-space:nowrap; }
+  .trk.gnd { color:var(--mute); }
+  .trk.sel { color:var(--amber); }
+  .trk .lead { width:16px; height:1px; background:currentColor; opacity:.55; margin-left:2px; }
+  .trk .blk { border-left:1px solid currentColor; padding:1px 7px 1px 6px; background:rgba(11,14,17,.78); line-height:1.25; }
+  .trk .blk b { display:block; font:700 12px var(--mono); letter-spacing:.04em; }
+  .trk .blk span { font:400 10px var(--mono); opacity:.8; }
+  .pt, .trk, .rwid { width:max-content; }
+  .pt svg, .trk svg { flex:none; }
+  .c { display:inline-block; width:.42em; text-align:center; }
+  .legend { position:absolute; left:12px; bottom:28px; z-index:500; background:rgba(14,18,21,.88); border:1px solid var(--line); padding:9px 12px; font-size:9px; letter-spacing:.12em; text-transform:uppercase; color:var(--mute); }
+  .legend div { display:flex; align-items:center; gap:9px; line-height:1; padding:3px 0; }
+  .legend svg { flex:none; }
+
+  @media (max-width: 960px) {
+    .bar { height:auto; flex-wrap:wrap; } .cell { padding:8px 14px; min-height:50px; } .grow { display:none; }
+    main { grid-template-columns:1fr; grid-template-rows:42% 58%; height:auto; min-height:calc(100% - 58px); }
+    aside { border-left:0; border-top:1px solid var(--line); }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1><span id="live" class="live"></span>LLHZ air picture</h1>
-  <span id="replay" class="badge" hidden></span>
-  <label class="auto"><input type="checkbox" id="auto"> 🔊 play audio as it arrives</label>
-  <div class="stat rwy"><small>Runway in use</small><b id="rwy" class="mono">—</b></div>
-  <div class="stat"><small>Wind</small><b id="wind" class="mono">—</b></div>
-  <div class="stat"><small>QNH</small><b id="qnh" class="mono">—</b></div>
-  <div class="stat"><small>Aircraft active</small><b id="nac" class="mono">0</b></div>
-  <div class="stat"><small>Last transmission</small><b id="last" class="mono">—</b></div>
-  <div class="stat"><small>API calls today</small><b id="calls" class="mono">0</b></div>
+<header class="bar">
+  <div class="cell title"><div class="t">Air Traffic Monitor</div><div class="s" id="station">— · —</div></div>
+  <div class="cell rwy"><label>Runway in use</label><b id="rwy" class="unk">—</b></div>
+  <div class="cell"><label>Wind</label><b id="wind">—</b></div>
+  <div class="cell"><label>QNH</label><b id="qnh">—</b></div>
+  <div class="cell"><label>Active</label><b id="nac">0</b></div>
+  <div class="cell grow"></div>
+  <div class="cell"><label>Last RX</label><b id="last">—</b></div>
+  <div class="cell"><label>UTC</label><b id="utc">--:--:--</b></div>
+  <div class="cell"><label>Local</label><b id="loc">--:--:--</b></div>
+  <div class="mode"><span class="tag replay" id="replay" hidden></span><span class="tag rx" id="rx">RX</span></div>
 </header>
 <main>
-  <div id="map"></div>
+  <div id="map">
+    <div class="legend">
+      <div><svg width="12" height="12"><path d="M6 .5 11.5 6 6 11.5.5 6Z" fill="#f4f7f9"/></svg>Airborne</div>
+      <div><svg width="12" height="12"><rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="#8794a0" stroke-width="1.5"/></svg>On ground</div>
+      <div><svg width="12" height="11"><path d="M6 1 11 10H1Z" fill="#8f9db0"/></svg>Reporting point</div>
+      <div><svg width="12" height="11"><path d="M6 1.5 10.5 9.5h-9Z" fill="none" stroke="#8f9db0" stroke-width="1.2"/></svg>On request</div>
+      <div><svg width="12" height="4"><path d="M0 2h12" stroke="#ffb000" stroke-width="1.5" stroke-dasharray="3 2"/></svg>Circuit, runway in use</div>
+    </div>
+  </div>
   <aside>
     <nav>
-      <button data-p="aircraft" class="on">Aircraft</button>
+      <button data-p="aircraft" class="on">Aircraft<i id="n-ac">0</i></button>
       <button data-p="tower">Tower</button>
-      <button data-p="feed">All transmissions</button>
+      <button data-p="feed">Log<i id="n-log">0</i></button>
     </nav>
     <section id="p-aircraft" class="pane on"></section>
     <section id="p-tower" class="pane"></section>
     <section id="p-feed" class="pane"></section>
+    <div class="foot"><button class="sw" id="auto" aria-pressed="false"><span class="box"></span>Auto-play audio</button><span id="count"></span></div>
   </aside>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const FADE_S = 5 * 60, DROP_S = 15 * 60, OLD_S = 15 * 60, SHOW_S = 2 * 3600;
 let state = null, selected = null, lastVersion = -1, lastRender = 0;
-const expanded = new Set(), markers = {}, pointMarkers = [];
+const expanded = new Set(), rendered = new Set(), markers = {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-let simBase = Date.now(), realBase = Date.now(), simSpeed = 1;          // follows the server clock (simulated in replay)
-const nowMs = () => simBase + (Date.now() - realBase) * simSpeed;
+
+// Time follows the server clock, which is simulated during a replay.
+let simBase = Date.now(), realBase = Date.now(), simSpeed = 1, frozen = false;
+const nowMs = () => frozen ? simBase : simBase + (Date.now() - realBase) * simSpeed;
 const secs = iso => (nowMs() - new Date(iso).getTime()) / 1000;
-const ago = s => s < 90 ? Math.round(s) + "s ago" : s < 5400 ? Math.round(s / 60) + " min ago" : (s / 3600).toFixed(1) + " h ago";
-const hhmm = iso => new Date(iso).toLocaleTimeString([], { hour12: false });
+const ago = s => s < 90 ? Math.max(0, Math.round(s)) + " s" : s < 5400 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h";
+const clock = (ms, utc) => new Date(ms).toLocaleTimeString("en-GB", { hour12: false, timeZone: utc ? "UTC" : undefined });
+const tm = t => t.replace(/:/g, '<span class="c">:</span>');
+const local = iso => tm(clock(new Date(iso).getTime(), false));
 const audioUrl = p => "/" + p.replace(/^data\//, "");
 
-// ---- map ----------------------------------------------------------------
-const map = L.map("map", { zoomControl: true }).setView([32.1806, 34.8347], 12);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(map);
-let mapReady = false;
+const SYM = {
+  air: '<svg class="sym" width="12" height="12"><path d="M6 .5 11.5 6 6 11.5.5 6Z" fill="currentColor"/></svg>',
+  unk: '<svg class="sym" width="12" height="12"><circle cx="6" cy="6" r="4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 2"/></svg>',
+  gnd: '<svg class="sym" width="12" height="12"><rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
+};
+const PLAY = '<svg width="9" height="10" viewBox="0 0 9 10"><path d="M1 .8 8.2 5 1 9.2Z" fill="currentColor"/></svg>';
+const PAUSE = '<svg width="9" height="10" viewBox="0 0 9 10"><path d="M1.2 1h2.2v8H1.2zM5.6 1h2.2v8H5.6z" fill="currentColor"/></svg>';
+
+// ---------- map ----------------------------------------------------------
+const map = L.map("map", { zoomControl: false, attributionControl: true }).setView([32.1806, 34.8347], 13);
+L.control.zoom({ position: "topright" }).addTo(map);
+L.control.scale({ position: "bottomright", imperial: false }).addTo(map);
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxNativeZoom: 16, maxZoom: 18, attribution: "Tiles © Esri, HERE, Garmin" }).addTo(map);
+const deg = r => r * 180 / Math.PI, rad = d => d * Math.PI / 180;
+const brg = (a, b) => (deg(Math.atan2((b[1] - a[1]) * Math.cos(rad(a[0])), b[0] - a[0])) + 360) % 360;
+const step = (p, bearing, m) => [p[0] + Math.cos(rad(bearing)) * m / 110570, p[1] + Math.sin(rad(bearing)) * m / (111320 * Math.cos(rad(p[0])))];
+const circuits = {}; let mapReady = false, lastRwy = "";
 function initMap(a) {
   if (mapReady) return; mapReady = true;
+  const [r0, r1] = a.runway, axis = brg(r0, r1);
   map.setView([a.lat, a.lon], 13);
-  L.polyline(a.runway, { color: "#ffb454", weight: 6, opacity: .9 }).addTo(map);
-  a.runway_ids.forEach((id, i) => L.marker(a.runway[i], { interactive: false, icon: L.divIcon({ className: "", html: `<div class="mono" style="color:#ffb454;font-weight:700;transform:translate(-8px,-8px)">${id}</div>` }) }).addTo(map));
-  a.points.forEach(p => L.circleMarker([p.lat, p.lon], { radius: 4, color: "#6b7a90", weight: 1, fillOpacity: .6 }).bindTooltip(`${p.en} · ${p.he}`, { permanent: false }).addTo(map));
+  [[r0, axis + 180], [r1, axis]].forEach(([p, b]) => {                      // extended centrelines, 5 NM with a tick every NM
+    L.polyline([p, step(p, b, 9260)], { color: "#6d7a86", weight: 1, dashArray: "6 5", opacity: .8, interactive: false }).addTo(map);
+    for (let n = 1; n <= 5; n++) L.circleMarker(step(p, b, n * 1852), { radius: 1.8, color: "#6d7a86", weight: 1, fillOpacity: 1, interactive: false }).addTo(map);
+  });
+  L.polyline(a.runway, { color: "#0b0e11", weight: 9, opacity: 1, interactive: false }).addTo(map);
+  L.polyline(a.runway, { color: "#e6ebef", weight: 5, opacity: .95, interactive: false }).addTo(map);
+  a.runway_ids.forEach((id, i) => L.marker(step(a.runway[i], i ? axis : axis + 180, 170), { interactive: false,
+    icon: L.divIcon({ className: "", html: `<div class="rwid">${id}</div>` }) }).addTo(map));
+  Object.entries(a.circuits).forEach(([id, pts]) => circuits[id] = L.polyline(pts, { weight: 1.5, dashArray: "7 6", interactive: false }).addTo(map));
+  a.points.forEach(p => {
+    const tri = p.reporting === "mandatory" ? '<svg width="12" height="11"><path d="M6 1 11 10H1Z" fill="currentColor"/></svg>'
+                                            : '<svg width="12" height="11"><path d="M6 1.5 10.5 9.5h-9Z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>';
+    L.marker([p.lat, p.lon], { icon: L.divIcon({ className: "", html: `<div class="pt" title="${esc(p.he)}">${tri}<span>${esc(p.en)}</span></div>` }) }).addTo(map);
+  });
+  const labels = () => map.getContainer().classList.toggle("labels", map.getZoom() >= 12);
+  map.on("zoomend", labels); labels();
   setTimeout(() => map.invalidateSize(), 100);
 }
-function updateMap(list) {
+function styleCircuits(active) {
+  Object.entries(circuits).forEach(([id, l]) => l.setStyle(id === active ? { color: "#ffb000", opacity: .8 } : { color: "#6d7a86", opacity: active ? .15 : .35 }));
+}
+function updateMap(list, active) {
+  if (mapReady && lastRwy !== active) { lastRwy = active; styleCircuits(active); }
   const seen = new Set();
   for (const ac of list) {
     if (ac.lat == null) continue;
@@ -115,110 +245,137 @@ function updateMap(list) {
     if (age > DROP_S) continue;
     seen.add(ac.callsign);
     const opacity = age < FADE_S ? 1 : Math.max(.3, 1 - (age - FADE_S) / (DROP_S - FADE_S));
-    const alt = ac.altitude_ft ? Math.round(ac.altitude_ft) + "ft" : "";
-    const html = `<div class="ac-icon ${ac.on_ground ? "gnd" : ""} ${selected === ac.callsign ? "sel" : ""}"><div class="d"></div><span>${esc(ac.callsign)} ${alt}</span></div>`;
+    const alt = ac.on_ground ? "GND" : ac.altitude_ft ? Math.round(ac.altitude_ft) : "";
+    const html = `<div class="trk ${ac.on_ground ? "gnd" : ""} ${selected === ac.callsign ? "sel" : ""}">${ac.on_ground ? SYM.gnd : SYM.air}<i class="lead"></i><div class="blk"><b>${esc(ac.callsign)}</b><span>${alt}</span></div></div>`;
     const icon = L.divIcon({ className: "", html });
     let m = markers[ac.callsign];
     if (!m) { m = markers[ac.callsign] = L.marker([ac.lat, ac.lon], { icon }).addTo(map); m.on("click", () => select(ac.callsign)); }
     m.setLatLng([ac.lat, ac.lon]).setIcon(icon).setOpacity(opacity);
-    m.bindTooltip(`${ac.callsign} · ${ac.position_label || ac.zone || ""} · ${ago(age)}`);
   }
   for (const cs of Object.keys(markers)) if (!seen.has(cs)) { map.removeLayer(markers[cs]); delete markers[cs]; }
 }
 
-// ---- panels -------------------------------------------------------------
+// ---------- panels ---------------------------------------------------------
 function txRow(f, showCs) {
-  const low = f.confidence === "low" ? " low" : "";
-  return `<div class="tx${low}"><div class="t mono">${hhmm(f.ts_utc)}</div>
-    <div><span class="who ${f.speaker}">${f.speaker === "tower" ? "TWR" : f.speaker === "aircraft" ? "A/C" : "?"}</span>${showCs && f.callsign ? `<span class="chip mono">${esc(f.callsign)}</span> ` : ""}<span class="he" dir="auto">${esc(f.text)}</span>
-    <div class="en">${esc(f.summary_en)}</div></div>
-    <button class="play" title="Play" data-a="${esc(audioUrl(f.audio))}">▶</button></div>`;
+  const fresh = rendered.has(f.id) ? "" : " fresh";
+  const low = f.confidence === "low";
+  const who = f.speaker === "tower" ? "TWR" : f.speaker === "aircraft" ? "A/C" : "?";
+  return `<div class="tx${low ? " low" : ""}${fresh}"><div class="t">${local(f.ts_utc)}</div>
+    <div class="who ${f.speaker}">${who}</div>
+    <div><div class="he" dir="auto">${showCs && f.callsign ? `<span class="cs-chip">${esc(f.callsign)}</span>` : ""}${esc(f.text)}${low ? '<span class="unclear">UNCLEAR</span>' : ""}</div>
+    <div class="en" title="${esc(f.summary_en)}">${esc(f.summary_en)}</div></div>
+    <button class="play" title="Play recording" aria-label="Play recording" data-a="${esc(audioUrl(f.audio))}">${PLAY}</button></div>`;
 }
 function renderAircraft(s) {
   const list = s.aircraft.filter(a => secs(a.last_seen) < SHOW_S);
-  if (!list.length) { $("p-aircraft").innerHTML = '<div class="empty">No aircraft heard yet. Waiting for transmissions…</div>'; return; }
+  if (!list.length) { $("p-aircraft").innerHTML = '<div class="empty">No traffic heard yet</div>'; return; }
   $("p-aircraft").innerHTML = list.map(a => {
     const age = secs(a.last_seen);
     const thread = s.feed.filter(f => f.callsign === a.callsign);
     const shown = expanded.has(a.callsign) ? thread : thread.slice(-3);
-    const where = a.position_label ? `at ${a.position_label}` : a.zone ? a.zone.replace("_", " ") : "";
-    const route = (a.origin || a.destination) ? `${esc(a.origin || "?")} → ${esc(a.destination || "?")}` : "";
-    const bits = [where, a.runway ? `rwy ${a.runway}` : "", a.altitude_ft ? `${Math.round(a.altitude_ft)} ft` : "", route, a.aircraft_type, a.position_note].filter(Boolean);
-    return `<div class="card ${selected === a.callsign ? "sel" : ""} ${age > OLD_S ? "old" : ""}" data-cs="${esc(a.callsign)}">
-      <div class="row"><span class="cs mono">${esc(a.callsign)}</span>
-        <span class="chip ${a.on_ground ? "gnd" : "air"}">${esc(a.phase || (a.on_ground ? "ground" : "airborne"))}</span>
-        <span class="meta" style="margin-left:auto">${ago(age)}</span></div>
-      <div class="meta">${bits.map(esc).join(" · ") || "position unknown"}</div>
-      <div style="margin-top:6px">${shown.map(f => txRow(f, false)).join("")}</div>
-      ${thread.length > 3 ? `<div class="meta"><a href="#" data-more="${esc(a.callsign)}" style="color:var(--amber)">${expanded.has(a.callsign) ? "show less" : `show all ${thread.length}`}</a></div>` : ""}
-    </div>`;
+    const where = a.position_label ? "at " + a.position_label : a.zone ? a.zone.replace("_", " ") : "";
+    const route = (a.origin || a.destination) ? `${a.origin || "?"} → ${a.destination || "?"}` : "";
+    const note = a.position_note && a.position_note.length <= 40 && !/^no |not /i.test(a.position_note) ? a.position_note : "";
+    const bits = [where, a.runway ? "RWY " + a.runway : "", a.on_ground ? "" : a.altitude_ft ? Math.round(a.altitude_ft) + " ft" : "", route, a.aircraft_type, note].filter(Boolean);
+    const phase = a.phase && a.phase !== "unknown" ? a.phase : "";
+    const known = !!(phase || a.zone || a.point);
+    return `<article class="strip ${known && a.on_ground ? "gnd" : ""} ${selected === a.callsign ? "sel" : ""} ${age > OLD_S ? "old" : ""}" data-cs="${esc(a.callsign)}" tabindex="0">
+      <div class="top">${!known ? SYM.unk : a.on_ground ? SYM.gnd : SYM.air}<span class="cs">${esc(a.callsign)}</span>
+        ${phase ? `<span class="phase">${esc(phase)}</span>` : ""}<span class="age">${ago(age)}</span></div>
+      <div class="meta">${bits.length ? bits.map(b => `<span>${esc(b)}</span>`).join("") : "<span>Position not reported</span>"}</div>
+      <div class="list">${shown.map(f => txRow(f, false)).join("")}</div>
+      ${thread.length > 3 ? `<button class="more" data-more="${esc(a.callsign)}">${expanded.has(a.callsign) ? "Show less" : "Show all " + thread.length}</button>` : ""}
+    </article>`;
   }).join("");
 }
 function renderTower(s) {
   const a = s.airport, tw = s.feed.filter(f => f.speaker === "tower").slice(-40).reverse();
   const ops = (a.ops || []).slice(-8).reverse();
   $("p-tower").innerHTML = `
-    <div class="card" style="cursor:default"><div class="row"><span class="cs mono" style="color:var(--amber)">${esc(a.icao)} TOWER</span></div>
-      <div class="meta">Runway in use: <b class="mono">${esc(a.runway_in_use || "unknown")}</b>${a.runway_ts ? ` (set ${ago(secs(a.runway_ts))})` : ""} · Wind ${esc(a.wind || "—")} · QNH ${esc(a.qnh || "—")}</div></div>
-    <h3>Airport operations</h3>
-    ${ops.length ? `<ul class="ops">${ops.map(o => `<li><span class="t mono">${hhmm(o.ts)}</span> ${esc(o.text)}</li>`).join("")}</ul>` : '<div class="meta">Nothing reported yet (ramp, taxiways, vehicles, closures…).</div>'}
-    <h3>Tower transmissions</h3>
-    ${tw.length ? tw.map(f => txRow(f, true)).join("") : '<div class="meta">No tower transmissions yet.</div>'}`;
+    <div class="block"><h3>Airport status</h3><div class="kv">
+      <div><label>Runway in use</label><b class="${a.runway_in_use ? "amb" : ""}">${esc(a.runway_in_use || "—")}</b></div>
+      <div><label>Wind</label><b>${esc(a.wind || "—")}</b></div><div><label>QNH</label><b>${esc(a.qnh || "—")}</b></div></div></div>
+    <div class="block"><h3>Airport operations</h3>
+      ${ops.length ? `<ul class="ops">${ops.map(o => `<li><span class="t">${local(o.ts)}</span><span>${esc(o.text)}</span></li>`).join("")}</ul>` : '<div class="none">Nothing reported</div>'}</div>
+    <div class="block"><h3>Tower transmissions</h3><div class="list" style="padding:0">${tw.length ? tw.map(f => txRow(f, true)).join("") : '<div class="none">None yet</div>'}</div></div>`;
 }
 function renderFeed(s) {
   const f = s.feed.slice(-100).reverse();
-  $("p-feed").innerHTML = f.length ? f.map(x => txRow(x, true)).join("") : '<div class="empty">No transmissions yet.</div>';
+  $("p-feed").innerHTML = f.length ? `<div class="list">${f.map(x => txRow(x, true)).join("")}</div>` : '<div class="empty">No transmissions yet</div>';
 }
 function render(s) {
   const a = s.airport; initMap(a);
-  $("rwy").textContent = a.runway_in_use || "—";
+  $("station").textContent = `${a.icao} · ${Number(a.frequency).toFixed(3)} MHz`;
+  const r = $("rwy"); r.textContent = a.runway_in_use || "—"; r.classList.toggle("unk", !a.runway_in_use);
   $("wind").textContent = a.wind || "—"; $("qnh").textContent = a.qnh || "—";
-  $("nac").textContent = s.aircraft.filter(x => secs(x.last_seen) < OLD_S).length;
-  $("calls").textContent = s.api_calls_today;
-  const last = s.feed.at(-1);
-  $("last").textContent = last ? ago(secs(last.ts_utc)) : "—";
-  $("live").classList.toggle("on", !!last && secs(last.ts_utc) < 600);
-  renderAircraft(s); renderTower(s); renderFeed(s); updateMap(s.aircraft);
+  const active = s.aircraft.filter(x => secs(x.last_seen) < OLD_S).length;
+  $("nac").textContent = active; $("n-ac").textContent = active; $("n-log").textContent = s.feed.length;
+  $("count").textContent = s.replay ? "Simulated traffic" : `${s.api_calls_today} API calls today`;
+  renderAircraft(s); renderTower(s); renderFeed(s); updateMap(s.aircraft, a.runway_in_use);
+  s.feed.forEach(f => rendered.add(f.id));
+  markPlaying();
 }
 function select(cs) {
   selected = cs; const a = state.aircraft.find(x => x.callsign === cs);
   if (a && a.lat != null) map.panTo([a.lat, a.lon]);
   render(state);
-  document.querySelector(`.card[data-cs="${cs}"]`)?.scrollIntoView({ block: "nearest" });
+  document.querySelector(`.strip[data-cs="${cs}"]`)?.scrollIntoView({ block: "nearest" });
 }
-document.addEventListener("click", e => {
-  const play = e.target.closest(".play"); if (play) { new Audio(play.dataset.a).play(); e.stopPropagation(); return; }
-  const more = e.target.closest("[data-more]"); if (more) { e.preventDefault(); const c = more.dataset.more; expanded.has(c) ? expanded.delete(c) : expanded.add(c); render(state); return; }
-  const card = e.target.closest(".card[data-cs]"); if (card) select(card.dataset.cs);
-  const tab = e.target.closest("nav button"); if (tab) {
-    document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b === tab));
-    document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "p-" + tab.dataset.p));
-  }
-});
-// optional audio auto-play, one clip after another
-const heard = new Set(); let queue = [], playing = false, firstLoad = true;
-function pump() {
-  if (playing || !queue.length) return;
-  playing = true; const a = new Audio(queue.shift());
-  const done = () => { playing = false; pump(); };
-  a.onended = done; a.onerror = done; a.play().catch(done);
+
+// ---------- audio ------------------------------------------------------------
+let current = null, currentSrc = null, queue = [];
+function markPlaying() { document.querySelectorAll(".play").forEach(b => { const on = b.dataset.a === currentSrc; b.classList.toggle("on", on); b.innerHTML = on ? PAUSE : PLAY; }); }
+function play(src, done) {
+  if (current) { current.onended = current.onerror = null; current.pause(); }
+  currentSrc = src; current = new Audio(src);
+  const end = () => { current = null; currentSrc = null; markPlaying(); done && done(); };
+  current.onended = end; current.onerror = end; current.play().catch(end); markPlaying();
 }
+function toggle(src) { if (currentSrc === src) { current.pause(); current = null; currentSrc = null; markPlaying(); } else play(src); }
+function pump() { if (current || !queue.length) return; play(queue.shift(), pump); }
+const heard = new Set(); let firstLoad = true;
 function autoplay(feed) {
   const fresh = feed.filter(f => !heard.has(f.id)); fresh.forEach(f => heard.add(f.id));
   if (firstLoad) { firstLoad = false; return; }
-  if ($("auto").checked) { fresh.forEach(f => queue.push(audioUrl(f.audio))); pump(); } else queue = [];
+  if ($("auto").getAttribute("aria-pressed") === "true") { fresh.forEach(f => queue.push(audioUrl(f.audio))); pump(); } else queue = [];
 }
+
+// ---------- events -----------------------------------------------------------
+function showTab(name) {
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.p === name));
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "p-" + name));
+}
+if (["aircraft", "tower", "feed"].includes(location.hash.slice(1))) showTab(location.hash.slice(1));   // e.g. /#tower
+document.addEventListener("click", e => {
+  const pl = e.target.closest(".play"); if (pl) { toggle(pl.dataset.a); e.stopPropagation(); return; }
+  const more = e.target.closest("[data-more]"); if (more) { const c = more.dataset.more; expanded.has(c) ? expanded.delete(c) : expanded.add(c); render(state); e.stopPropagation(); return; }
+  const tab = e.target.closest("nav button");
+  if (tab) { showTab(tab.dataset.p); return; }
+  const sw = e.target.closest("#auto"); if (sw) { sw.setAttribute("aria-pressed", sw.getAttribute("aria-pressed") === "true" ? "false" : "true"); return; }
+  const strip = e.target.closest(".strip[data-cs]"); if (strip) select(strip.dataset.cs);
+});
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches(".strip")) select(e.target.dataset.cs); });
+
+// ---------- polling and clocks ------------------------------------------------
 async function tick() {
   try {
     state = await (await fetch("/api/state")).json();
-    simBase = Date.parse(state.now); realBase = Date.now(); simSpeed = state.replay ? state.replay.speed : 1;
-    $("replay").hidden = !state.replay; if (state.replay) $("replay").textContent = `REPLAY ×${state.replay.speed}`;
+    simBase = Date.parse(state.now); realBase = Date.now();
+    simSpeed = state.replay ? state.replay.speed : 1; frozen = !!(state.replay && state.replay.done);
+    const rp = $("replay"); rp.hidden = !state.replay;
+    if (state.replay) rp.textContent = state.replay.done ? "REPLAY · END" : `REPLAY ×${state.replay.speed}`;
     autoplay(state.feed);
     const every = state.replay ? 2500 : 10000;
     if (state.version !== lastVersion || Date.now() - lastRender > every) { lastVersion = state.version; lastRender = Date.now(); render(state); }
-  } catch (e) { $("live").classList.remove("on"); }
+  } catch (e) { $("rx").classList.remove("on"); }
 }
-tick(); setInterval(tick, 2000);
+function clocks() {
+  const t = nowMs(); $("utc").innerHTML = tm(clock(t, true)); $("loc").innerHTML = tm(clock(t, false));
+  const last = state && state.feed.at(-1);
+  $("last").textContent = last ? ago(secs(last.ts_utc)) : "—";
+  $("rx").classList.toggle("on", !frozen && !!last && secs(last.ts_utc) < (last.duration_s || 0) + 2);
+}
+tick(); setInterval(tick, 2000); setInterval(clocks, 500);
 </script>
 </body>
 </html>

@@ -38,7 +38,7 @@ def test_replay_builds_the_picture_in_order_and_skips_idle_gaps(tmp_path):
     assert n == 3 and max(sleeps) <= 4.0 + 1e-9                                  # 2 h at 10x would be 12 min; capped to 4 s
     s = t.snapshot()
     assert {a["callsign"] for a in s["aircraft"]} == {"CSN", "CWK"} and len(s["feed"]) == 3
-    assert s["replay"] == {"speed": 10} and s["now"].startswith("2026-11-30T08:00")   # simulated clock, not wall time
+    assert s["replay"] == {"speed": 10, "done": True} and s["now"].startswith("2026-11-30T08:00")   # simulated clock, frozen at the end
 
 
 def test_load_records_sorted_and_filtered(tmp_path):

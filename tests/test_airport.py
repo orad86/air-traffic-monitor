@@ -38,3 +38,13 @@ def test_circuit_is_north_of_the_runway_for_both_runways():
 
 def test_explicit_side_overrides_default():
     assert ap.locate("downwind", "28", "left")[0] < ap.lat
+
+
+def test_circuit_outline_is_a_closed_pattern_north_of_the_field():
+    for rid in ("10", "28"):
+        pts = ap.circuit(rid)
+        assert len(pts) == 6
+        assert pts[2][0] > ap.lat + 0.005 and pts[3][0] > ap.lat + 0.005       # crosswind and downwind corners are north of the field
+        assert max(p[0] for p in pts) > ap.lat + 0.01                          # downwind ~1.35 km north
+    rwy = ap.runway_line()
+    assert km(ap.circuit("28")[0], rwy[0]) < 0.05 and km(ap.circuit("10")[0], rwy[1]) < 0.05   # starts at the far end

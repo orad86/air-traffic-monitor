@@ -52,6 +52,19 @@ class Airport:
         e, n = math.sin(h) * self.length / 2, math.cos(h) * self.length / 2
         return [self._enu(-e, -n), self._enu(e, n)]
 
+    def circuit(self, runway: str) -> list[tuple[float, float]]:
+        """Closed circuit-pattern outline for a runway: take-off leg, crosswind, downwind, base, final."""
+        rid = self.norm_runway(runway) or self.ids[-1]
+        h = math.radians(self._heading(rid))
+        d, r = (math.sin(h), math.cos(h)), (math.cos(h), -math.sin(h))
+        sgn = -1 if self.circuit_sides.get(rid, "left") == "left" else 1
+        half, w = self.length / 2, self.downwind
+
+        def at(along: float, cross: float = 0.0):
+            return self._enu(d[0] * along + r[0] * cross, d[1] * along + r[1] * cross)
+
+        return [at(half), at(half + 800), at(half + 800, sgn * w), at(-half - 1000, sgn * w), at(-half - 1000), at(-half)]
+
     def locate(self, zone: str, runway: str | None, side: str | None = None,
                distance_nm: float | None = None) -> tuple[float, float] | None:
         rid = self.norm_runway(runway) or self.ids[-1]

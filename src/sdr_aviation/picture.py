@@ -299,6 +299,8 @@ class Tracker:
                 "replay": self.replay,
                 "airport": {**self.airport, "icao": self.ap.cfg["icao"], "lat": self.ap.lat, "lon": self.ap.lon,
                             "runway": self.ap.runway_line(), "runway_ids": self.ap.ids,
+                            "frequency": self.cfg["radio"]["frequency_mhz"],
+                            "circuits": {rid: self.ap.circuit(rid) for rid in self.ap.ids},
                             "points": list(POINTS.values())},
                 "aircraft": sorted((dict(a) for a in self.aircraft.values()), key=lambda a: a["last_seen"], reverse=True),
                 "feed": list(self.feed),
