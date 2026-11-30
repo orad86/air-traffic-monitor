@@ -155,10 +155,14 @@ def run_variant(path: Path, v: dict, api=None) -> str:
                 tmp.unlink(missing_ok=True)
         return " ".join(t for t in out if t)
     kw = {"model": v["model"] or os.environ.get("TRANSCRIBE_MODEL", "gpt-4o-transcribe")}
-    if v["language"]:
+    if v.get("language"):
         kw["language"] = v["language"]
-    if v["prompt"]:
-        kw["prompt"] = build_prompt()
+    if v.get("languages"):                  # gpt-transcribe: list of expected languages instead of `language`
+        kw["languages"] = v["languages"]
+    if v.get("keywords"):                   # gpt-transcribe: literal terms that may appear
+        kw["keywords"] = v["keywords"]
+    if v.get("prompt"):
+        kw["prompt"] = v["prompt"] if isinstance(v["prompt"], str) else build_prompt()
     with _wav_file(path, v["prep"]) as f:
         return api.audio.transcriptions.create(file=f, **kw).text.strip()
 
