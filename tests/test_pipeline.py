@@ -46,3 +46,9 @@ def test_process_entry_logs_row_and_pending_skips_done(tmp_path, monkeypatch):
     saved = json.loads((tmp_path / "l" / "2026-11-30.tx.jsonl").read_text())
     assert saved["id"] == e["id"] and saved["text"] == row["text"]
     assert pipeline.pending(CFG, tmp_path) == []
+
+
+def test_prompt_has_alphabet_runway_and_hebrew_radio_words():
+    p = transcribe.build_prompt()
+    for w in ("צ'רלי", "וויסקי", "אחד אפס", "עם הרוח", "קיבלתי", "LLHZ"):
+        assert w in p
