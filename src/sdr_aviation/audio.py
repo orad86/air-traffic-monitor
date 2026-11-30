@@ -2,7 +2,11 @@
 from __future__ import annotations
 
 import io
+import shutil
+import subprocess
+import tempfile
 import wave
+from pathlib import Path
 
 import numpy as np
 
@@ -51,3 +55,52 @@ def split_on_pauses(x: np.ndarray, sr: int, gap_s: float = 0.5, margin_db: float
     pad = int(pad_s * sr)
     out = [x[max(0, a * n - pad): min(len(x), b * n + pad)] for a, b in pieces if (b - a) * win_s >= min_s]
     return out or [x]
+
+
+def write_tmp(x: np.ndarray, sr: int) -> Path:
+    f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+    f.write(to_wav_bytes(x, sr).getvalue())
+    f.close()
+    return Path(f.name)
+
+
+def slow(x: np.ndarray, sr: int, factor: float = 1.25) -> np.ndarray:
+    """Make the recording `factor` times longer without changing the pitch (rubberband). 1.25 = 80% speed."""
+    exe = shutil.which("rubberband")
+    if not exe:
+        raise RuntimeError("rubberband not found. Install with: brew install rubberband")
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = Path(d) / "in.wav", Path(d) / "out.wav"
+        src.write_bytes(to_wav_bytes(x, sr).getvalue())
+        subprocess.run([exe, "-q", "-t", str(factor), str(src), str(dst)], check=True, capture_output=True)
+        y, _ = read_wav(dst)
+    return y
+
+
+def denoise(x: np.ndarray, sr: int, strength: float = 1.6, floor: float = 0.12) -> np.ndarray:
+    """Stationary noise reduction by spectral gating: the noise profile is the quietest frames of the recording."""
+    from scipy import signal
+
+    n = 512
+    _, _, S = signal.stft(x, sr, nperseg=n, noverlap=n * 3 // 4)
+    mag = np.abs(S)
+    noise = np.percentile(mag, 15, axis=1, keepdims=True)
+    gain = np.clip((mag - strength * noise) / (mag + 1e-9), floor, 1.0)
+    gain = signal.convolve2d(gain, np.ones((3, 3)) / 9, mode="same", boundary="symm")      # smooth: less musical noise
+    _, y = signal.istft(S * gain, sr, nperseg=n, noverlap=n * 3 // 4)
+    return y[: len(x)].astype(np.float32)
+
+
+def apply_steps(x: np.ndarray, sr: int, steps: str) -> np.ndarray:
+    """steps like "denoise+slow:1.25" (applied left to right)."""
+    for step in steps.split("+"):
+        name, _, arg = step.partition(":")
+        if name == "denoise":
+            x = denoise(x, sr)
+        elif name == "slow":
+            x = slow(x, sr, float(arg or 1.25))
+        elif name == "level":
+            x = np.clip(x / (np.percentile(np.abs(x), 99.5) + 1e-9) * 0.7, -1, 1)
+        else:
+            raise ValueError(f"unknown audio step: {step}")
+    return x

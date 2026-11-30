@@ -191,6 +191,7 @@ def replay(
     day: str = typer.Option("", help="Only this UTC day, e.g. 2026-11-30 (default: everything)"),
     fresh: bool = typer.Option(False, "--fresh", help="Re-analyse the stored transcripts with the current rules (uses the LLM)"),
     retranscribe: bool = typer.Option(False, "--retranscribe", help="Transcribe every recording again with the current prompt, then analyse (uses the API)"),
+    fuse: bool = typer.Option(False, "--fuse", help="With --retranscribe: use the correction step (several transcriptions fused by an LLM; ~6 API calls per call)"),
     host: str = "127.0.0.1", port: int = 8000,
 ) -> None:
     """Play the recorded traffic from the beginning on the dashboard, as if it were live."""
@@ -201,6 +202,9 @@ def replay(
     from .picture import Tracker
     from .replay import Replay, load_captures, load_records, retranscribing_apply
 
+    if fuse and not retranscribe:
+        typer.echo("--fuse needs --retranscribe (the correction step works on the audio).")
+        raise typer.Exit(2)
     cfg = config.load()
     records = load_captures(cfg, day=day or None) if retranscribe else load_records(cfg, day=day or None, fresh=fresh)
     if not records:
@@ -212,7 +216,7 @@ def replay(
     if retranscribe:
         from .transcribe import transcribe as transcribe_fn
 
-        apply = retranscribing_apply(tracker, records, cfg, transcribe_fn, log=lambda m: typer.echo(m, err=True))
+        apply = retranscribing_apply(tracker, records, cfg, transcribe_fn, log=lambda m: typer.echo(m, err=True), fuse=fuse)
 
     ctrl = Replay(tracker, records, speed, idle_cap, apply=apply)
 

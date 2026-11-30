@@ -14,11 +14,21 @@ def tx_path(entry_id: str, log_dir: str = "data/log", root: Path = ROOT) -> Path
     return root / log_dir / f"{entry_id[:10]}.tx.jsonl"
 
 
-def process_entry(entry: dict, cfg: dict, api=None, root: Path = ROOT) -> dict:
-    """Transcribe one capture-log entry and append the result."""
-    text = transcribe(root / entry["audio"], cfg, api)
+def process_entry(entry: dict, cfg: dict, api=None, root: Path = ROOT, context: dict | None = None) -> dict:
+    """Transcribe one capture-log entry (optionally with the fusion step) and append the result."""
+    extra: dict = {}
+    if cfg["transcribe"].get("fuse"):
+        from . import correct
+
+        hyps = correct.hypotheses(root / entry["audio"], cfg, api)
+        ctx = context or {}
+        fused = correct.fuse(hyps, known=ctx.get("known"), recent=ctx.get("recent"), api=api)
+        text = fused["text"]
+        extra = {"text_raw": hyps[0] if hyps else "", "hypotheses": hyps, "fusion_confidence": fused["confidence"]}
+    else:
+        text = transcribe(root / entry["audio"], cfg, api)
     row = {"id": entry["id"], "ts_utc": entry["ts_utc"], "ts_local": entry["ts_local"],
-           "duration_s": entry["duration_s"], "audio": entry["audio"], "text": text}
+           "duration_s": entry["duration_s"], "audio": entry["audio"], "text": text} | extra
     path = tx_path(entry["id"], cfg["storage"]["log_dir"], root)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a", encoding="utf-8") as f:
@@ -65,7 +75,7 @@ class Worker:
     def _loop(self) -> None:
         while (entry := self.q.get()) is not None:
             try:
-                row = process_entry(entry, self.cfg)
+                row = process_entry(entry, self.cfg, context=self.tracker.correction_context() if self.tracker else None)
                 self.on_result(row)
                 if self.tracker and row["text"]:
                     self.on_result(self.tracker.ingest(row) | {"_analysed": True})

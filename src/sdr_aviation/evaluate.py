@@ -76,6 +76,10 @@ def _prep(x: np.ndarray, sr: int) -> np.ndarray:
 def _wav_file(path: Path, prep):
     if not prep:
         return open(path, "rb")
+    if isinstance(prep, str) and prep != "level":                  # a step string like "denoise+slow:1.25"
+        x, sr = audio.read_wav(path)
+        buf = audio.to_wav_bytes(audio.apply_steps(x, sr, prep), sr)
+        return buf
     fn = _prep if prep is True else _norm_level
     with wave.open(str(path)) as w:
         sr, x = w.getframerate(), np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(float) / 32768
@@ -89,12 +93,7 @@ def _wav_file(path: Path, prep):
 
 
 def to_tmp(x, sr) -> Path:
-    import tempfile
-
-    f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-    f.write(audio.to_wav_bytes(x, sr).getvalue())
-    f.close()
-    return Path(f.name)
+    return audio.write_tmp(x, sr)
 
 
 VARIANTS = {
@@ -104,6 +103,11 @@ VARIANTS = {
     "filtered":       dict(model=None, language="he", prompt=True, prep=True),
     "split-0.5s":     dict(model=None, language="he", prompt=True, prep=False, split=0.5),
     "split-0.3s":     dict(model=None, language="he", prompt=True, prep=False, split=0.3),
+    "slow-0.8x":      dict(model=None, language="he", prompt=True, prep="slow:1.25"),
+    "slow-0.65x":     dict(model=None, language="he", prompt=True, prep="slow:1.5"),
+    "denoise":        dict(model=None, language="he", prompt=True, prep="denoise"),
+    "denoise+slow-0.8x": dict(model=None, language="he", prompt=True, prep="denoise+slow:1.25"),
+    "fuse-gpt-5.4":   dict(fuse="gpt-5.4"),
     "loudness-only":  dict(model=None, language="he", prompt=True, prep="level"),
     "mini":           dict(model="gpt-4o-mini-transcribe", language="he", prompt=True, prep=False),
 }
@@ -111,6 +115,10 @@ VARIANTS = {
 
 def run_variant(path: Path, v: dict, api=None) -> str:
     api = api or client()
+    if v.get("fuse"):                                     # intermediate correction step: several hypotheses fused by an LLM
+        from . import config, correct
+
+        return correct.fuse(correct.hypotheses(path, config.load(), api), model=v["fuse"], api=api)["text"]
     if v.get("split"):
         x, sr = audio.read_wav(path)
         parts = audio.split_on_pauses(x, sr, gap_s=v["split"])

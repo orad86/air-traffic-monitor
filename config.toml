@@ -26,6 +26,7 @@ log_dir = "data/log"
 [transcribe]
 language = "he"           # Hebrew with English terms/callsigns
 group_gap_s = 6.0         # transmissions closer than this belong to one exchange
+fuse = false              # intermediate step: fuse 4 transcriptions with an LLM (FUSE_MODEL, default gpt-5.4); ~6 API calls per call
 backend = "openai"        # "openai" or "whisper-server" (local whisper.cpp, offline)
 whisper_url = "http://127.0.0.1:8083"
 whisper_model = "models/whisper/ivrit-large-v3-turbo.bin"   # ivrit.ai Hebrew fine-tune (ggml)

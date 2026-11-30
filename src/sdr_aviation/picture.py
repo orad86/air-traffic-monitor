@@ -172,6 +172,15 @@ class Tracker:
             self.airport.update(runway_in_use=None, runway_ts=None, wind=None, qnh=None, ops=[])
             self.version += 1
 
+    def correction_context(self, minutes: int = 30) -> dict:
+        """What the correction step should know: callsigns active on the frequency and the last few calls."""
+        with self.lock:
+            now = self.clock()
+            active = [a for a in self.aircraft.values() if (now - _parse(a["last_seen"])).total_seconds() < minutes * 60]
+            known = [a["callsign"] for a in sorted(active, key=lambda a: -len(a["history"]))][:6]
+            recent = [f["text"] for f in self.feed if f.get("confidence") != "low" and f.get("text")][-4:]
+        return {"known": known, "recent": recent}
+
     # ---- persistence ----------------------------------------------------
     def _log_dir(self) -> Path:
         return self.root / self.cfg["storage"]["log_dir"]
