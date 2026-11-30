@@ -42,6 +42,7 @@ class Squelch:
         self.warmup = round(cfg.get("warmup_s", 3.0) / block_s)
         self.levels: deque[float] = deque(maxlen=round(cfg["noise_window_s"] / block_s))
         self.preroll: deque[np.ndarray] = deque(maxlen=max(1, round(cfg.get("preroll_s", 0.5) / block_s)))
+        self.tail_blocks = round(cfg.get("tail_s", 0.3) / block_s)
         self.n = 0
         self.floor = float("nan")
         self._reset()
@@ -54,10 +55,12 @@ class Squelch:
         self.start: datetime | None = None
         self.floor_at_open = self.floor
 
-    def feed(self, block: np.ndarray) -> Segment | None:
-        """Process one block; return a finished Segment when a transmission ends."""
+    def feed(self, block: np.ndarray, level_db: float | None = None) -> Segment | None:
+        """Process one block; return a finished Segment when a transmission ends.
+
+        level_db: signal level to squelch on (RF power); defaults to the audio block's own level."""
         self.n += 1
-        db = block_db(block)
+        db = block_db(block) if level_db is None else level_db
         if self.n <= self.warmup:
             self.levels.append(db)
             self.floor = float(np.percentile(self.levels, 20))
@@ -90,7 +93,8 @@ class Squelch:
         voiced = len(self.dbs) - self.quiet
         seg = None
         if voiced >= self.min_blocks:
-            seg = Segment(np.concatenate(self.blocks).astype(np.float32), self.sr, self.start,
+            keep = voiced + self.tail_blocks               # trim the silent hang, keep a short tail
+            seg = Segment(np.concatenate(self.blocks[:keep]).astype(np.float32), self.sr, self.start,
                           max(self.dbs), float(np.mean(self.dbs[:voiced])), self.floor_at_open)
         self.preroll.clear()
         self._reset()

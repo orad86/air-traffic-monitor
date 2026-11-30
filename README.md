@@ -23,6 +23,8 @@ uv run sdr-aviation analyze-log         # build the picture from transcripts not
 uv run sdr-aviation capture             # save every transmission (Ctrl-C to stop; --seconds N to limit)
 uv run sdr-aviation transcribe-log      # transcribe captured clips that have no transcript yet
 uv run sdr-aviation transcribe FILE.wav  # transcribe one file (not logged)
+uv run sdr-aviation label               # listen to clips and type what was said (builds data/eval/labels.jsonl)
+uv run sdr-aviation eval                # score transcription variants on your labels (word error rate)
 uv run pytest
 ```
 
@@ -32,7 +34,7 @@ uv run pytest
 
 Each transmission becomes `data/audio/YYYY-MM-DD/HHMMSS.wav` (UTC, 16 kHz mono) plus one line in `data/log/YYYY-MM-DD.jsonl` with `ts_utc`, `ts_local`, `duration_s`, `peak_db`, `avg_db`, `floor_db` and the audio path. Both folders are git-ignored.
 
-The squelch is adaptive: it opens when the level is `open_db` above a rolling noise floor, keeps 0.5 s of pre-roll, stays open `hang_s` after the signal drops, and discards clips shorter than `min_duration_s`. Tune these in `[squelch]` in config.toml. Keep `gain = 0` (tuner auto gain): on this dongle fixed gains of 20–40 gave a raw level about 14 dB lower than auto, so signals disappear into the converter noise.
+The squelch is adaptive: it opens when the level is `open_db` above a rolling noise floor, keeps 0.5 s of pre-roll, stays open `hang_s` after the signal drops, and discards clips shorter than `min_duration_s`. Tune these in `[squelch]` in config.toml. Audio comes from our own AM demodulator (`backend = "iq"`, [src/sdr_aviation/iq.py](src/sdr_aviation/iq.py)): raw samples from `rtl_sdr` -> 6.5 kHz channel filter -> envelope divided by the carrier level (AGC) -> 250-3400 Hz voice band -> 16 kHz. The squelch works on RF channel power, not on the audio. `backend = "rtl_fm"` selects the old path. Keep `gain = 0` (tuner auto gain): on this dongle fixed gains of 20–40 gave a raw level about 14 dB lower than auto, so signals disappear into the converter noise.
 
 Settings live in [config.toml](config.toml): frequency, tuner gain, PPM correction, squelch thresholds.
 
@@ -47,3 +49,7 @@ Extend each whip element to about 58–61 cm (quarter wave at 122 MHz), vertical
 The dashboard has a map (runway, reporting points, aircraft markers that fade after 5 min and disappear after 15), an **Aircraft** tab (a card and conversation thread per aircraft), a **Tower** tab (runway in use, wind, QNH, airport operations, tower calls) and **All transmissions**; every line has a play button. Positions come from what is *said* (circuit leg, runway, reporting point), so they are approximate: see [docs/llhz-reference.md](docs/llhz-reference.md) for the chart data used and `[airport]` in config.toml for the geometry.
 
 **Frequency note:** the AIP charts list Herzliya TWR 122.20, CPT 121.70 and 129.40, not 125.6. This project listens on 125.6 because that is where Herzliya traffic was heard; what 125.6 is exactly is unverified.
+
+## Improving transcription
+
+Transcripts from noisy radio audio are unreliable, and the same clip can give different text per model or prompt. Use `label` to type what was really said for ~20+ clips, then `eval` to compare variants (current, no prompt, auto language, filtered audio, mini model) by word error rate before changing defaults. Analyses the LLM marks `low` confidence are shown in the feed but do not change the aircraft or airport state.

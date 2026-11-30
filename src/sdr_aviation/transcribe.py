@@ -18,10 +18,11 @@ def client():
 
 
 def build_prompt() -> str:
+    """Vocabulary hint only. No example callsigns: on weak audio the model tends to echo or invent what the prompt shows."""
     return (
         "תעבורת רדיו של בקרת תעופה בשדה התעופה הרצליה (LLHZ), בעברית עם מונחים באנגלית. "
-        "Herzliya tower and VFR aircraft. Callsigns like 4X-CAB (four x-ray charlie alpha bravo), "
-        "runway 11 / 29, left / right downwind, base, final, touch and go, full stop, circuit, QNH."
+        "Herzliya tower and VFR aircraft: runway 10 / 28, downwind, base, final, touch and go, full stop, "
+        "circuit, traffic, wind, QNH, taxi, holding point."
     )
 
 
