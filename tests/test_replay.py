@@ -48,3 +48,24 @@ def test_load_records_sorted_and_filtered(tmp_path):
     all_ = load_records(CFG, tmp_path)
     assert [r["ts_utc"][:16] for r in all_] == ["2026-11-30T06:01", "2026-11-30T06:05", "2026-12-01T06:00"]
     assert len(load_records(CFG, tmp_path, day="2026-11-30")) == 2
+
+
+def test_retranscribing_apply_uses_new_text_in_order_and_survives_errors(tmp_path):
+    from sdr_aviation.replay import retranscribing_apply
+
+    class FakeTracker:
+        def __init__(self): self.rows = []
+        def ingest(self, row): self.rows.append(row)
+
+    recs = [rec(m) | {"audio": f"a/{m}.wav"} for m in (0, 1, 2)]
+
+    def fake_transcribe(path, cfg):
+        if path.name == "1.wav": raise RuntimeError("api down")
+        return "" if path.name == "2.wav" else f"text of {path.name}"
+
+    t, logs = FakeTracker(), []
+    apply = retranscribing_apply(t, recs, CFG, fake_transcribe, workers=2, log=logs.append)
+    for r in recs: apply(r)
+    assert [r["text"] for r in t.rows] == ["text of 0.wav"]            # error logged, empty text skipped
+    assert logs and "api down" in logs[0]
+    apply.pool.shutdown()

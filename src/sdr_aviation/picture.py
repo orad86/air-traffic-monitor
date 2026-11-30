@@ -275,7 +275,8 @@ class Tracker:
     def ingest(self, row: dict, api=None) -> dict:
         """Analyse one transcribed transmission, update the picture, and log the analysis."""
         ex = self.extract(row, api)
-        ex["callsign"] = phonetic.validate(ex.get("callsign"), row["text"], {k: len(v["history"]) for k, v in self.aircraft.items()})
+        known = {k: len(v["history"]) for k, v in self.aircraft.items()}
+        ex["callsign"] = phonetic.validate(ex.get("callsign"), row["text"], known) or phonetic.fallback(row["text"], known)
         rec = {k: row[k] for k in ("id", "ts_utc", "ts_local", "duration_s", "audio", "text")} | ex
         path = self._log_dir() / f"{row['id'][:10]}.picture.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)

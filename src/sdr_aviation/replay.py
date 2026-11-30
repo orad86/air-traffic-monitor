@@ -35,6 +35,36 @@ def load_records(cfg: dict, root: Path = ROOT, day: str | None = None, fresh: bo
     return sorted(out, key=lambda r: r["ts_utc"])
 
 
+def load_captures(cfg: dict, root: Path = ROOT, day: str | None = None) -> list[dict]:
+    """Every recorded transmission (the capture log), including clips that were never transcribed."""
+    out = []
+    for p in (root / cfg["storage"]["log_dir"]).glob("????-??-??.jsonl"):
+        out += [r for r in map(json.loads, filter(None, p.read_text(encoding="utf-8").splitlines()))
+                if not day or r["ts_utc"].startswith(day)]
+    return sorted(out, key=lambda r: r["ts_utc"])
+
+
+def retranscribing_apply(tracker, records: list[dict], cfg: dict, transcribe_fn, workers: int = 4, log=print):
+    """apply() for run_replay that transcribes each recording with the *current* prompt and analyses it with the
+    current rules. Transcription runs ahead in a few threads (like a live queue); analysis stays in order."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    pool = ThreadPoolExecutor(workers)
+    futures = {r["id"]: pool.submit(transcribe_fn, ROOT / r["audio"], cfg) for r in records}
+
+    def apply(rec: dict) -> None:
+        try:
+            text = futures[rec["id"]].result()
+        except Exception as err:                 # a failed API call must not stop the replay
+            log(f"   transcription failed for {rec['audio']}: {err}")
+            return
+        if text:
+            tracker.ingest(rec | {"text": text})
+
+    apply.pool = pool
+    return apply
+
+
 def arrival(rec: dict) -> datetime:
     """When a call 'arrives' on screen: the end of the recording."""
     return datetime.fromisoformat(rec["ts_utc"]) + timedelta(seconds=rec.get("duration_s") or 0)
