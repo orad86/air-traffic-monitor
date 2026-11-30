@@ -102,6 +102,22 @@ def label(newest_first: bool = True) -> None:
             save_label(e, text)
 
 
+@app.command("local-servers")
+def local_servers_cmd() -> None:
+    """Start the local whisper.cpp / llama.cpp servers chosen in config.toml and keep them running."""
+    import time
+
+    from .servers import local_servers
+
+    with local_servers(config.load(), log=typer.echo):
+        typer.echo("Local servers ready. Ctrl-C to stop.")
+        try:
+            while True:
+                time.sleep(3600)
+        except KeyboardInterrupt:
+            pass
+
+
 @app.command("eval")
 def eval_cmd() -> None:
     """Score transcription variants (word error rate, lower is better) on the labelled clips."""
@@ -193,6 +209,9 @@ def run(host: str = "127.0.0.1", port: int = 8000) -> None:
         except Exception as err:
             typer.echo(f"Radio stopped: {err}", err=True)
 
-    threading.Thread(target=listen, daemon=True).start()
-    typer.echo(f"Listening on {config.radio(cfg).frequency_mhz} MHz. Dashboard: http://{host}:{port}  (Ctrl-C to stop)")
-    _serve(tracker, host, port)
+    from .servers import local_servers
+
+    with local_servers(cfg, log=typer.echo):
+        threading.Thread(target=listen, daemon=True).start()
+        typer.echo(f"Listening on {config.radio(cfg).frequency_mhz} MHz. Dashboard: http://{host}:{port}  (Ctrl-C to stop)")
+        _serve(tracker, host, port)

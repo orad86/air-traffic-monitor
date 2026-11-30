@@ -18,7 +18,7 @@ from pathlib import Path
 
 from .airport import GROUND_ZONES, ZONES, Airport, load_points
 from .config import ROOT
-from .transcribe import client, log_usage
+from .transcribe import llm_client, log_usage
 
 PHASES = ["parked", "taxiing", "holding", "takeoff", "departing", "circuit", "inbound",
           "landing", "airborne", "unknown"]
@@ -234,8 +234,8 @@ class Tracker:
                 f"\n\nNEW TRANSMISSION [{row['id'][-7:-1]}] {t_new:%H:%M:%S}{gap_new}:\n{row['text']}")
 
     def extract(self, row: dict, api=None) -> dict:
-        api = api or client()
-        model = os.environ.get("EXTRACT_MODEL", "gpt-5.4-mini")
+        api = api or llm_client(self.cfg)
+        model = "local" if self.cfg["picture"].get("backend") == "llama-server" else os.environ.get("EXTRACT_MODEL", "gpt-5.4-mini")
         r = api.chat.completions.create(
             model=model,
             messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": self._context(row)}],

@@ -26,6 +26,10 @@ log_dir = "data/log"
 [transcribe]
 language = "he"           # Hebrew with English terms/callsigns
 group_gap_s = 6.0         # transmissions closer than this belong to one exchange
+backend = "openai"        # "openai" or "whisper-server" (local whisper.cpp, offline)
+whisper_url = "http://127.0.0.1:8083"
+whisper_model = "models/whisper/ivrit-large-v3-turbo.bin"   # ivrit.ai Hebrew fine-tune (ggml)
+whisper_threads = 4
 
 [airport]
 icao = "LLHZ"
@@ -43,3 +47,7 @@ apron_side = "south"          # apron/taxiways relative to the runway (approxima
 [picture]
 recent_tx = 12            # last N transmissions given verbatim to the LLM
 active_min = 30           # aircraft seen within this many minutes are given to the LLM as state
+backend = "openai"        # "openai" or "llama-server" (local llama.cpp, offline)
+llama_url = "http://127.0.0.1:8084/v1"
+llama_model = "models/llm/Qwen3-4B-Q4_K_M.gguf"
+llama_ctx = 4096
