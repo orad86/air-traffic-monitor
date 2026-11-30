@@ -31,3 +31,18 @@ def test_spoken_numbers_become_digits():
     assert ev.words("אחד אפס") == ["10"] and ev.words("אלף מאתיים") == ["1200"]
     assert ev.words("שלוש מאות") == ["300"] and ev.words("מספר שתיים") == ["מספר", "2"]
     assert ev.wer("שמאלה 1200 עם הרוח 10", "שמאלה אלף מאתיים עם הרוח אחד אפס") == 0
+
+
+def test_split_on_pauses_separates_calls():
+    import numpy as np
+
+    from sdr_aviation import audio
+
+    sr = 16000
+    rng = np.random.default_rng(0)
+    noise = lambda s: (rng.standard_normal(int(sr * s)) * 0.002).astype(np.float32)
+    voice = lambda s: (0.2 * np.sin(2 * np.pi * 500 * np.arange(int(sr * s)) / sr)).astype(np.float32) + noise(s)
+    x = np.concatenate([noise(0.5), voice(1.5), noise(1.0), voice(1.2), noise(0.5)])
+    parts = audio.split_on_pauses(x, sr, gap_s=0.5)
+    assert len(parts) == 2 and 1.5 < len(parts[0]) / sr < 2.2
+    assert len(audio.split_on_pauses(x[: int(sr * 0.05)], sr)) == 1          # too short to split

@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from .config import ROOT
+from . import audio
 from .phonetic import letter_for
 from .transcribe import build_prompt, client
 
@@ -118,11 +119,22 @@ def _wav_file(path: Path, prep):
     return b
 
 
+def to_tmp(x, sr) -> Path:
+    import tempfile
+
+    f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+    f.write(audio.to_wav_bytes(x, sr).getvalue())
+    f.close()
+    return Path(f.name)
+
+
 VARIANTS = {
     "current":        dict(model=None, language="he", prompt=True, prep=False),
     "no-prompt":      dict(model=None, language="he", prompt=False, prep=False),
     "auto-language":  dict(model=None, language=None, prompt=True, prep=False),
     "filtered":       dict(model=None, language="he", prompt=True, prep=True),
+    "split-0.5s":     dict(model=None, language="he", prompt=True, prep=False, split=0.5),
+    "split-0.3s":     dict(model=None, language="he", prompt=True, prep=False, split=0.3),
     "loudness-only":  dict(model=None, language="he", prompt=True, prep="level"),
     "mini":           dict(model="gpt-4o-mini-transcribe", language="he", prompt=True, prep=False),
 }
@@ -130,6 +142,18 @@ VARIANTS = {
 
 def run_variant(path: Path, v: dict, api=None) -> str:
     api = api or client()
+    if v.get("split"):
+        x, sr = audio.read_wav(path)
+        parts = audio.split_on_pauses(x, sr, gap_s=v["split"])
+        one = dict(v, split=None)
+        out = []
+        for p in parts:
+            tmp = to_tmp(p, sr)
+            try:
+                out.append(run_variant(tmp, one, api))
+            finally:
+                tmp.unlink(missing_ok=True)
+        return " ".join(t for t in out if t)
     kw = {"model": v["model"] or os.environ.get("TRANSCRIBE_MODEL", "gpt-4o-transcribe")}
     if v["language"]:
         kw["language"] = v["language"]
