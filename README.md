@@ -18,6 +18,7 @@ cp .env.example .env          # add OPENAI_API_KEY (needed from step 3)
 ```sh
 uv run sdr-aviation calibrate            # live level / noise floor; wait for or key a transmission
 uv run sdr-aviation run                 # everything: listen -> transcribe -> air picture -> dashboard at http://127.0.0.1:8000
+uv run sdr-aviation replay              # play the recorded traffic from the beginning on the dashboard (simulated clock)
 uv run sdr-aviation serve               # dashboard only (shows what is already logged)
 uv run sdr-aviation analyze-log         # build the picture from transcripts not yet analysed
 uv run sdr-aviation capture             # save every transmission (Ctrl-C to stop; --seconds N to limit)
@@ -90,3 +91,7 @@ On 8 hand-picked clips the domain prompt made repeated transcriptions agree on t
 Without the domain prompt the same model scores 95-100%. Cutting clips at pauses, loudness normalisation, band-pass filtering and listing recently active callsigns did not help. `uv run sdr-aviation eval` reproduces the variant comparison.
 
 **Deadline:** OpenAI documents that `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` and `whisper-1` shut down on **26 Feb 2027**, so `gpt-transcribe` (or a successor) has to be adopted before then; see the migration issue. Re-run `eval` on it periodically.
+
+## Replay
+
+`replay` plays every recorded transmission from the beginning on the dashboard as if it were live. It feeds the stored analyses (free, no API calls) to an empty picture in time order; the simulated clock runs `--speed` times faster than real time (default 10) and quiet stretches longer than `--idle-cap` real seconds (default 4) are skipped, so a morning of traffic plays in a few minutes. The page shows a REPLAY badge, follows the server's simulated clock (fading, "x min ago") and has an optional "play audio as it arrives" toggle (best at `--speed 1`). `--day 2026-11-30` limits it to one day; `--fresh` re-analyses the stored transcripts with the current rules (uses the LLM). Nothing is written to your real logs. Use `--port` if 8000 is busy.
