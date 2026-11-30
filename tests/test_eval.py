@@ -19,9 +19,15 @@ def test_label_roundtrip_and_evaluate(tmp_path):
     api = SimpleNamespace(audio=SimpleNamespace(transcriptions=SimpleNamespace(
         create=lambda **kw: SimpleNamespace(text="אחד שתיים"))))
     res = ev.evaluate(tmp_path, {"v": dict(model="m", language="he", prompt=False, prep=False)}, api)
-    assert abs(res["v"] - 1.0) < 1e-9          # clip 1 exact (0%), clip 2: 1 reference word vs 2 wrong words (200%)
+    assert abs(res["v"] - 0.5) < 1e-9          # clip 1 exact (0%), clip 2: one reference word, one wrong word (100%)
 
 
 def test_phonetic_words_equal_letters():
     assert ev.words("צ'רלי סיירה נובמבר עם הרוח") == ["csn", "עם", "הרוח"]
     assert ev.wer("CSN עם הרוח", "צ'רלי סיירה נובמבר עם הרוח") == 0
+
+
+def test_spoken_numbers_become_digits():
+    assert ev.words("אחד אפס") == ["10"] and ev.words("אלף מאתיים") == ["1200"]
+    assert ev.words("שלוש מאות") == ["300"] and ev.words("מספר שתיים") == ["מספר", "2"]
+    assert ev.wer("שמאלה 1200 עם הרוח 10", "שמאלה אלף מאתיים עם הרוח אחד אפס") == 0
