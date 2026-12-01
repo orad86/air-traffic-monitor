@@ -58,12 +58,47 @@ def capture(
 
     typer.echo(f"Capturing {r.frequency_mhz} MHz{' + transcribing' if transcribe else ''}. Ctrl-C to stop.")
     try:
-        n = run_capture(cfg, on_entry, seconds or None)
+        n = run_capture(cfg, on_entry, seconds or None, on_traffic=_echo_traffic)
     except KeyboardInterrupt:
         n = -1
     if worker:
         worker.close()
     typer.echo("Stopped." if n < 0 else f"Done: {n} transmission(s) saved.")
+
+
+def _echo_traffic(rec: dict) -> None:
+    from . import transponder
+
+    if rec.get("error"):
+        typer.echo(f"   transponder burst failed: {rec['error']}", err=True)
+    else:
+        typer.echo(f"   1090 MHz: {len(rec['aircraft'])} aircraft"
+                   + ("  " + "; ".join(transponder.describe(a) for a in rec["aircraft"][:5]) if rec["aircraft"] else ""))
+
+
+@app.command("xpdr-scan")
+def xpdr_scan(seconds: float = typer.Option(0, help="Dwell on 1090 MHz (0 = [transponder] dwell_s)")) -> None:
+    """One burst on 1090 MHz: print the transponder traffic around LLHZ. Stop `run`/`capture` first (one dongle)."""
+    from . import transponder
+
+    cfg = config.load()
+    if seconds:
+        cfg["transponder"]["dwell_s"] = seconds
+    typer.echo(f"Listening on 1090 MHz for {cfg['transponder']['dwell_s']}s (gain {cfg['transponder']['gain']})...")
+    rec = transponder.scan(cfg)
+    reg = transponder.load_registry()
+    typer.echo(f"{len(rec['aircraft'])} relevant aircraft ({len(reg)} 4X registrations known)")
+    for a in rec["aircraft"]:
+        typer.echo(f"  {a['hex']}  {transponder.describe(a)}  [{a.get('msgs', '?')} msgs, rssi {a.get('rssi', '?')}]"
+                   + (f"  reg {a['reg']}" if a.get("reg") else ""))
+
+
+@app.command("xpdr-db-update")
+def xpdr_db_update() -> None:
+    """Refresh data/reference/4x_aircraft.json (hex -> registration) from the public tar1090-db."""
+    from . import transponder
+
+    typer.echo(f"{transponder.update_registry()} Israeli aircraft in {transponder.REGISTRY_PATH.relative_to(config.ROOT)}")
 
 
 @app.command()
@@ -121,18 +156,20 @@ def local_servers_cmd() -> None:
 @app.command("eval")
 def eval_cmd(
     demod: bool = typer.Option(False, "--demod", help="Compare demodulator variants (re-demodulated from saved IQ) instead of transcription variants"),
+    xpdr: bool = typer.Option(False, "--xpdr", help="Compare with/without transponder traffic (only labelled clips that have traffic logged)"),
 ) -> None:
-    """Score transcription variants (word error rate, lower is better) on the labelled clips."""
-    from .evaluate import DEMOD_VARIANTS, evaluate, labels_with_iq, load_labels
+    """Score transcription variants on the labelled clips: word error rate and callsign recall."""
+    from .evaluate import DEMOD_VARIANTS, XPDR_VARIANTS, evaluate_detail, labels_with_iq, load_labels
 
     n = labels_with_iq() if demod else len(load_labels())
     if n < 5:
         what = "labelled clip(s) with saved IQ" if demod else "labelled clip(s)"
         typer.echo(f"Only {n} {what}. Capture with save_iq, then run `sdr-aviation label` (aim for 20+).")
         raise typer.Exit(1)
-    typer.echo(f"Scoring on {n} labelled clips{' (re-demodulated from IQ)' if demod else ''}...")
-    for name, score in sorted(evaluate(variants=DEMOD_VARIANTS if demod else None).items(), key=lambda kv: kv[1]):
-        typer.echo(f"  {name:15} WER {score * 100:5.1f}%")
+    typer.echo(f"Scoring on up to {n} labelled clips{' (re-demodulated from IQ)' if demod else ' that have transponder traffic' if xpdr else ''}...")
+    res = evaluate_detail(variants=DEMOD_VARIANTS if demod else XPDR_VARIANTS if xpdr else None)
+    for name, d in sorted(res.items(), key=lambda kv: kv[1]["wer"]):
+        typer.echo(f"  {name:20} WER {d['wer'] * 100:5.1f}%  callsigns found {d['callsign'] * 100:5.1f}%  ({d['n']} clips)")
 
 
 def _clip(arg: str):
@@ -317,7 +354,7 @@ def replay(
     if not records:
         typer.echo("Nothing to replay: no recorded analyses found. Run `run` or `analyze-log` first.")
         raise typer.Exit(1)
-    tracker = Tracker(cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-")))   # empty state, nothing written to real logs
+    tracker = Tracker(cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-")), xpdr_root=config.ROOT)   # empty state, nothing written to real logs
 
     apply = tracker.ingest if fresh else None
     if retranscribe:
@@ -357,7 +394,7 @@ def run(host: str = "127.0.0.1", port: int = 8000) -> None:
 
     def listen() -> None:
         try:
-            run_capture(cfg, lambda e: (typer.echo(f"{e['ts_local']}  {e['duration_s']:.1f}s  +{e['peak_db'] - e['floor_db']:.0f} dB  {e['audio']}"
+            run_capture(cfg, on_traffic=_echo_traffic, on_entry=lambda e: (typer.echo(f"{e['ts_local']}  {e['duration_s']:.1f}s  +{e['peak_db'] - e['floor_db']:.0f} dB  {e['audio']}"
                                                   + ("\n" + _rf(e) if _rf(e) else "")), worker.submit(e)))
         except Exception as err:
             typer.echo(f"Radio stopped: {err}", err=True)

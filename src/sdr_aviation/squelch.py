@@ -45,7 +45,20 @@ class Squelch:
         self.preroll: deque[tuple[np.ndarray, bytes | None]] = deque(maxlen=max(1, round(cfg.get("preroll_s", 0.5) / block_s)))
         self.tail_blocks = round(cfg.get("tail_s", 0.3) / block_s)
         self.n = 0
+        self.idle_blocks = 0          # consecutive idle blocks (carrier absent, past warm-up)
         self.floor = float("nan")
+        self._reset()
+
+    @property
+    def idle_s(self) -> float:
+        """Seconds the channel has been quiet (0 during warm-up or while a transmission is open)."""
+        return 0.0 if self.active else self.idle_blocks * self.block_s
+
+    def rewarm(self) -> None:
+        """The radio was retuned away and back: keep the noise floor, but ignore the start-up transient again."""
+        self.n = 0
+        self.idle_blocks = 0
+        self.preroll.clear()
         self._reset()
 
     def _reset(self) -> None:
@@ -65,12 +78,14 @@ class Squelch:
         self.n += 1
         db = block_db(block) if level_db is None else level_db
         if self.n <= self.warmup:
+            self.idle_blocks = 0
             self.levels.append(db)
             self.floor = float(np.percentile(self.levels, 20))
             return None
 
         if not self.active:
             if db > self.floor + self.open_db:
+                self.idle_blocks = 0
                 self.active = True
                 self.floor_at_open = self.floor
                 lead = list(self.preroll)
@@ -81,6 +96,7 @@ class Squelch:
                 self.quiet = 0
                 return None
             # idle: track the noise floor, remember audio for pre-roll
+            self.idle_blocks += 1
             self.levels.append(db)
             self.floor = float(np.percentile(self.levels, 20))
             self.preroll.append((block, raw))

@@ -8,6 +8,7 @@ Status: setup, capture, transcription and the live air-picture dashboard are don
 
 ```sh
 brew install librtlsdr        # provides rtl_fm, rtl_test
+brew install dump1090-fa      # transponder traffic on 1090 MHz (optional, see below)
 rtl_test -t                   # should list the RTL2832U / R820T
 uv sync
 cp .env.example .env          # add OPENAI_API_KEY (needed from step 3)
@@ -27,6 +28,9 @@ uv run sdr-aviation transcribe FILE.wav  # transcribe one file (not logged)
 uv run sdr-aviation label               # listen to clips and type what was said (builds data/eval/labels.jsonl)
 uv run sdr-aviation eval                # score transcription variants on your labels (word error rate)
 uv run sdr-aviation eval --demod        # score demodulator variants, re-demodulated from saved IQ
+uv run sdr-aviation eval --xpdr         # with vs without transponder traffic, on labelled clips that have traffic logged
+uv run sdr-aviation xpdr-scan           # one burst on 1090 MHz: who is around (stop run/capture first: one dongle)
+uv run sdr-aviation xpdr-db-update      # refresh data/reference/4x_aircraft.json (hex -> registration)
 uv run sdr-aviation iq-info [CLIP...]   # RF diagnostics of saved IQ (carrier offset, suggested ppm, ADC level)
 uv run sdr-aviation redemod CLIP --afc --detector sync --play   # demodulate a saved clip again, compare by ear
 uv run pytest
@@ -56,7 +60,7 @@ Settings live in [config.toml](config.toml): frequency, tuner gain, PPM correcti
 
 ## Antenna tips
 
-Extend each whip element to about 58–61 cm (quarter wave at 122 MHz), vertical, near a window. Find PPM error with `rtl_test -p` and set `ppm` in config.toml.
+Extend each whip element to about 58–61 cm (quarter wave at 122 MHz), vertical, near a window. The same whip, although off-resonance, hears nearby aircraft at 1090 MHz. Find PPM error with `rtl_test -p` and set `ppm` in config.toml.
 
 ## Air picture and dashboard
 
@@ -65,6 +69,16 @@ Extend each whip element to about 58–61 cm (quarter wave at 122 MHz), vertical
 The dashboard has a map (runway, reporting points, aircraft markers that fade after 5 min and disappear after 15), an **Aircraft** tab (a card and conversation thread per aircraft), a **Tower** tab (runway in use, wind, QNH, airport operations, tower calls) and **All transmissions**; every line has a play button. Positions come from what is *said* (circuit leg, runway, reporting point), so they are approximate: see [docs/llhz-reference.md](docs/llhz-reference.md) for the chart data used and `[airport]` in config.toml for the geometry.
 
 **Frequency note:** the AIP charts list Herzliya TWR 122.20, CPT 121.70 and 129.40, not 125.6. This project listens on 125.6 because that is where Herzliya traffic was heard; what 125.6 is exactly is unverified.
+
+## Transponder traffic (1090 MHz) as ground truth
+
+The radio words are noisy, but the aircraft's own transponder is not. While the frequency is quiet, `run`/`capture` pause the voice stream, listen on **1090 MHz** for `dwell_s` (6 s, `dump1090-fa`), and resume: the one dongle is time-shared and a burst never starts while a call is open or hanging. Each burst is logged to `data/log/YYYY-MM-DD.xpdr.jsonl`; `transponder.traffic_at(ts)` returns who was heard in the 3 minutes before any moment, so live runs, replays and eval all see the same traffic.
+
+What it gives: **callsign, altitude, climbing/level/descending, and the on-the-ground flag.** Most local GA has Mode S *without* ADS-B, so there is **no position** for them (only the few ADS-B aircraft get a map marker); aircraft whose transponder is off, or that no radar interrogates, do not appear at all. Hex addresses are mapped to registrations with `data/reference/4x_aircraft.json` (4X rows of the public tar1090-db: `xpdr-db-update`), because most replies carry no flight ID.
+
+How it is used: the traffic list goes to the correction step and to the analysis LLM ("a call one letter off CWC, which is climbing through 650 ft nearby, is probably CWC"; "a transponder at 900 ft is not taxiing"). Callsigns are also merged into the rule-based matcher, but a transponder callsign is only accepted when the transcript supports it (equal, short form, or one letter off): the transponder says who is around, the words still say who is calling. Measured altitude and ground state override a contradicting spoken guess; for ADS-B aircraft the real position replaces the guessed circuit position. The dashboard has a **Transponder** tab (aircraft also heard on the radio are marked) and grey outline markers for ADS-B contacts.
+
+Measured on this dongle and the airband whip (Dec 2026): **tuner auto gain hears nothing at 1090 MHz, fixed 49.6 dB works**; 6 s bursts return 3-4 local aircraft with altitude (flight ID in about half of them); `rtl_adsb` decoded about 100x fewer frames than dump1090-fa, so dump1090-fa is used. `stt_hints = true` in `[transponder]` also names the nearby callsigns in the speech-to-text prompt; it is **off** because weak audio makes models echo what the prompt says. Turn it on only if `eval --xpdr` (callsigns found, WER) shows a gain on labelled clips captured with transponder bursts running; the older labels have no traffic and are skipped.
 
 ## Improving transcription
 

@@ -109,3 +109,27 @@ def test_prune_iq_keeps_recent_and_labelled(tmp_path):
     assert left == ["a/2026-11-01/110000.cu8", "a/2026-11-01/110000.cu8.json", "a/2026-11-30/100000.cu8", "a/2026-11-30/100000.cu8.json"]
     assert (tmp_path / "a/2026-11-01/100000.wav").exists()
     assert log.prune_iq({**storage, "iq_keep_days": 0}, tmp_path) == 0
+
+
+def test_idle_seconds_and_rewarm():
+    sq = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=timezone.utc))
+    n = SR // 10
+    quiet = noise(6)
+    idle = []
+    for i in range(0, len(quiet) - n + 1, n):
+        sq.feed(quiet[i:i + n])
+        idle.append(sq.idle_s)
+    assert idle[5] == 0.0 and idle[-1] > 4.0           # nothing counted during the 1 s warm-up, then it grows
+    floor = sq.floor
+    sq.rewarm()
+    assert sq.idle_s == 0.0 and sq.floor == floor      # warm-up again, noise floor kept
+    assert sq.feed(voice(0.3)[:n]) is None and not sq.active    # a loud block right after retuning is ignored
+
+
+def test_idle_resets_while_a_call_is_open():
+    sq = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=timezone.utc))
+    n = SR // 10
+    sig = np.concatenate([noise(5), voice(2)])
+    for i in range(0, len(sig) - n + 1, n):
+        sq.feed(sig[i:i + n])
+    assert sq.active and sq.idle_s == 0.0

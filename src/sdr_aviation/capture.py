@@ -1,12 +1,19 @@
-"""Live capture: radio -> adaptive squelch -> WAV (+ raw IQ) + JSONL per transmission."""
+"""Live capture: radio -> adaptive squelch -> WAV (+ raw IQ) + JSONL per transmission.
+
+The single dongle is time-shared: while the frequency is quiet, the voice stream is paused for a short burst on
+1090 MHz (transponder traffic, see transponder.py) and then resumed. A burst never starts while a transmission is open
+or hanging, so a call is never cut; voice is simply not heard for ~dwell_s + retune time.
+"""
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
-from itertools import islice
 
-from . import config, radio
+from . import config, radio, transponder
 from .log import prune_iq, save_segment
 from .squelch import Squelch
+
+BLOCK_S = 0.1
 
 
 def _prune(cfg: dict) -> None:
@@ -16,20 +23,54 @@ def _prune(cfg: dict) -> None:
 
 
 def run_capture(cfg: dict, on_entry: Callable[[dict], None] = lambda e: None,
-                max_seconds: float | None = None) -> int:
-    """Capture until interrupted (or max_seconds). Returns number of transmissions saved."""
+                max_seconds: float | None = None, on_traffic: Callable[[dict], None] = lambda rec: None,
+                stream_factory=None, burst_fn=None, clock=time.monotonic) -> int:
+    """Capture until interrupted (or max_seconds of voice). Returns number of transmissions saved.
+
+    on_traffic gets each burst record ({"ts", "aircraft"}) or {"error": text} when a burst failed."""
     r = config.radio(cfg)
-    sq = Squelch(cfg["squelch"], r.sample_rate)
-    blocks = radio.stream_levels(r)
-    if max_seconds:
-        blocks = islice(blocks, int(max_seconds / 0.1))
+    sq = Squelch(cfg["squelch"], r.sample_rate, block_s=BLOCK_S)
+    xp = cfg.get("transponder", {})
+    bursts_on = bool(xp.get("enabled"))
+    stream_factory = stream_factory or radio.stream_levels
+    burst_fn = burst_fn or (lambda c: transponder.scan(c))
+    max_blocks = int(max_seconds / BLOCK_S) if max_seconds else None
+    last_burst, failures, n, saved = float("-inf"), 0, 0, 0
     _prune(cfg)
-    saved = 0
-    for block, level, raw in blocks:
-        seg = sq.feed(block, level, raw)
-        if seg:
-            on_entry(save_segment(seg, cfg["storage"], radio=r))
-            saved += 1
-            if saved % 50 == 0:
-                _prune(cfg)
-    return saved
+
+    def burst_due() -> bool:
+        return (bursts_on and not sq.active and sq.idle_s >= xp["quiet_s"]
+                and clock() - last_burst >= xp["interval_s"])
+
+    while True:
+        stream = stream_factory(r)
+        try:
+            for block, level, raw in stream:
+                seg = sq.feed(block, level, raw)
+                if seg:
+                    on_entry(save_segment(seg, cfg["storage"], radio=r))
+                    saved += 1
+                    if saved % 50 == 0:
+                        _prune(cfg)
+                n += 1
+                if max_blocks and n >= max_blocks:
+                    return saved
+                if burst_due():
+                    break
+            else:
+                return saved                  # stream ended (only happens with a finite fake stream)
+        finally:
+            getattr(stream, "close", lambda: None)()      # releases the dongle before the burst
+        last_burst = clock()
+        try:
+            rec = burst_fn(cfg)
+            transponder.log_burst(rec, cfg)
+            failures = 0
+            on_traffic(rec)
+        except Exception as err:              # a failed burst must never stop the voice capture
+            failures += 1
+            on_traffic({"error": str(err)})
+            if failures >= 3:
+                bursts_on = False
+                on_traffic({"error": "transponder bursts disabled after 3 failures"})
+        sq.rewarm()

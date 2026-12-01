@@ -37,6 +37,28 @@ def words(text: str) -> list[str]:
     return [w for w, _ in out]
 
 
+_NOT_CALLSIGNS = {"qnh", "vfr", "atc", "ctr", "ifr", "tma", "atis"}
+
+
+def callsign_runs(text: str) -> list[str]:
+    """Callsign-like tokens in a transcript: letter runs (spelled phonetically or typed, e.g. 'csn', 'wk') of 2-3 letters."""
+    return [w for w in words(text) if re.fullmatch(r"[a-z]{2,3}", w) and w not in _NOT_CALLSIGNS]
+
+
+def callsign_recall(ref: str, hyp: str) -> float | None:
+    """Share of the reference's callsigns that the hypothesis contains (multiset); None if the reference has none.
+    Callsigns barely move WER but are what the picture needs, so they are scored on their own."""
+    want, have = callsign_runs(ref), callsign_runs(hyp)
+    if not want:
+        return None
+    hit = 0
+    for c in want:
+        if c in have:
+            have.remove(c)
+            hit += 1
+    return hit / len(want)
+
+
 def wer(ref: str, hyp: str) -> float:
     r, h = words(ref), words(hyp)
     if not r:
@@ -128,6 +150,18 @@ DEMOD_VARIANTS = {
 }
 
 
+# Transponder context: plain variants vs the same with the traffic heard before each clip, scored on the SAME clips
+# (only those with traffic logged). `stt_hints` also names the nearby callsigns in the speech prompt (config flag).
+_X = dict(only_with_traffic=True)
+XPDR_VARIANTS = {
+    "current":            dict(_T, **_X),
+    "stt-hints":          dict(_T, xpdr=True, stt_hints=True, **_X),
+    "fuse":               dict(fuse="gpt-5.4", **_X),
+    "fuse+traffic":       dict(fuse="gpt-5.4", xpdr=True, **_X),
+    "fuse+traffic+hints": dict(fuse="gpt-5.4", xpdr=True, stt_hints=True, **_X),
+}
+
+
 def redemod_wav(path: Path, params: dict, sr: int = 16_000) -> Path:
     """Re-demodulate the IQ saved next to a clip's WAV into a temporary WAV (caller deletes it)."""
     from .iq import demod_clip, sidecar
@@ -136,18 +170,35 @@ def redemod_wav(path: Path, params: dict, sr: int = 16_000) -> Path:
     return audio.write_tmp(demod_clip(cu8.read_bytes(), sidecar(cu8), sr, **params), sr)
 
 
-def run_variant(path: Path, v: dict, api=None) -> str:
+def clip_ts(path: Path):
+    """UTC time of a clip from its path (data/audio/2026-11-30/064339.wav -> 2026-11-30 06:43:39Z)."""
+    from datetime import datetime, timezone
+
+    return datetime.strptime(f"{path.parent.name} {path.stem[:6]}", "%Y-%m-%d %H%M%S").replace(tzinfo=timezone.utc)
+
+
+def clip_traffic(path: Path, root: Path = ROOT) -> list[dict]:
+    """Transponder traffic heard in the minutes before this clip (empty if no bursts were logged then)."""
+    from . import config, transponder
+
+    return transponder.traffic_at(clip_ts(path), config.load(), root)
+
+
+def run_variant(path: Path, v: dict, api=None, root: Path = ROOT) -> str:
     api = api or client()
     if v.get("demod") is not None:
         tmp = redemod_wav(path, v["demod"])
         try:
-            return run_variant(tmp, {k: x for k, x in v.items() if k != "demod"}, api)
+            return run_variant(tmp, {k: x for k, x in v.items() if k != "demod"}, api, root)
         finally:
             tmp.unlink(missing_ok=True)
+    traffic = clip_traffic(path, root) if v.get("xpdr") else None      # transponder-aware variant
     if v.get("fuse"):                                     # intermediate correction step: several hypotheses fused by an LLM
-        from . import config, correct
+        from . import config, correct, transponder
 
-        return correct.fuse(correct.hypotheses(path, config.load(), api), model=v["fuse"], api=api)["text"]
+        near = transponder.callsigns(traffic) if traffic else None
+        hyps = correct.hypotheses(path, config.load(), api, callsigns=near if v.get("stt_hints") else None)
+        return correct.fuse(hyps, known=near, traffic=traffic, model=v["fuse"], api=api)["text"]
     if v.get("split"):
         x, sr = audio.read_wav(path)
         parts = audio.split_on_pauses(x, sr, gap_s=v["split"])
@@ -156,7 +207,7 @@ def run_variant(path: Path, v: dict, api=None) -> str:
         for p in parts:
             tmp = to_tmp(p, sr)
             try:
-                out.append(run_variant(tmp, one, api))
+                out.append(run_variant(tmp, one, api, root))
             finally:
                 tmp.unlink(missing_ok=True)
         return " ".join(t for t in out if t)
@@ -168,20 +219,39 @@ def run_variant(path: Path, v: dict, api=None) -> str:
     if v.get("keywords"):                   # gpt-transcribe: literal terms that may appear
         kw["keywords"] = v["keywords"]
     if v.get("prompt"):
-        kw["prompt"] = v["prompt"] if isinstance(v["prompt"], str) else build_prompt()
+        from . import transponder
+
+        kw["prompt"] = v["prompt"] if isinstance(v["prompt"], str) else build_prompt(
+            transponder.callsigns(traffic) if traffic and v.get("stt_hints") else None)
     with _wav_file(path, v["prep"]) as f:
         return api.audio.transcriptions.create(file=f, **kw).text.strip()
 
 
-def evaluate(root: Path = ROOT, variants: dict | None = None, api=None) -> dict[str, float]:
-    """Mean WER per variant. Demod variants are scored only on the labelled clips that have saved IQ."""
+def _scorable(v: dict, label: dict, root: Path) -> bool:
+    audio_path = root / label["audio"]
+    if v.get("demod") is not None and not audio_path.with_suffix(".cu8").exists():
+        return False
+    return not v.get("only_with_traffic") or bool(clip_traffic(audio_path, root))
+
+
+def evaluate_detail(root: Path = ROOT, variants: dict | None = None, api=None) -> dict[str, dict]:
+    """Per variant: mean WER, mean callsign recall (on clips whose label has callsigns) and the number of clips scored.
+    Demod variants are scored only on labelled clips with saved IQ; `only_with_traffic` variants only on clips that
+    have transponder traffic logged."""
     labels = load_labels(root / "data/eval/labels.jsonl")
     out = {}
     for name, v in (variants or VARIANTS).items():
-        todo = [l for l in labels.values() if v.get("demod") is None or (root / l["audio"]).with_suffix(".cu8").exists()]
-        scores = [wer(l["text"], run_variant(root / l["audio"], v, api)) for l in todo]
-        out[name] = sum(scores) / len(scores) if scores else float("nan")
+        todo = [l for l in labels.values() if _scorable(v, l, root)]
+        hyps = [run_variant(root / l["audio"], v, api, root) for l in todo]
+        w = [wer(l["text"], h) for l, h in zip(todo, hyps)]
+        c = [r for l, h in zip(todo, hyps) if (r := callsign_recall(l["text"], h)) is not None]
+        out[name] = {"wer": sum(w) / len(w) if w else float("nan"), "callsign": sum(c) / len(c) if c else float("nan"), "n": len(w)}
     return out
+
+
+def evaluate(root: Path = ROOT, variants: dict | None = None, api=None) -> dict[str, float]:
+    """Mean WER per variant (see evaluate_detail for callsign recall)."""
+    return {k: d["wer"] for k, d in evaluate_detail(root, variants, api).items()}
 
 
 def labels_with_iq(root: Path = ROOT) -> int:

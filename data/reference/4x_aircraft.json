@@ -1,0 +1,2006 @@
+{
+"source": "https://raw.githubusercontent.com/wiedehopf/tar1090-db/csv/aircraft.csv.gz",
+"updated": "2026-12-01",
+"aircraft": {
+"738041": {
+"reg": "4X-ELA",
+"type": "B744"
+},
+"738043": {
+"reg": "4X-ELC",
+"type": "B744"
+},
+"738044": {
+"reg": "4X-ELD",
+"type": "B744"
+},
+"738050": {
+"reg": "4X-EHA",
+"type": "B739"
+},
+"738051": {
+"reg": "4X-EHB",
+"type": "B739"
+},
+"738052": {
+"reg": "4X-EHC",
+"type": "B739"
+},
+"738053": {
+"reg": "4X-EHD",
+"type": "B739"
+},
+"738054": {
+"reg": "4X-EHE",
+"type": "B739"
+},
+"738055": {
+"reg": "4X-EHF",
+"type": "B739"
+},
+"738056": {
+"reg": "4X-EHH",
+"type": "B739"
+},
+"738057": {
+"reg": "4X-EHI",
+"type": "B739"
+},
+"738058": {
+"reg": "4X-EKU",
+"type": "B738"
+},
+"738059": {
+"reg": "4X-EKK",
+"type": "B738"
+},
+"73805a": {
+"reg": "4X-EKN",
+"type": "B738"
+},
+"73805b": {
+"reg": "4X-EKV",
+"type": "B738"
+},
+"73805c": {
+"reg": "4X-EKZ",
+"type": "B734"
+},
+"73805d": {
+"reg": "4X-EKY",
+"type": "B738"
+},
+"73805e": {
+"reg": "4X-EKW",
+"type": "B738"
+},
+"738060": {
+"reg": "4X-EKM",
+"type": "B738"
+},
+"738061": {
+"reg": "4X-EKT",
+"type": "B738"
+},
+"738062": {
+"reg": "4X-EKR",
+"type": "B738"
+},
+"738063": {
+"reg": "4X-EKA",
+"type": "B738"
+},
+"738064": {
+"reg": "4X-EKB",
+"type": "B738"
+},
+"738065": {
+"reg": "4X-EKC",
+"type": "B738"
+},
+"738066": {
+"reg": "4X-EKD",
+"type": "B737"
+},
+"738067": {
+"reg": "4X-EKE",
+"type": "B737"
+},
+"738068": {
+"reg": "4X-EKI",
+"type": "B738"
+},
+"738069": {
+"reg": "4X-EKO",
+"type": "B738"
+},
+"73806a": {
+"reg": "4X-EKP",
+"type": "B738"
+},
+"73806b": {
+"reg": "4X-EKS",
+"type": "B738"
+},
+"73806c": {
+"reg": "4X-EKF",
+"type": "B738"
+},
+"73806d": {
+"reg": "4X-EKH",
+"type": "B738"
+},
+"73806e": {
+"reg": "4X-EKJ",
+"type": "B738"
+},
+"73806f": {
+"reg": "4X-EKL",
+"type": "B738"
+},
+"738071": {
+"reg": "4X-ECA",
+"type": "B772"
+},
+"738072": {
+"reg": "4X-ECB",
+"type": "B772"
+},
+"738073": {
+"reg": "4X-ECC",
+"type": "B772"
+},
+"738074": {
+"reg": "4X-ECD",
+"type": "B772"
+},
+"738075": {
+"reg": "4X-ECE",
+"type": "B772"
+},
+"738076": {
+"reg": "4X-ECF",
+"type": "B772"
+},
+"7380aa": {
+"reg": "4X-EAK",
+"type": "B763"
+},
+"7380c0": {
+"reg": "4X-EDA",
+"type": "B789"
+},
+"7380c1": {
+"reg": "4X-EDB",
+"type": "B789"
+},
+"7380c2": {
+"reg": "4X-EDC",
+"type": "B789"
+},
+"7380c3": {
+"reg": "4X-EDD",
+"type": "B789"
+},
+"7380c4": {
+"reg": "4X-EDE",
+"type": "B789"
+},
+"7380c5": {
+"reg": "4X-EDF",
+"type": "B789"
+},
+"7380c6": {
+"reg": "4X-EDH",
+"type": "B789"
+},
+"7380c7": {
+"reg": "4X-EDI",
+"type": "B789"
+},
+"7380c8": {
+"reg": "4X-EDJ",
+"type": "B789"
+},
+"7380c9": {
+"reg": "4X-EDK",
+"type": "B789"
+},
+"7380ca": {
+"reg": "4X-EDL",
+"type": "B789"
+},
+"7380cb": {
+"reg": "4X-EDM",
+"type": "B789"
+},
+"7380cc": {
+"reg": "4X-EDN",
+"type": "B789"
+},
+"7380cd": {
+"reg": "4X-EDO",
+"type": "B789"
+},
+"738100": {
+"reg": "4X-ERA",
+"type": "B788"
+},
+"738101": {
+"reg": "4X-ERB",
+"type": "B788"
+},
+"738102": {
+"reg": "4X-ERC",
+"type": "B788"
+},
+"738103": {
+"reg": "4X-ERD",
+"type": "B788"
+},
+"738206": {
+"reg": "4X-ATH",
+"type": "AT75"
+},
+"738207": {
+"reg": "4X-ATI",
+"type": "AT75"
+},
+"738208": {
+"reg": "4X-BAK",
+"type": "A332"
+},
+"738209": {
+"reg": "4X-BAL",
+"type": "A332"
+},
+"738284": {
+"reg": "4X-ABF",
+"type": "A320"
+},
+"738285": {
+"reg": "4X-ABG",
+"type": "A320"
+},
+"738286": {
+"reg": "4X-ABI",
+"type": "A320"
+},
+"738287": {
+"reg": "4X-ABS",
+"type": "A320"
+},
+"738288": {
+"reg": "4X-ABT",
+"type": "A320"
+},
+"738289": {
+"reg": "4X-ABW",
+"type": "A320"
+},
+"73828a": {
+"reg": "4X-ABX",
+"type": "A320"
+},
+"73828b": {
+"reg": "4X-ABY",
+"type": "A320"
+},
+"738443": {
+"reg": "4X-AGH",
+"type": "A21N"
+},
+"738444": {
+"reg": "4X-AGK",
+"type": "A21N"
+},
+"738445": {
+"reg": "4X-AGN",
+"type": "A21N"
+},
+"738446": {
+"reg": "4X-AGO",
+"type": "A320"
+},
+"738447": {
+"reg": "4X-AGY",
+"type": "A320"
+},
+"738448": {
+"reg": "4X-AGV",
+"type": "A320"
+},
+"738481": {
+"reg": "4X-BAU",
+"type": "B753"
+},
+"738483": {
+"reg": "4X-EMA",
+"type": "E190"
+},
+"738484": {
+"reg": "4X-EMB",
+"type": "E190"
+},
+"738485": {
+"reg": "4X-EMC",
+"type": "E190"
+},
+"738488": {
+"reg": "4X-EMF",
+"type": "E195"
+},
+"738546": {
+"reg": "4X-CMN",
+"type": "E50P"
+},
+"738601": {
+"reg": "4X-CVE",
+"type": "GALX"
+},
+"738602": {
+"reg": "4X-CVF",
+"type": "GALX"
+},
+"738603": {
+"reg": "4X-CVG",
+"type": "GALX"
+},
+"738604": {
+"reg": "4X-CVH",
+"type": "G280"
+},
+"738605": {
+"reg": "4X-CVI",
+"type": "GALX"
+},
+"738606": {
+"reg": "4X-CVJ",
+"type": "GALX"
+},
+"738682": {
+"reg": "4X-WSA",
+"type": "G280"
+},
+"738685": {
+"reg": "4X-WIS",
+"type": "G280"
+},
+"738687": {
+"reg": "4X-WIW",
+"type": "G280"
+},
+"7386c0": {
+"reg": "4X-ISR",
+"type": "B763"
+},
+"7386c3": {
+"reg": "4X-WID",
+"type": "G280"
+},
+"7386c6": {
+"reg": "4X-WBJ",
+"type": "GALX"
+},
+"7386c8": {
+"reg": "4X-CVD",
+"type": "G280"
+},
+"7386c9": {
+"reg": "4X-CLL",
+"type": "GALX"
+},
+"738700": {
+"reg": "4X-UMG",
+"type": "HRON"
+},
+"738703": {
+"reg": "4X-UFQ",
+"type": "HRON"
+},
+"738704": {
+"reg": "4X-USY",
+"type": "DRON"
+},
+"738709": {
+"reg": "4X-NBB",
+"type": "DRON"
+},
+"73870a": {
+"reg": "4X-UMR",
+"type": "HRON"
+},
+"73870c": {
+"reg": "4X-NSR",
+"type": "DRON"
+},
+"73870f": {
+"reg": "4X-UMH",
+"type": "HRON"
+},
+"738740": {
+"reg": "4X-BEZ",
+"type": "H60"
+},
+"738c02": {
+"reg": "4X-ICM",
+"type": "B742"
+},
+"738c04": {
+"reg": "4X-AOO",
+"type": "B734"
+},
+"738c05": {
+"reg": "4X-ICB",
+"type": "B744"
+},
+"738c06": {
+"reg": "4X-ICA",
+"type": "B744"
+},
+"738c09": {
+"reg": "4X-IAH",
+"type": "B763"
+},
+"738c0a": {
+"reg": "4X-IAJ",
+"type": "B763"
+},
+"738c0b": {
+"reg": "4X-ICK",
+"type": "B744"
+},
+"738c0c": {
+"reg": "4X-IAB",
+"type": "B744"
+},
+"738e0b": {
+"reg": "4X-CBI",
+"type": "C310"
+},
+"738e0e": {
+"reg": "4X-CZP",
+"type": "C206"
+},
+"738e0f": {
+"reg": "4X-CXP",
+"type": "PC12"
+},
+"738e10": {
+"reg": "4X-DAP",
+"type": "T206"
+},
+"738e12": {
+"reg": "4X-BMF",
+"type": "B06"
+},
+"738e13": {
+"reg": "4X-BHW",
+"type": "R44"
+},
+"738e14": {
+"reg": "4X-BMH",
+"type": "B06"
+},
+"738e17": {
+"reg": "4X-BMK",
+"type": "AS50"
+},
+"738e18": {
+"reg": "4X-BML",
+"type": "AS50"
+},
+"738e19": {
+"reg": "4X-BMM",
+"type": "AS50"
+},
+"738e1a": {
+"reg": "4X-BMN",
+"type": "AS50"
+},
+"738e1b": {
+"reg": "4X-BMO",
+"type": "EC45"
+},
+"738e1c": {
+"reg": "4X-BMP",
+"type": "EC45"
+},
+"739100": {
+"reg": "4X-CAU",
+"type": "C172"
+},
+"739202": {
+"reg": "4X-CPY",
+"type": "BE40"
+},
+"739206": {
+"reg": "4X-CBF",
+"type": "PAY3"
+},
+"73920a": {
+"reg": "4X-CIC",
+"type": "PAY3"
+},
+"73920e": {
+"reg": "4X-CLZ",
+"type": "H25B"
+},
+"73920f": {
+"reg": "4X-DAR",
+"type": "SR22"
+},
+"739210": {
+"reg": "4X-DAV",
+"type": "C172"
+},
+"739212": {
+"reg": "4X-DAT",
+"type": "DA42"
+},
+"739214": {
+"reg": "4X-ANF",
+"type": "PA32"
+},
+"739215": {
+"reg": "4X-DAN",
+"type": "P750"
+},
+"739216": {
+"reg": "4X-DAS",
+"type": "C172"
+},
+"739217": {
+"reg": "4X-DAL",
+"type": "C172"
+},
+"739218": {
+"reg": "4X-DAX",
+"type": "C182"
+},
+"739219": {
+"reg": "4X-CML",
+"type": "C525"
+},
+"73921b": {
+"reg": "4X-DAH",
+"type": "P28A"
+},
+"73921c": {
+"reg": "4X-DAO",
+"type": "C172"
+},
+"73921d": {
+"reg": "4X-AJZ",
+"type": "PA18"
+},
+"73921e": {
+"reg": "4X-DAM",
+"type": "C172"
+},
+"739220": {
+"reg": "4X-CXI",
+"type": "C150"
+},
+"739221": {
+"reg": "4X-DAZ",
+"type": "C172"
+},
+"739222": {
+"reg": "4X-CDE",
+"type": "C172"
+},
+"739223": {
+"reg": "4X-DBV",
+"type": "C172"
+},
+"739224": {
+"reg": "4X-CXT",
+"type": "E300"
+},
+"739225": {
+"reg": "4X-DBM",
+"type": "C172"
+},
+"739226": {
+"reg": "4X-DBR",
+"type": "C172"
+},
+"739227": {
+"reg": "4X-DBA",
+"type": "C172"
+},
+"739228": {
+"reg": "4X-AVO",
+"type": "SS2T"
+},
+"739229": {
+"reg": "4X-CZV",
+"type": "T206"
+},
+"73922b": {
+"reg": "4X-DBT",
+"type": "DA40"
+},
+"739231": {
+"reg": "4X-DBD",
+"type": "C414"
+},
+"739232": {
+"reg": "4X-CXH",
+"type": "DA42"
+},
+"739242": {
+"reg": "4X-BIW",
+"type": "B505"
+},
+"739244": {
+"reg": "4X-BIP",
+"type": "G2CA"
+},
+"739245": {
+"reg": "4X-BIX",
+"type": "EC45"
+},
+"739246": {
+"reg": "4X-BIL",
+"type": "A109"
+},
+"739247": {
+"reg": "4X-BHK",
+"type": "R44"
+},
+"739248": {
+"reg": "4X-BDX",
+"type": "B06"
+},
+"739249": {
+"reg": "4X-BHL",
+"type": "R44"
+},
+"73924a": {
+"reg": "4X-BEJ",
+"type": "H500"
+},
+"73924b": {
+"reg": "4X-BEQ",
+"type": "R44"
+},
+"73924c": {
+"reg": "4X-BHV",
+"type": "R44"
+},
+"73924d": {
+"reg": "4X-BJX",
+"type": "AS55"
+},
+"73924e": {
+"reg": "4X-BIC",
+"type": "S76"
+},
+"73924f": {
+"reg": "4X-BIJ",
+"type": "R44"
+},
+"739250": {
+"reg": "4X-BHT",
+"type": "S76"
+},
+"739252": {
+"reg": "4X-BIF",
+"type": "R44"
+},
+"739254": {
+"reg": "4X-BIV",
+"type": "R22"
+},
+"739255": {
+"reg": "4X-BHS",
+"type": "S76"
+},
+"739257": {
+"reg": "4X-BHP",
+"type": "S76"
+},
+"739258": {
+"reg": "4X-BIA",
+"type": "B407"
+},
+"739259": {
+"reg": "4X-BIH",
+"type": "G2CA"
+},
+"73925a": {
+"reg": "4X-BHN",
+"type": "R44"
+},
+"73925c": {
+"reg": "4X-BIU",
+"type": "EC45"
+},
+"73925e": {
+"reg": "4X-BHO",
+"type": "B407"
+},
+"73925f": {
+"reg": "4X-BEX",
+"type": "S76"
+},
+"739260": {
+"reg": "4X-BOG",
+"type": "S76"
+},
+"739261": {
+"reg": "4X-BOD",
+"type": "S76"
+},
+"739262": {
+"reg": "4X-BOB",
+"type": "S76"
+},
+"739263": {
+"reg": "4X-BEC",
+"type": "R44"
+},
+"739264": {
+"reg": "4X-BHU",
+"type": "R44"
+},
+"739265": {
+"reg": "4X-BOA",
+"type": "S76"
+},
+"739266": {
+"reg": "4X-BHJ",
+"type": "R44"
+},
+"739267": {
+"reg": "4X-BDC",
+"type": "EC35"
+},
+"739268": {
+"reg": "4X-BOI",
+"type": "S76"
+},
+"73926a": {
+"reg": "4X-BCQ",
+"type": "B407"
+},
+"739301": {
+"reg": "4X-AFS",
+"type": "AT8T"
+},
+"739302": {
+"reg": "4X-AFT",
+"type": "AT8T"
+},
+"739303": {
+"reg": "4X-AFU",
+"type": "AT8T"
+},
+"739304": {
+"reg": "4X-AFV",
+"type": "AT8T"
+},
+"739305": {
+"reg": "4X-AFW",
+"type": "AT8T"
+},
+"739306": {
+"reg": "4X-AFX",
+"type": "AT8T"
+},
+"739307": {
+"reg": "4X-AFK",
+"type": "AT8T"
+},
+"739308": {
+"reg": "4X-AFJ",
+"type": "AT8T"
+},
+"739309": {
+"reg": "4X-AFF",
+"type": "AT8T"
+},
+"73930a": {
+"reg": "4X-AFG",
+"type": "AT8T"
+},
+"73930b": {
+"reg": "4X-AFH",
+"type": "AT8T"
+},
+"73930c": {
+"reg": "4X-AFL",
+"type": "AT8T"
+},
+"73930d": {
+"reg": "4X-AFY",
+"type": "AT8T"
+},
+"739312": {
+"reg": "4X-AVL",
+"type": "SS2T"
+},
+"739341": {
+"reg": "4X-COZ",
+"type": "C550"
+},
+"739342": {
+"reg": "4X-AVP",
+"type": "SH36"
+},
+"739343": {
+"reg": "4X-AGP",
+"type": "SC7"
+},
+"739344": {
+"reg": "4X-EMP",
+"type": "E145"
+},
+"739345": {
+"reg": "4X-EMM",
+"type": "E145"
+},
+"739346": {
+"reg": "4X-CRZ",
+"type": "C560"
+},
+"739347": {
+"reg": "4X-CNZ",
+"type": "H25B"
+},
+"739349": {
+"reg": "4X-CNL",
+"type": "GALX"
+},
+"73934a": {
+"reg": "4X-EMT",
+"type": "E145"
+},
+"73934b": {
+"reg": "4X-CTF",
+"type": "BE40"
+},
+"73934c": {
+"reg": "4X-CZY",
+"type": "C25A"
+},
+"73934d": {
+"reg": "4X-CZH",
+"type": "H25B"
+},
+"73934e": {
+"reg": "4X-CZF",
+"type": "H25B"
+},
+"73934f": {
+"reg": "4X-CZB",
+"type": "C650"
+},
+"739350": {
+"reg": "4X-CNA",
+"type": "C650"
+},
+"739402": {
+"reg": "4X-DZZ",
+"type": "BE36"
+},
+"739409": {
+"reg": "4X-CWO",
+"type": "SR22"
+},
+"73940a": {
+"reg": "4X-CYD",
+"type": "SR22"
+},
+"73940f": {
+"reg": "4X-CBD",
+"type": "PA31"
+},
+"739411": {
+"reg": "4X-CWW",
+"type": "SR22"
+},
+"739413": {
+"reg": "4X-CCM",
+"type": "PA27"
+},
+"739419": {
+"reg": "4X-CMS",
+"type": "C414"
+},
+"73941a": {
+"reg": "4X-CWT",
+"type": "SR22"
+},
+"73941b": {
+"reg": "4X-CBE",
+"type": "PA27"
+},
+"73941c": {
+"reg": "4X-CWP",
+"type": "C172"
+},
+"73941e": {
+"reg": "4X-CIG",
+"type": "PA31"
+},
+"73941f": {
+"reg": "4X-DZJ",
+"type": "BE58"
+},
+"739420": {
+"reg": "4X-CWS",
+"type": "SR22"
+},
+"739422": {
+"reg": "4X-CYS",
+"type": "PA46"
+},
+"739423": {
+"reg": "4X-CXL",
+"type": "SR22"
+},
+"739425": {
+"reg": "4X-DZD",
+"type": "BE36"
+},
+"739427": {
+"reg": "4X-CXK",
+"type": "P32R"
+},
+"73942f": {
+"reg": "4X-AKQ",
+"type": "TOBA"
+},
+"739430": {
+"reg": "4X-CCZ",
+"type": "PA27"
+},
+"739432": {
+"reg": "4X-CCT",
+"type": "PA27"
+},
+"739434": {
+"reg": "4X-CWH",
+"type": "C172"
+},
+"739435": {
+"reg": "4X-CZL",
+"type": "C208"
+},
+"739437": {
+"reg": "4X-CWR",
+"type": "C172"
+},
+"739438": {
+"reg": "4X-CWV",
+"type": "C207"
+},
+"739439": {
+"reg": "4X-CHD",
+"type": "C172"
+},
+"73943a": {
+"reg": "4X-CDJ",
+"type": "C172"
+},
+"73943b": {
+"reg": "4X-CSX",
+"type": "C208"
+},
+"73943c": {
+"reg": "4X-CWK",
+"type": "C172"
+},
+"73943d": {
+"reg": "4X-AQM",
+"type": "PA32"
+},
+"73943e": {
+"reg": "4X-CHV",
+"type": "C172"
+},
+"73943f": {
+"reg": "4X-CGD",
+"type": "C172"
+},
+"739440": {
+"reg": "4X-BIR",
+"type": "R44"
+},
+"739442": {
+"reg": "4X-BDK",
+"type": "R22"
+},
+"739443": {
+"reg": "4X-CZA",
+"type": "B738"
+},
+"739448": {
+"reg": "4X-BER",
+"type": "R44"
+},
+"739449": {
+"reg": "4X-BDW",
+"type": "BK17"
+},
+"73944b": {
+"reg": "4X-HME",
+"type": "SIRA"
+},
+"73944e": {
+"reg": "4X-BDZ",
+"type": "R44"
+},
+"739450": {
+"reg": "4X-BIG",
+"type": "R44"
+},
+"739451": {
+"reg": "4X-BDY",
+"type": "AS55"
+},
+"739452": {
+"reg": "4X-BDP",
+"type": "AS50"
+},
+"739454": {
+"reg": "4X-BIB",
+"type": "H500"
+},
+"739455": {
+"reg": "4X-BCP",
+"type": "B06"
+},
+"739457": {
+"reg": "4X-BDH",
+"type": "UH1"
+},
+"73945a": {
+"reg": "4X-BES",
+"type": "R44"
+},
+"73945b": {
+"reg": "4X-BEH",
+"type": "R44"
+},
+"73945c": {
+"reg": "4X-BEN",
+"type": "AS50"
+},
+"73945e": {
+"reg": "4X-BDF",
+"type": "R44"
+},
+"739463": {
+"reg": "4X-BHW",
+"type": "R44"
+},
+"739466": {
+"reg": "4X-BDI",
+"type": "B06"
+},
+"739469": {
+"reg": "4X-BJL",
+"type": "B06"
+},
+"73946c": {
+"reg": "4X-BEW",
+"type": "R44"
+},
+"73946d": {
+"reg": "4X-BID",
+"type": "R44"
+},
+"73946f": {
+"reg": "4X-BEM",
+"type": "BK17"
+},
+"739470": {
+"reg": "4X-BIT",
+"type": "R44"
+},
+"739471": {
+"reg": "4X-BEO",
+"type": "B407"
+},
+"739473": {
+"reg": "4X-BEV",
+"type": "S76"
+},
+"739474": {
+"reg": "4X-BEP",
+"type": "S76"
+},
+"739476": {
+"reg": "4X-BMD",
+"type": "B06"
+},
+"739477": {
+"reg": "4X-BME",
+"type": "B06"
+},
+"739479": {
+"reg": "4X-BIO",
+"type": "H269"
+},
+"73947a": {
+"reg": "4X-BHR",
+"type": "B06"
+},
+"73947c": {
+"reg": "4X-BIZ",
+"type": "H269"
+},
+"73947d": {
+"reg": "4X-BHY",
+"type": "R22"
+},
+"73947e": {
+"reg": "4X-BEI",
+"type": "H500"
+},
+"73947f": {
+"reg": "4X-BHM",
+"type": "R44"
+},
+"739481": {
+"reg": "4X-HHL",
+"type": "RENE"
+},
+"739482": {
+"reg": "4X-HLD",
+"type": "TEXA"
+},
+"739483": {
+"reg": "4X-HRI",
+"type": "SIRA"
+},
+"739484": {
+"reg": "4X-HMN",
+"type": "TL20"
+},
+"739487": {
+"reg": "4X-HYB",
+"type": "SIRA"
+},
+"739488": {
+"reg": "4X-HLY",
+"type": "TEXA"
+},
+"739489": {
+"reg": "4X-HZR",
+"type": "TEXA"
+},
+"73948a": {
+"reg": "4X-HRO",
+"type": "SIRA"
+},
+"73948b": {
+"reg": "4X-BHZ",
+"type": "B505"
+},
+"73948d": {
+"reg": "4X-HYJ",
+"type": "TEXA"
+},
+"73948f": {
+"reg": "4X-HZY",
+"type": "TEXA"
+},
+"739490": {
+"reg": "4X-OYN",
+"type": "RV8"
+},
+"739492": {
+"reg": "4X-HYY",
+"type": "TL20"
+},
+"739493": {
+"reg": "4X-HZB",
+"type": "NG5"
+},
+"739494": {
+"reg": "4X-HFW",
+"type": "ECHO"
+},
+"739495": {
+"reg": "4X-HRL",
+"type": "TEXA"
+},
+"739496": {
+"reg": "4X-HLH",
+"type": "TEXA"
+},
+"739497": {
+"reg": "4X-HLW",
+"type": "ASTO"
+},
+"73949a": {
+"reg": "4X-HLR",
+"type": "TEXA"
+},
+"73949b": {
+"reg": "4X-HMZ",
+"type": "NG5"
+},
+"73949d": {
+"reg": "4X-GIL",
+"type": "GLID"
+},
+"7394a0": {
+"reg": "4X-OED",
+"type": "ULAC"
+},
+"7394a2": {
+"reg": "4X-HSS",
+"type": "SAVG"
+},
+"7394a3": {
+"reg": "4X-HRP",
+"type": "NG5"
+},
+"7394a4": {
+"reg": "4X-HZK",
+"type": "NG5"
+},
+"7394a9": {
+"reg": "4X-GHF",
+"type": "GLIM"
+},
+"7394ab": {
+"reg": "4X-HKO",
+"type": "TEXA"
+},
+"7394ac": {
+"reg": "4X-HYL",
+"type": "AP22"
+},
+"7394ad": {
+"reg": "4X-OIB",
+"type": "ACAM"
+},
+"7394ae": {
+"reg": "4X-OSM",
+"type": "RV7"
+},
+"7394b1": {
+"reg": "4X-HYG",
+"type": "TEXA"
+},
+"7394b2": {
+"reg": "4X-HYC",
+"type": "TEXA"
+},
+"7394b3": {
+"reg": "4X-HYA",
+"type": "TEXA"
+},
+"7394b5": {
+"reg": "4X-ODN",
+"type": "SKRA"
+},
+"7394b6": {
+"reg": "4X-HPY",
+"type": "PA11"
+},
+"7394bc": {
+"reg": "4X-CWB",
+"type": "C182"
+},
+"7394bd": {
+"reg": "4X-HRS",
+"type": "TEXA"
+},
+"7394be": {
+"reg": "4X-HIH",
+"type": "TEXA"
+},
+"7394bf": {
+"reg": "4X-OLG",
+"type": "FOX"
+},
+"7394c0": {
+"reg": "4X-CHZ",
+"type": "C82R"
+},
+"7394c1": {
+"reg": "4X-CDH",
+"type": "C172"
+},
+"7394c2": {
+"reg": "4X-AIU",
+"type": "C172"
+},
+"7394c3": {
+"reg": "4X-CHN",
+"type": "C172"
+},
+"7394c5": {
+"reg": "4X-ANE",
+"type": "P28A"
+},
+"7394c6": {
+"reg": "4X-CZT",
+"type": "PA31"
+},
+"7394c7": {
+"reg": "4X-CHP",
+"type": "C72R"
+},
+"7394c9": {
+"reg": "4X-CSI",
+"type": "PA18"
+},
+"7394ca": {
+"reg": "4X-CGC",
+"type": "C172"
+},
+"7394cb": {
+"reg": "4X-CEH",
+"type": "C172"
+},
+"7394cd": {
+"reg": "4X-CMT",
+"type": "C414"
+},
+"7394ce": {
+"reg": "4X-CHQ",
+"type": "C172"
+},
+"7394cf": {
+"reg": "4X-ANG",
+"type": "PA32"
+},
+"7394d0": {
+"reg": "4X-CHE",
+"type": "C172"
+},
+"7394d2": {
+"reg": "4X-CMV",
+"type": "PA31"
+},
+"7394d3": {
+"reg": "4X-AHP",
+"type": "DHC6"
+},
+"7394d4": {
+"reg": "4X-CYP",
+"type": "AC11"
+},
+"7394d6": {
+"reg": "4X-CDT",
+"type": "C172"
+},
+"7394da": {
+"reg": "4X-CIB",
+"type": "PA27"
+},
+"7394db": {
+"reg": "4X-CDK",
+"type": "C172"
+},
+"7394dc": {
+"reg": "4X-CGL",
+"type": "C172"
+},
+"7394dd": {
+"reg": "4X-CGV",
+"type": "C172"
+},
+"7394de": {
+"reg": "4X-CHF",
+"type": "C152"
+},
+"7394df": {
+"reg": "4X-CHR",
+"type": "C152"
+},
+"7394e1": {
+"reg": "4X-CSJ",
+"type": "C152"
+},
+"7394e2": {
+"reg": "4X-CDD",
+"type": "C172"
+},
+"7394e3": {
+"reg": "4X-CWC",
+"type": "C152"
+},
+"7394e5": {
+"reg": "4X-CGI",
+"type": "C172"
+},
+"7394e6": {
+"reg": "4X-CWE",
+"type": "C182"
+},
+"7394e7": {
+"reg": "4X-CIN",
+"type": "PAY1"
+},
+"7394e8": {
+"reg": "4X-AMV",
+"type": "P28A"
+},
+"7394e9": {
+"reg": "4X-DZM",
+"type": "BE24"
+},
+"7394eb": {
+"reg": "4X-CHL",
+"type": "C172"
+},
+"7394ed": {
+"reg": "4X-CIT",
+"type": "PA31"
+},
+"7394f4": {
+"reg": "4X-CSN",
+"type": "C152"
+},
+"7394f5": {
+"reg": "4X-CGB",
+"type": "C337"
+},
+"7394f6": {
+"reg": "4X-CHG",
+"type": "C152"
+},
+"7394f7": {
+"reg": "4X-CGK",
+"type": "C172"
+},
+"7394f8": {
+"reg": "4X-CDC",
+"type": "C172"
+},
+"7394f9": {
+"reg": "4X-CGR",
+"type": "C152"
+},
+"7394fd": {
+"reg": "4X-CHA",
+"type": "C172"
+},
+"7394fe": {
+"reg": "4X-AKZ",
+"type": "PA18"
+},
+"7394ff": {
+"reg": "4X-CDO",
+"type": "C172"
+},
+"739500": {
+"reg": "4X-HSK",
+"type": "PA11"
+},
+"739502": {
+"reg": "4X-GME",
+"type": "GLIM"
+},
+"739504": {
+"reg": "4X-HTS",
+"type": "TEXA"
+},
+"739505": {
+"reg": "4X-HYS",
+"type": "NG5"
+},
+"739508": {
+"reg": "4X-HMO",
+"type": "ECHO"
+},
+"73950a": {
+"reg": "4X-HPC",
+"type": "ECHO"
+},
+"73950b": {
+"reg": "4X-HPD",
+"type": "ECHO"
+},
+"73950c": {
+"reg": "4X-HSM",
+"type": "TEXA"
+},
+"73950d": {
+"reg": "4X-HPP",
+"type": "EFOX"
+},
+"73950e": {
+"reg": "4X-HRY",
+"type": "TEXA"
+},
+"73950f": {
+"reg": "4X-HTU",
+"type": "TEXA"
+},
+"739511": {
+"reg": "4X-OAO",
+"type": "FOX"
+},
+"739513": {
+"reg": "4X-GDF",
+"type": "GLIM"
+},
+"739515": {
+"reg": "4X-HYM",
+"type": "TEXA"
+},
+"739516": {
+"reg": "4X-HPL",
+"type": "TEXA"
+},
+"739517": {
+"reg": "4X-OND",
+"type": "BUSH"
+},
+"739518": {
+"reg": "4X-HMT",
+"type": "ECHO"
+},
+"739519": {
+"reg": "4X-HMW",
+"type": "ECHO"
+},
+"73951a": {
+"reg": "4X-OBW",
+"type": "ECHO"
+},
+"73951b": {
+"reg": "4X-HSB",
+"type": "SIRA"
+},
+"73951c": {
+"reg": "4X-HMD",
+"type": "TL20"
+},
+"73951d": {
+"reg": "4X-HYT",
+"type": "TEXA"
+},
+"73951e": {
+"reg": "4X-HZP",
+"type": "TL20"
+},
+"73951f": {
+"reg": "4X-GLL",
+"type": "GLIM"
+},
+"739520": {
+"reg": "4X-HPI",
+"type": "ECHO"
+},
+"739521": {
+"reg": "4X-HSA",
+"type": "NG5"
+},
+"739522": {
+"reg": "4X-GMK",
+"type": "GLIM"
+},
+"739523": {
+"reg": "4X-HPH",
+"type": "SVNH"
+},
+"739524": {
+"reg": "4X-HPZ",
+"type": "ECHO"
+},
+"739525": {
+"reg": "4X-OGY",
+"type": "SVNH"
+},
+"739527": {
+"reg": "4X-HYI",
+"type": "AP32"
+},
+"739528": {
+"reg": "4X-HSE",
+"type": "EFOX"
+},
+"739529": {
+"reg": "4X-HLT",
+"type": "SVNH"
+},
+"73952a": {
+"reg": "4X-ORS",
+"type": "ACAM"
+},
+"73952b": {
+"reg": "4X-OMG",
+"type": "MM24"
+},
+"73952c": {
+"reg": "4X-ONZ",
+"type": "SKRA"
+},
+"73952d": {
+"reg": "4X-HCA",
+"type": "DRIF"
+},
+"73952e": {
+"reg": "4X-HZI",
+"type": "AP32"
+},
+"73952f": {
+"reg": "4X-HPF",
+"type": "EFOX"
+},
+"739530": {
+"reg": "4X-HYE",
+"type": "TEXA"
+},
+"739532": {
+"reg": "4X-HPM",
+"type": "AP32"
+},
+"739533": {
+"reg": "4X-ODU",
+"type": "RV10"
+},
+"739534": {
+"reg": "4X-ORG",
+"type": "G70"
+},
+"739535": {
+"reg": "4X-HLE",
+"type": "TL20"
+},
+"739537": {
+"reg": "4X-OAG",
+"type": "DRIF"
+},
+"739538": {
+"reg": "4X-HIZ",
+"type": "TEXA"
+},
+"739539": {
+"reg": "4X-HID",
+"type": "SVNH"
+},
+"73953a": {
+"reg": "4X-HSL",
+"type": "NG5"
+},
+"73953b": {
+"reg": "4X-HMC",
+"type": "TEXA"
+},
+"73953c": {
+"reg": "4X-HLG",
+"type": "SIRA"
+},
+"73953e": {
+"reg": "4X-HPA",
+"type": "NG5"
+},
+"73953f": {
+"reg": "4X-OFM",
+"type": "MAGC"
+},
+"739540": {
+"reg": "4X-CZE",
+"type": "C208"
+},
+"739543": {
+"reg": "4X-CZA",
+"type": "C650"
+},
+"739544": {
+"reg": "4X-CGX",
+"type": "C152"
+},
+"739545": {
+"reg": "4X-WIA",
+"type": "ASTR"
+},
+"739546": {
+"reg": "4X-CMA",
+"type": "C510"
+},
+"739548": {
+"reg": "4X-CHC",
+"type": "C172"
+},
+"739549": {
+"reg": "4X-AIW",
+"type": "C152"
+},
+"73954a": {
+"reg": "4X-ARY",
+"type": "C152"
+},
+"73954e": {
+"reg": "4X-CWZ",
+"type": "C172"
+},
+"73954f": {
+"reg": "4X-CAU",
+"type": "C172"
+},
+"739550": {
+"reg": "4X-CGO",
+"type": "C172"
+},
+"739557": {
+"reg": "4X-CGB",
+"type": "C152"
+},
+"739558": {
+"reg": "4X-CBW",
+"type": "C337"
+},
+"739559": {
+"reg": "4X-CBQ",
+"type": "P337"
+},
+"73955b": {
+"reg": "4X-CXA",
+"type": "DA42"
+},
+"73955c": {
+"reg": "4X-APX",
+"type": "P32T"
+},
+"73955d": {
+"reg": "4X-CDU",
+"type": "C172"
+},
+"739560": {
+"reg": "4X-CGW",
+"type": "C210"
+},
+"739562": {
+"reg": "4X-CDS",
+"type": "C152"
+},
+"739568": {
+"reg": "4X-CXM",
+"type": "E300"
+},
+"73956b": {
+"reg": "4X-CUZ",
+"type": "H25B"
+},
+"73956c": {
+"reg": "4X-AAN",
+"type": "DH82"
+},
+"73956d": {
+"reg": "4X-CAS",
+"type": "C152"
+},
+"73956f": {
+"reg": "4X-CXR",
+"type": "DA62"
+},
+"739571": {
+"reg": "4X-CGE",
+"type": "C172"
+},
+"739572": {
+"reg": "4X-CMC",
+"type": "C560"
+},
+"739573": {
+"reg": "4X-CWD",
+"type": "C205"
+},
+"739574": {
+"reg": "4X-CME",
+"type": "PAY3"
+},
+"739575": {
+"reg": "4X-CMP",
+"type": "PA27"
+},
+"739576": {
+"reg": "4X-CWQ",
+"type": "P28A"
+},
+"739577": {
+"reg": "4X-CGJ",
+"type": "C172"
+},
+"73957a": {
+"reg": "4X-DAC",
+"type": "P28A"
+},
+"73957b": {
+"reg": "4X-DAD",
+"type": "P28A"
+},
+"73957c": {
+"reg": "4X-CUT",
+"type": "H25B"
+},
+"73957d": {
+"reg": "4X-CXY",
+"type": "E300"
+},
+"73957f": {
+"reg": "4X-DAG",
+"type": "P28A"
+},
+"739580": {
+"reg": "4X-HPG",
+"type": "AP22"
+},
+"739582": {
+"reg": "4X-HPR",
+"type": "SVNH"
+},
+"739583": {
+"reg": "4X-HIL",
+"type": "TEXA"
+},
+"739584": {
+"reg": "4X-HSI",
+"type": "AP32"
+},
+"739586": {
+"reg": "4X-OTL",
+"type": "CC11"
+},
+"739587": {
+"reg": "4X-GEQ",
+"type": "GLIM"
+},
+"73958b": {
+"reg": "4X-OMR",
+"type": "RODS"
+},
+"73958c": {
+"reg": "4X-HTG",
+"type": "JFOX"
+},
+"73958d": {
+"reg": "4X-HLF",
+"type": "AP32"
+},
+"739591": {
+"reg": "4X-HPB",
+"type": "AP22"
+},
+"739592": {
+"reg": "4X-HYX",
+"type": "TEXA"
+},
+"739594": {
+"reg": "4X-HMH",
+"type": "SAVG"
+},
+"739597": {
+"reg": "4X-HPN",
+"type": "AP32"
+},
+"739598": {
+"reg": "4X-HLI",
+"type": "AP32"
+},
+"739599": {
+"reg": "4X-HYO",
+"type": "AP22"
+},
+"73959c": {
+"reg": "4X-HZF",
+"type": "EFOX"
+},
+"7395a0": {
+"reg": "4X-HZH",
+"type": "ECHO"
+},
+"7395a1": {
+"reg": "4X-HSD",
+"type": "EV97"
+},
+"7395a2": {
+"reg": "4X-HSC",
+"type": "EV97"
+},
+"7395a9": {
+"reg": "4X-OGM",
+"type": "MM24"
+},
+"7395ab": {
+"reg": "4X-HPS",
+"type": "SVNH"
+},
+"7395ac": {
+"reg": "4X-HSH",
+"type": "AP32"
+},
+"7395af": {
+"reg": "4X-HSG",
+"type": "EV97"
+},
+"7395b0": {
+"reg": "4X-HSF",
+"type": "EV97"
+},
+"7395b4": {
+"reg": "4X-GHW",
+"type": "GLID"
+},
+"7395bb": {
+"reg": "4X-GAM",
+"type": "GLID"
+},
+"7395bd": {
+"reg": "4X-HYK",
+"type": "AP32"
+},
+"7395be": {
+"reg": "4X-HYV",
+"type": "SVNH"
+},
+"7395c0": {
+"reg": "4X-BCS",
+"type": "B429"
+},
+"7395c1": {
+"reg": "4X-BDQ",
+"type": "R44"
+},
+"7395c2": {
+"reg": "4X-BOJ",
+"type": "R44"
+},
+"7395c3": {
+"reg": "4X-BOE",
+"type": "B505"
+},
+"739600": {
+"reg": "4X-IHA",
+"type": "AT76"
+},
+"739601": {
+"reg": "4X-IHB",
+"type": "AT76"
+},
+"739602": {
+"reg": "4X-IHC",
+"type": "AT76"
+},
+"739603": {
+"reg": "4X-IHD",
+"type": "AT76"
+},
+"739604": {
+"reg": "4X-IHE",
+"type": "AT76"
+},
+"739605": {
+"reg": "4X-IHF",
+"type": "AT76"
+},
+"739630": {
+"reg": "4X-DGQ",
+"type": "G120"
+},
+"739631": {
+"reg": "4X-DGI",
+"type": "G120"
+},
+"739632": {
+"reg": "4X-DGC",
+"type": "G120"
+},
+"739633": {
+"reg": "4X-DGD",
+"type": "G120"
+},
+"739634": {
+"reg": "4X-DGG",
+"type": "G120"
+},
+"739640": {
+"reg": "4X-ITO",
+"type": "A320"
+}
+}
+}

@@ -55,3 +55,14 @@ backend = "openai"        # "openai" or "llama-server" (local llama.cpp, offline
 llama_url = "http://127.0.0.1:8084/v1"
 llama_model = "models/llm/Qwen3-4B-Q4_K_M.gguf"
 llama_ctx = 4096
+
+[transponder]
+enabled = true
+interval_s = 60           # minimum time between bursts on 1090 MHz
+quiet_s = 8               # the voice channel must have been quiet this long before a burst (voice is never cut)
+dwell_s = 6               # seconds on 1090 MHz per burst (dump1090-fa; ~3-4 local aircraft per burst)
+gain = 49.6               # fixed tuner gain: auto gain hears NOTHING at 1090 MHz on this dongle (49.6: ~14 frames/15 s vs 0)
+max_alt_ft = 3000         # ignore traffic above this (overflights)
+radius_nm = 6             # ADS-B visitors (with position) within this distance of LLHZ (Ben Gurion is ~10 nm away); Mode S has no position
+window_s = 180            # traffic heard in the last N seconds counts as "around"
+stt_hints = false         # also put nearby callsigns into the speech-to-text prompt (off: weak audio makes models echo prompts; enable only after eval)

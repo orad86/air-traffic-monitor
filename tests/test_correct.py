@@ -101,3 +101,19 @@ def test_replay_fusion_path_uses_hypotheses_context_and_ingests(monkeypatch):
     out = apply({"id": "r1", "audio": "a.wav", "ts_utc": "t"})
     apply.pool.shutdown()
     assert out["text"] == "מתוקן" and out["hypotheses"] == ["א", "ב"] and seen["known"] == ["CWK"]
+
+
+def test_build_user_lists_transponder_traffic():
+    from sdr_aviation.correct import build_user
+    u = build_user(["a", "b"], known=["CWC"], traffic=[{"hex": "7394e3", "callsign": "CWC", "type": "C152", "alt_ft": 650,
+                                                         "trend": "climbing", "age_s": 20}])
+    assert u.startswith("TRANSPONDER TRAFFIC") and "CWC (C152), 650 ft climbing, 20s ago" in u
+    assert "TRANSPONDER" not in build_user(["a", "b"], known=["CWC"])
+
+
+def test_stt_hints_only_when_asked():
+    from sdr_aviation import transcribe
+    base = transcribe.build_prompt()
+    assert "בקרבת השדה" not in base and transcribe.build_prompt([]) == base          # vocabulary only by default
+    p = transcribe.build_prompt(["CWK"])
+    assert p.startswith(base.rstrip()) and "בקרבת השדה כעת" in p and "צ'רלי וויסקי קילו" in p.split("בקרבת השדה")[1]
