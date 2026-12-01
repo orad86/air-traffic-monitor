@@ -92,4 +92,6 @@ def run_replay(tracker, records: list[dict], speed: float = 10, idle_cap_s: floa
         clock.jump_to(t)
         apply(rec)
         n += 1
+    end = clock.now()                                   # replay over: freeze the clock so the picture does not fade away
+    tracker.clock, tracker.replay = (lambda: end), {"speed": speed, "done": True}
     return n
