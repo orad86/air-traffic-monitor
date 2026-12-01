@@ -23,8 +23,7 @@ def calibrate(seconds: int = typer.Option(60, help="How long to run")) -> None:
     r = config.radio(cfg)
     window = deque(maxlen=int(cfg["squelch"]["noise_window_s"] / 0.1))
     typer.echo(f"Listening on {r.frequency_mhz} MHz (gain {r.gain}, ppm {r.ppm}) for {seconds}s. Ctrl-C to stop.")
-    for i, block in enumerate(radio.stream_blocks(r)):
-        db = radio.level_db(block)
+    for i, (_, db) in enumerate(radio.stream_levels(r)):
         window.append(db)
         floor = float(np.percentile(window, 20))
         over = db - floor
@@ -75,6 +74,46 @@ def transcribe(wav: str) -> None:
     from .transcribe import transcribe as run
 
     typer.echo(run(Path(wav), config.load()))
+
+
+@app.command()
+def label(newest_first: bool = True) -> None:
+    """Listen to captured clips and type what was said (Enter = skip, q = quit). Builds data/eval/labels.jsonl."""
+    import json
+    import subprocess
+
+    from .evaluate import load_labels, save_label
+
+    cfg = config.load()
+    log_dir = config.ROOT / cfg["storage"]["log_dir"]
+    entries = [json.loads(l) for p in sorted(log_dir.glob("????-??-??.jsonl")) for l in p.read_text().splitlines() if l]
+    done = load_labels()
+    todo = [e for e in entries if e["id"] not in done][:: -1 if newest_first else 1]
+    typer.echo(f"{len(done)} labelled, {len(todo)} to go. Type exactly what you hear (Hebrew/English). Enter = skip, r = replay, q = quit.")
+    for e in todo:
+        while True:
+            subprocess.run(["afplay", str(config.ROOT / e["audio"])])
+            text = typer.prompt(f"[{e['ts_local'][11:19]}] text", default="", show_default=False).strip()
+            if text != "r":
+                break
+        if text == "q":
+            break
+        if text:
+            save_label(e, text)
+
+
+@app.command("eval")
+def eval_cmd() -> None:
+    """Score transcription variants (word error rate, lower is better) on the labelled clips."""
+    from .evaluate import evaluate, load_labels
+
+    n = len(load_labels())
+    if n < 5:
+        typer.echo(f"Only {n} labelled clip(s). Run `sdr-aviation label` first (aim for 20+).")
+        raise typer.Exit(1)
+    typer.echo(f"Scoring on {n} labelled clips...")
+    for name, score in sorted(evaluate().items(), key=lambda kv: kv[1]):
+        typer.echo(f"  {name:15} WER {score * 100:5.1f}%")
 
 
 @app.command("transcribe-log")

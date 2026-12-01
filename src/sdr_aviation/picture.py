@@ -151,6 +151,13 @@ class Tracker:
         with self.lock:
             ts = rec["ts_utc"]
             cs = norm_callsign(rec.get("callsign"))
+            if rec.get("confidence") == "low":
+                # Unreliable transcript: keep it in the feed but let it change nothing in the picture.
+                self.feed.append({k: rec.get(k) for k in (
+                    "id", "ts_utc", "ts_local", "duration_s", "audio", "text", "speaker", "reply_to",
+                    "intent", "summary_en", "confidence")} | {"callsign": cs if cs in self.aircraft else None})
+                self.version += 1
+                return
             rid = self.ap.norm_runway(rec.get("runway_in_use"))
             if rid:
                 self.airport["runway_in_use"], self.airport["runway_ts"] = rid, ts

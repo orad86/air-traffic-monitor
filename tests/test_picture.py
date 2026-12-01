@@ -78,3 +78,10 @@ def test_general_call_creates_no_aircraft_and_ops_are_recorded(tmp_path):
     t.ingest(row(1, "traffic"), FakeAPI({"speaker": "tower", "airport_ops": "sweeper on runway 28"}))
     s = t.snapshot()
     assert s["aircraft"] == [] and s["airport"]["ops"][0]["text"] == "sweeper on runway 28"
+
+
+def test_low_confidence_is_shown_but_changes_nothing(tmp_path):
+    t, _ = make(tmp_path)
+    t.ingest(row(1, "x"), FakeAPI({"callsign": "ABC", "phase": "inbound", "runway_in_use": "28", "confidence": "low"}))
+    s = t.snapshot()
+    assert s["aircraft"] == [] and s["airport"]["runway_in_use"] is None and len(s["feed"]) == 1

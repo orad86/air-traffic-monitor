@@ -3,6 +3,9 @@ frequency_mhz = 125.6     # LLHZ Herzliya
 gain = 0                 # 0 = tuner auto gain (best measured). Fixed gains 20-40 leave this dongle ~14 dB too quiet
 ppm = 0                   # frequency correction (find with `rtl_test -p`)
 device = 0
+backend = "iq"           # own AM demodulation from raw IQ ("rtl_fm" = old path)
+iq_rate = 240000
+channel_hz = 6500         # one-sided channel filter width
 sample_rate = 16000       # audio output rate from rtl_fm (Hz); 16k suits speech-to-text
 
 [squelch]
@@ -13,7 +16,8 @@ noise_window_s = 30.0     # rolling noise-floor estimate window
 preroll_s = 0.5           # audio kept from before the squelch opened
 warmup_s = 3.0            # ignore the first seconds (rtl_fm start-up transient)
 close_margin_db = 3.0     # hysteresis: close when level < floor + open_db - this
-max_duration_s = 60.0     # force-cut very long transmissions
+max_duration_s = 60.0
+tail_s = 0.3              # silence kept after the last voiced block     # force-cut very long transmissions
 
 [storage]
 audio_dir = "data/audio"
