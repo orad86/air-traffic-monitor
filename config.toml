@@ -29,6 +29,9 @@ iq_keep_days = 14         # delete older IQ (labelled clips are kept); 0 = keep 
 [transcribe]
 language = "he"           # Hebrew with English terms/callsigns
 group_gap_s = 6.0         # transmissions closer than this belong to one exchange
+split_calls = true        # a clip can hold several transmissions and the model transcribes only one of them: cut at pauses, one request per call
+split_gap_s = 0.4         # a pause of at least this long separates two calls (0.6 misses calls that follow each other quickly; 0.2 made the model hallucinate: WER 267%)
+piece_retries = 2         # retry a call that came back empty / one word (the model is not deterministic)
 fuse = false              # intermediate step: fuse 4 transcriptions with an LLM (FUSE_MODEL, default gpt-5.4); ~6 API calls per call
 backend = "openai"        # "openai" or "whisper-server" (local whisper.cpp, offline)
 whisper_url = "http://127.0.0.1:8083"

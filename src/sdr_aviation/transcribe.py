@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import json
 import os
+import wave
 from datetime import datetime, timezone
 from pathlib import Path
+
+import numpy as np
 
 from .config import ROOT
 
@@ -70,6 +73,51 @@ def _local(wav: Path, cfg: dict, callsigns: list[str] | None = None) -> str:
                              "prompt": build_prompt(callsigns)})
     r.raise_for_status()
     return r.json().get("text", "").strip()
+
+
+def transcribe_clip(wav: Path, cfg: dict, api=None, callsigns: list[str] | None = None, one=None) -> tuple[str, dict]:
+    """Transcribe every call of a clip: (text, extra log fields).
+
+    A clip can hold several transmissions (the squelch stays open through pauses) and the model then transcribes only one
+    of them, a different one each run. So the clip is cut at the pauses (audio.split_calls), each call is transcribed
+    on its own request, and a call that comes back empty or nearly so is retried (piece_retries times, keeping the
+    longest). Texts are joined in time order, one call per line. A call that is still empty after the retries is
+    counted in `incomplete`, so a possible miss is visible in the log instead of silent."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from . import audio
+
+    t = cfg["transcribe"]
+    one = one or (lambda p: transcribe(p, cfg, api, callsigns))
+    try:
+        x, sr = audio.read_wav(wav)
+    except (EOFError, wave.Error):                         # not a readable WAV: nothing to cut, transcribe the file as it is
+        return one(wav).strip(), {}
+    pieces = audio.split_calls(x, sr, t.get("split_gap_s", 0.6)) if t.get("split_calls", True) else [(x, len(x) / sr)]
+    retries = int(t.get("piece_retries", 2))
+
+    def run(item: tuple[np.ndarray, float]) -> tuple[str, int]:
+        piece, speech = item
+        path = wav if len(pieces) == 1 else audio.write_tmp(piece, sr)
+        try:
+            text, tries = one(path), 1
+            while len(text.split()) <= 1 and speech >= 0.5 and tries <= retries:     # a call this long is never one word
+                again, tries = one(path), tries + 1
+                text = again if len(again.split()) > len(text.split()) else text
+            return text.strip(), tries
+        finally:
+            if path != wav:
+                path.unlink(missing_ok=True)
+
+    with ThreadPoolExecutor(min(4, len(pieces))) as ex:
+        done = list(ex.map(run, pieces))
+    text = "\n".join(tx for tx, _ in done if tx)
+    if len(pieces) == 1 and done[0][1] == 1:
+        return text, {}
+    starts = np.cumsum([0] + [len(p) for p, _ in pieces[:-1]]) / sr
+    return text, {"pieces": [{"start_s": round(float(s), 2), "speech_s": round(sp, 2), "text": tx, "attempts": a}
+                             for s, (_, sp), (tx, a) in zip(starts, pieces, done)],
+                  "incomplete": sum(1 for tx, _ in done if not tx)}
 
 
 def transcribe(wav: Path, cfg: dict, api=None, callsigns: list[str] | None = None) -> str:

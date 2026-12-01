@@ -130,6 +130,10 @@ VARIANTS = {
     "denoise":        dict(model=None, language="he", prompt=True, prep="denoise"),
     "denoise+slow-0.8x": dict(model=None, language="he", prompt=True, prep="denoise+slow:1.25"),
     "fuse-gpt-5.4":   dict(fuse="gpt-5.4"),
+    "calls-0.6s":     dict(calls=0.6),          # transcribe_clip: cut at pauses >= gap, one request per call, empty pieces retried
+    "calls-0.4s":     dict(calls=0.4),
+    "calls-0.3s":     dict(calls=0.3),
+    "calls-0.2s":     dict(calls=0.2),
     "loudness-only":  dict(model=None, language="he", prompt=True, prep="level"),
     "mini":           dict(model="gpt-4o-mini-transcribe", language="he", prompt=True, prep=False),
 }
@@ -192,6 +196,12 @@ def run_variant(path: Path, v: dict, api=None, root: Path = ROOT) -> str:
             return run_variant(tmp, {k: x for k, x in v.items() if k != "demod"}, api, root)
         finally:
             tmp.unlink(missing_ok=True)
+    if v.get("calls") is not None:                       # every call of the clip transcribed on its own (the live default)
+        from . import config, transcribe as tr
+
+        cfg = config.load()
+        cfg = {**cfg, "transcribe": {**cfg["transcribe"], "split_calls": True, "split_gap_s": v["calls"]}}
+        return tr.transcribe_clip(path, cfg, api)[0]
     traffic = clip_traffic(path, root) if v.get("xpdr") else None      # transponder-aware variant
     if v.get("fuse"):                                     # intermediate correction step: several hypotheses fused by an LLM
         from . import config, correct, transponder

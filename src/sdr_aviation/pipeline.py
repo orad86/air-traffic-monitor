@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 
 from .config import ROOT
-from .transcribe import transcribe
+from .transcribe import transcribe_clip
 
 
 def tx_path(entry_id: str, log_dir: str = "data/log", root: Path = ROOT) -> Path:
@@ -27,7 +27,7 @@ def process_entry(entry: dict, cfg: dict, api=None, root: Path = ROOT, context: 
         text = fused["text"]
         extra = {"text_raw": hyps[0] if hyps else "", "hypotheses": hyps, "fusion_confidence": fused["confidence"]}
     else:
-        text = transcribe(root / entry["audio"], cfg, api, callsigns=hints)
+        text, extra = transcribe_clip(root / entry["audio"], cfg, api, callsigns=hints)
     row = {"id": entry["id"], "ts_utc": entry["ts_utc"], "ts_local": entry["ts_local"],
            "duration_s": entry["duration_s"], "audio": entry["audio"], "text": text} | extra
     path = tx_path(entry["id"], cfg["storage"]["log_dir"], root)

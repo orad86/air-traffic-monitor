@@ -57,6 +57,36 @@ def split_on_pauses(x: np.ndarray, sr: int, gap_s: float = 0.5, margin_db: float
     return out or [x]
 
 
+def split_calls(x: np.ndarray, sr: int, gap_s: float = 0.6, margin_db: float = 6.0, min_speech_s: float = 0.15,
+                win_s: float = 0.05) -> list[tuple[np.ndarray, float]]:
+    """Cut a clip into single calls: (piece, seconds of speech) in time order.
+
+    The squelch can stay open through pauses and join several transmissions into one clip (tower, pilot, readback), and
+    the speech model then transcribes only one of them. Cuts go in the middle of each pause of at least gap_s, so every
+    sample belongs to exactly one piece: nothing is trimmed, and a very short call (a one-word readback) is kept. Only
+    pieces with no speech above the noise (min_speech_s) are skipped, as a noise-only piece makes the model hallucinate."""
+    n = int(sr * win_s)
+    if len(x) < n * 4:
+        return [(x, len(x) / sr)]
+    blocks = x[: len(x) // n * n].reshape(-1, n)
+    db = 20 * np.log10(np.sqrt((blocks ** 2).mean(1)) + 1e-9)
+    voiced = db >= np.percentile(db, 15) + margin_db
+    need = max(1, round(gap_s / win_s))
+    idx = np.flatnonzero(voiced)
+    cuts = []                                           # block index in the middle of every long pause between speech
+    for a, b in zip(idx[:-1], idx[1:]):
+        if b - a - 1 >= need:
+            cuts.append((a + 1 + b) // 2)
+    bounds = [0, *cuts, len(voiced)]
+    out = []
+    for i, (a, b) in enumerate(zip(bounds[:-1], bounds[1:])):
+        speech = float(voiced[a:b].sum()) * win_s
+        if speech >= min_speech_s:
+            end = len(x) if b == len(voiced) else b * n          # the last piece keeps the remainder after the last block
+            out.append((x[0 if a == 0 else a * n: end], speech))
+    return out or [(x, float(voiced.sum()) * win_s)]
+
+
 def write_tmp(x: np.ndarray, sr: int) -> Path:
     f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
     f.write(to_wav_bytes(x, sr).getvalue())
