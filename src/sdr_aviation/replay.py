@@ -45,12 +45,23 @@ class SimClock:
 
 
 def load_records(cfg: dict, root: Path = ROOT, day: str | None = None, fresh: bool = False) -> list[dict]:
-    """Stored analyses (`*.picture.jsonl`), or with fresh=True the transcripts (`*.tx.jsonl`) to re-analyse."""
-    pattern = "*.tx.jsonl" if fresh else "*.picture.jsonl"
+    """Stored analyses: one flat record per message (from `*.transcript.jsonl`, and the old `*.picture.jsonl` rows), or with
+    fresh=True the transcripts (`*.tx.jsonl`) to re-analyse."""
+    from . import schema
+
+    log_dir = root / cfg["storage"]["log_dir"]
     out = []
-    for p in (root / cfg["storage"]["log_dir"]).glob(pattern):
-        out += [r for r in map(json.loads, filter(None, p.read_text(encoding="utf-8").splitlines()))
-                if (not day or r["ts_utc"].startswith(day)) and (not fresh or r.get("text"))]
+    if fresh:
+        for p in log_dir.glob("*.tx.jsonl"):
+            out += [r for r in map(json.loads, filter(None, p.read_text(encoding="utf-8").splitlines()))
+                    if (not day or r["ts_utc"].startswith(day)) and r.get("text")]
+    else:
+        for p in log_dir.glob("*.picture.jsonl"):
+            out += [r for r in map(json.loads, filter(None, p.read_text(encoding="utf-8").splitlines()))
+                    if not day or r["ts_utc"].startswith(day)]
+        for p in log_dir.glob("*.transcript.jsonl"):
+            for doc in map(json.loads, filter(None, p.read_text(encoding="utf-8").splitlines())):
+                out += [r for r in schema.flat_records(doc) if not day or r["ts_utc"].startswith(day)]
     return sorted(out, key=lambda r: r["ts_utc"])
 
 
@@ -91,7 +102,7 @@ def retranscribing_apply(tracker, records: list[dict], cfg: dict, transcribe_fn,
             log(f"   transcription failed for {rec['audio']}: {err}")
             return None
         if text:
-            return tracker.ingest(rec | {"text": text} | extra)
+            return tracker.ingest(rec | {"text": text} | extra)               # a list: one record per message
         return None
 
     apply.pool = pool
@@ -159,10 +170,13 @@ class Replay:
     # ---- playback ---------------------------------------------------------
     def _play_one(self, rec: dict) -> None:
         if rec["id"] in self._cache:
-            self.tracker._apply(self._cache[rec["id"]])
+            for r in self._cache[rec["id"]]:
+                self.tracker._apply(r)
             return
         result = self._apply_fn(rec)
-        if isinstance(result, dict):
+        if isinstance(result, dict):                       # one record, or a list: one per message of a clip
+            result = [result]
+        if isinstance(result, list):
             self._cache[rec["id"]] = result
 
     def _stopped(self) -> bool:
