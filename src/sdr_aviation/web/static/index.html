@@ -153,6 +153,12 @@
   .xp .tr { color:var(--mute); display:grid; place-items:center; }
   .xp .age { font:400 11px var(--mono); color:var(--faint); text-align:right; }
   .xp-note { padding:14px 16px; font-size:10px; letter-spacing:.06em; line-height:1.6; color:var(--faint); }
+  .unplaced { position:absolute; left:12px; top:12px; z-index:500; background:rgba(14,18,21,.88); border:1px solid var(--line); padding:9px 12px; max-width:240px; }
+  .unplaced h4 { margin:0 0 5px; font:400 9px var(--ui); letter-spacing:.14em; text-transform:uppercase; color:var(--faint); }
+  .unplaced button { display:flex; align-items:center; gap:9px; width:100%; background:none; border:0; padding:4px 0; cursor:pointer; color:var(--white); text-align:left; }
+  .unplaced button b { font:700 12px/1 var(--mono); letter-spacing:.04em; }
+  .unplaced button span { font:400 10px var(--mono); color:var(--mute); }
+  .unplaced button.sel b { color:var(--amber); }
   .legend { position:absolute; left:12px; bottom:28px; z-index:500; background:rgba(14,18,21,.88); border:1px solid var(--line); padding:9px 12px; font-size:9px; letter-spacing:.12em; text-transform:uppercase; color:var(--mute); }
   .legend div { display:flex; align-items:center; gap:9px; line-height:1; padding:3px 0; }
   .legend svg { flex:none; }
@@ -188,6 +194,7 @@
 </header>
 <main>
   <div id="map">
+    <div class="unplaced" id="unplaced" hidden></div>
     <div class="legend">
       <div><svg width="12" height="12"><path d="M6 .5 11.5 6 6 11.5.5 6Z" fill="#f4f7f9"/></svg>Airborne</div>
       <div><svg width="12" height="12"><rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="#8794a0" stroke-width="1.5"/></svg>On ground</div>
@@ -321,6 +328,11 @@ function updateMap(list, active) {
     m.setLatLng([ac.lat, ac.lon]).setIcon(icon).setOpacity(opacity);
   }
   for (const cs of Object.keys(markers)) if (!seen.has(cs)) { map.removeLayer(markers[cs]); delete markers[cs]; }
+  // aircraft on the list that cannot be drawn (Mode S gives no position and nothing said placed them): say so, do not hide them
+  const lost = list.filter(a => a.lat == null && secs(a.last_seen) < OLD_S), box = $("unplaced");
+  box.hidden = !lost.length;
+  box.innerHTML = lost.length ? "<h4>On frequency, no position</h4>" + lost.map(a =>
+    `<button data-cs="${esc(a.callsign)}" class="${selected === a.callsign ? "sel" : ""}">${a.on_ground ? SYM.gnd : SYM.air}<b>${esc(a.callsign)}</b><span>${a.on_ground ? "GND" : a.altitude_ft ? Math.round(a.altitude_ft) + " ft" : "alt ?"}</span></button>`).join("") : "";
 }
 
 // ---------- panels ---------------------------------------------------------
@@ -444,7 +456,7 @@ document.addEventListener("click", e => {
   const tab = e.target.closest("nav button");
   if (tab) { showTab(tab.dataset.p); return; }
   const sw = e.target.closest("#auto"); if (sw) { sw.setAttribute("aria-pressed", sw.getAttribute("aria-pressed") === "true" ? "false" : "true"); return; }
-  const strip = e.target.closest(".strip[data-cs], .xp[data-cs]"); if (strip) { select(strip.dataset.cs); showTab("aircraft"); }
+  const strip = e.target.closest(".strip[data-cs], .xp[data-cs], .unplaced button[data-cs]"); if (strip) { select(strip.dataset.cs); showTab("aircraft"); }
 });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches(".strip")) select(e.target.dataset.cs); });
 

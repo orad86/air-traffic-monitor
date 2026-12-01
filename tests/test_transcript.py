@@ -241,3 +241,55 @@ def test_short_forms_expand_to_the_one_known_aircraft_and_lone_letters_are_dropp
     assert a["callsign"] == "CWK" and a["match"] == "short_form"
     lone = {"transmissions": [{"speaker": "aircraft", "confidence": "high", "airport": {}, "messages": [msg("Charlie", [aircraft("C", "mentioned")])]}]}
     assert t.ingest(row(3, "Charlie"), FakeAPI(lone))[0]["aircraft"][0]["callsign"] is None
+
+
+# ---- the replay mismatches: radio says one thing, the aircraft list shows another ---------------------------------------
+def only(text, callsign, role="addressee", speaker="tower"):
+    return {"transmissions": [{"speaker": speaker, "confidence": "high", "airport": {},
+            "messages": [msg(text, [aircraft(callsign, role)], phase="takeoff")]}]}
+
+
+def test_a_call_whose_words_spell_another_callsign_is_not_given_to_a_known_aircraft(tmp_path):
+    """'Kilo November, cleared for takeoff' was attributed to CWH, the aircraft that happened to be at the holding point."""
+    t, _ = make(tmp_path)
+    t.ingest(row(1, "Charlie Whiskey Hotel holding point"), FakeAPI({"callsign": "CWH", "phase": "holding", "zone": "holding_point"}))
+    r = t.ingest(row(2, "Kilo November cleared for takeoff"), FakeAPI(only("Kilo November cleared for takeoff", "CWH")))[0]
+    assert r["callsign"] is None and r["aircraft"][0]["match"] == "none"
+    assert t.aircraft["CWH"]["phase"] == "holding" and len(t.aircraft["CWH"]["history"]) == 1     # nothing was applied to CWH
+    assert "CKN" not in t.aircraft and "KN" not in t.aircraft
+
+
+def test_match_labels_say_how_the_aircraft_was_found(tmp_path):
+    t, _ = make(tmp_path)
+    t.ingest(row(1, "Charlie Alpha Uniform radio check"), FakeAPI({"callsign": "CAU"}))
+    ok = t.ingest(row(2, "Charlie Alpha Uniform wind calm"), FakeAPI(only("Charlie Alpha Uniform wind calm", "CAU")))[0]
+    assert ok["aircraft"][0]["match"] == "exact"
+    close = t.ingest(row(3, "Charlie Yankee Uniform report downwind"), FakeAPI(only("Charlie Yankee Uniform report downwind", "CAU")))[0]
+    assert close["callsign"] == "CAU" and close["aircraft"][0]["match"] == "snapped"                  # one letter off what was said
+    ctx = t.ingest(row(4, "cleared to land"), FakeAPI(only("cleared to land", "CAU")))[0]
+    assert ctx["callsign"] == "CAU" and ctx["aircraft"][0]["match"] == "context"                      # the words name nobody
+
+
+def test_radio_position_that_the_transponder_contradicts_is_not_shown(tmp_path):
+    from datetime import datetime, timezone
+    t, cfg = make(tmp_path)
+    t.clock = lambda: datetime(2026, 11, 30, 6, 2, 0, tzinfo=timezone.utc)
+    xpdr_log(tmp_path, cfg, [{"hex": "1", "callsign": "CWH", "ga": True, "alt_ft": 2400, "msgs": 9},       # airborne at 2400 ft
+                             {"hex": "2", "callsign": "CSN", "ga": True, "alt_ft": 100, "msgs": 9}])        # on the ground
+    t.ingest(row(1, "Charlie Whiskey Hotel holding point"), FakeAPI({"callsign": "CWH", "phase": "holding", "zone": "holding_point"}))
+    t.ingest(row(1, "Charlie Sierra November downwind"), FakeAPI({"callsign": "CSN", "phase": "circuit", "zone": "downwind"}))
+    by = {a["callsign"]: a for a in t.snapshot()["aircraft"]}
+    for cs in ("CWH", "CSN"):
+        assert by[cs]["radio_conflict"] is True and "lat" not in by[cs] and "zone" not in by[cs] and "phase" not in by[cs]
+    assert by["CWH"]["on_ground"] is False and by["CWH"]["altitude_ft"] == 2400 and by["CSN"]["on_ground"] is True
+    assert t.aircraft["CWH"]["zone"] == "holding_point"                         # the stored radio history is untouched
+
+
+def test_consistent_radio_and_transponder_keep_the_position(tmp_path):
+    from datetime import datetime, timezone
+    t, cfg = make(tmp_path)
+    t.clock = lambda: datetime(2026, 11, 30, 6, 2, 0, tzinfo=timezone.utc)
+    xpdr_log(tmp_path, cfg, [{"hex": "1", "callsign": "CWC", "ga": True, "alt_ft": 800, "msgs": 9}])
+    t.ingest(row(1, "Charlie Whiskey Charlie downwind"), FakeAPI({"callsign": "CWC", "phase": "circuit", "zone": "downwind"}))
+    a = t.snapshot()["aircraft"][0]
+    assert a["zone"] == "downwind" and "lat" in a and "radio_conflict" not in a

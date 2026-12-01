@@ -425,7 +425,11 @@ class Tracker:
         raw = norm_callsign(a.get("callsign"))
         known = radio | near
         cs = raw
-        if cs in near and not phonetic.supported(cs, text):
+        spelled = phonetic.spelled(text)
+        if cs and spelled and not phonetic.supported(cs, text):
+            cs = None          # the words spell a different callsign: the model is guessing from context ("Kilo November, cleared
+                               # for takeoff" is not the aircraft that happens to be at the holding point)
+        elif cs in near and not phonetic.supported(cs, text):
             cs = None          # on the roster but never heard on the radio, and the words do not support it: do not snap to it
         cs = phonetic.validate(cs, text, known)
         if cs is None and role != "mentioned":
@@ -434,6 +438,10 @@ class Tracker:
             ext = [k for k in known if k.endswith(cs)]
             cs = ext[0] if len(ext) == 1 else (cs if len(cs) == 2 else None)       # a lone letter is not a callsign
         heard, match = a.get("heard"), "exact"
+        if cs and not spelled:
+            match = "context"      # no callsign in the words (a short reply): linked to the aircraft by context
+        elif cs and cs not in spelled and cs in known:
+            match = "snapped"      # one letter off what was said (a close call), e.g. spoken CYU -> CAU
         if gated and cs and cs not in known:
             heard = heard or cs
             cs = phonetic.closest(cs, list(known))
@@ -533,6 +541,13 @@ class Tracker:
             ac.setdefault("last_seen", seen)
             ac["heard_radio"] = bool(ac["history"])
             ac["xpdr"] = {k: r[k] for k in ("alt_ft", "trend", "on_ground", "status", "lat", "lon", "dist_nm", "age_s") if r.get(k) is not None}
+            airborne_zone = ac.get("zone") not in GROUND_ZONES and ac.get("zone") is not None
+            if (r.get("status") == "airborne" and ac.get("zone") in GROUND_ZONES) or (r.get("status") == "ground" and airborne_zone):
+                # What was last said contradicts the transponder now (said "holding point", transponder 2400 ft; said "downwind",
+                # transponder on the ground): the words are stale or wrong, so do not draw or describe the aircraft by them.
+                for k in ("zone", "phase", "point", "lat", "lon", "pos_ts", "position_label", "circuit_side"):
+                    ac.pop(k, None)
+                ac["radio_conflict"] = True
             if r.get("status"):
                 ac["on_ground"] = r["status"] == "ground"
             if r.get("status") == "ground":

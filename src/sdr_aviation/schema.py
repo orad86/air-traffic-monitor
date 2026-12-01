@@ -28,7 +28,7 @@ from datetime import datetime, timedelta
 SCHEMA_VERSION = 1
 SPEAKERS = ("tower", "aircraft", "unknown")
 ROLES = ("sender", "addressee", "mentioned")
-MATCHES = ("exact", "short_form", "snapped", "none")
+MATCHES = ("exact", "short_form", "snapped", "context", "none")     # context: the words spell no callsign, linked to a known aircraft by context
 FACT_KEYS = ("reply_to", "intent", "summary_en", "phase", "zone", "position_point", "runway", "circuit_side", "distance_nm",
              "altitude_ft", "origin", "destination", "aircraft_type", "position_note")      # per message: about its aircraft
 AIRPORT_KEYS = ("runway_in_use", "wind", "qnh", "airport_ops")                               # per transmission: about the airport

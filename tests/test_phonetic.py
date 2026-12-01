@@ -76,3 +76,13 @@ def test_closest_roster_callsign():
     assert phonetic.closest("SN", roster) == "CSN"               # short form: exact last two letters
     assert phonetic.closest("SX", roster) is None                # one wrong letter of two is too weak
     assert phonetic.closest("CWX", []) is None
+
+
+def test_supported_accepts_dropped_letters_but_not_a_different_callsign():
+    from sdr_aviation import phonetic
+    assert phonetic.supported("CHA", "צ'רלי אלפא תיקשר")           # "Charlie Alpha": the speech model dropped the Hotel
+    assert phonetic.supported("CHA", "צ'רלי הוטל אלפא")
+    assert not phonetic.supported("CWH", "קילו נובמבר מותר להמריא")  # Kilo November is not CWH
+    assert not phonetic.supported("CHA", "צ'רלי סיירה צ'רלי רומיאו")
+    assert not phonetic.supported("CHA", "צ'רלי")                   # a lone Charlie says nothing about who it is
+    assert phonetic.spelled("הרצליה מגדל וצ'רלי") == [] and phonetic.spelled("צ'רלי וויסקי") == ["CW"]

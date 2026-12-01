@@ -163,13 +163,23 @@ def closest(callsign: str, roster, max_diff: int = 1) -> str | None:
     return None
 
 
+def _in_order(h: str, callsign: str) -> bool:
+    it = iter(callsign)
+    return all(ch in it for ch in h)
+
+
+def spelled(text: str) -> list[str]:
+    """The callsign-like letter runs in a text (at least 2 letters: a lone garbled "Charlie" says nothing about who it is)."""
+    return [c.letters for c in candidates(text) if len(c.letters) >= 2]
+
+
 def supported(callsign: str, text: str) -> bool:
     """Do the words of the transcript support this callsign? True if a spelled-out run equals it, is its short form
-    (last 2-3 letters), or differs from it in exactly one letter. Used before snapping a heard call to a transponder
-    callsign: the transponder says who is around, the words must still say who is calling."""
-    for c in candidates(text):
-        h = c.letters
-        if len(h) >= 2 and (callsign == h or callsign.endswith(h)):
+    (last 2-3 letters), has its letters in order (the speech model dropped one: "Charlie Alpha" for CHA), or differs
+    from it in exactly one letter. Used before applying a call to a known aircraft: the transponder (or the context)
+    says who is around, the words must still say who is calling."""
+    for h in spelled(text):
+        if callsign == h or callsign.endswith(h) or (len(h) < len(callsign) and _in_order(h, callsign)):
             return True
         if len(h) == 3 and len(callsign) == 3 and sum(a != b for a, b in zip(h, callsign)) == 1:
             return True
