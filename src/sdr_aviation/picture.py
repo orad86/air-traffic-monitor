@@ -153,6 +153,8 @@ class Tracker:
         self.ap = Airport(cfg["airport"])
         self.lock = threading.RLock()
         self.version = 0
+        self.clock = lambda: datetime.now(timezone.utc)      # replaced by a simulated clock in replay mode
+        self.replay: dict | None = None
         self.aircraft: dict[str, dict] = {}
         self.airport = {"runway_in_use": None, "runway_ts": None, "wind": None, "qnh": None, "ops": []}
         self.feed: deque[dict] = deque(maxlen=400)
@@ -273,7 +275,8 @@ class Tracker:
     def ingest(self, row: dict, api=None) -> dict:
         """Analyse one transcribed transmission, update the picture, and log the analysis."""
         ex = self.extract(row, api)
-        ex["callsign"] = phonetic.validate(ex.get("callsign"), row["text"], {k: len(v["history"]) for k, v in self.aircraft.items()})
+        known = {k: len(v["history"]) for k, v in self.aircraft.items()}
+        ex["callsign"] = phonetic.validate(ex.get("callsign"), row["text"], known) or phonetic.fallback(row["text"], known)
         rec = {k: row[k] for k in ("id", "ts_utc", "ts_local", "duration_s", "audio", "text")} | ex
         path = self._log_dir() / f"{row['id'][:10]}.picture.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -292,7 +295,8 @@ class Tracker:
                 usage = sum(1 for l in up.read_text().splitlines() if f'"ts": "{today}' in l)
             return {
                 "version": self.version,
-                "now": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "now": self.clock().isoformat(timespec="seconds"),
+                "replay": self.replay,
                 "airport": {**self.airport, "icao": self.ap.cfg["icao"], "lat": self.ap.lat, "lon": self.ap.lon,
                             "runway": self.ap.runway_line(), "runway_ids": self.ap.ids,
                             "points": list(POINTS.values())},

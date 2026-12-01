@@ -14,6 +14,8 @@
   header h1 { font-size:15px; margin:0; letter-spacing:.08em; text-transform:uppercase; }
   .live { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--dim); margin-right:6px; }
   .live.on { background:var(--green); box-shadow:0 0 8px var(--green); }
+  .badge { background:var(--amber); color:#1a1200; font:700 11px ui-monospace, Menlo, monospace; letter-spacing:.08em; padding:3px 8px; border-radius:4px; }
+  .auto { color:var(--dim); font-size:12px; cursor:pointer; }
   .stat { display:flex; flex-direction:column; line-height:1.15; }
   .stat small { color:var(--dim); font-size:10px; letter-spacing:.1em; text-transform:uppercase; }
   .stat b { font-size:17px; }
@@ -57,6 +59,8 @@
 <body>
 <header>
   <h1><span id="live" class="live"></span>LLHZ air picture</h1>
+  <span id="replay" class="badge" hidden></span>
+  <label class="auto"><input type="checkbox" id="auto"> 🔊 play audio as it arrives</label>
   <div class="stat rwy"><small>Runway in use</small><b id="rwy" class="mono">—</b></div>
   <div class="stat"><small>Wind</small><b id="wind" class="mono">—</b></div>
   <div class="stat"><small>QNH</small><b id="qnh" class="mono">—</b></div>
@@ -84,7 +88,9 @@ let state = null, selected = null, lastVersion = -1, lastRender = 0;
 const expanded = new Set(), markers = {}, pointMarkers = [];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const secs = iso => (Date.now() - new Date(iso).getTime()) / 1000;
+let simBase = Date.now(), realBase = Date.now(), simSpeed = 1;          // follows the server clock (simulated in replay)
+const nowMs = () => simBase + (Date.now() - realBase) * simSpeed;
+const secs = iso => (nowMs() - new Date(iso).getTime()) / 1000;
 const ago = s => s < 90 ? Math.round(s) + "s ago" : s < 5400 ? Math.round(s / 60) + " min ago" : (s / 3600).toFixed(1) + " h ago";
 const hhmm = iso => new Date(iso).toLocaleTimeString([], { hour12: false });
 const audioUrl = p => "/" + p.replace(/^data\//, "");
@@ -189,10 +195,27 @@ document.addEventListener("click", e => {
     document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "p-" + tab.dataset.p));
   }
 });
+// optional audio auto-play, one clip after another
+const heard = new Set(); let queue = [], playing = false, firstLoad = true;
+function pump() {
+  if (playing || !queue.length) return;
+  playing = true; const a = new Audio(queue.shift());
+  const done = () => { playing = false; pump(); };
+  a.onended = done; a.onerror = done; a.play().catch(done);
+}
+function autoplay(feed) {
+  const fresh = feed.filter(f => !heard.has(f.id)); fresh.forEach(f => heard.add(f.id));
+  if (firstLoad) { firstLoad = false; return; }
+  if ($("auto").checked) { fresh.forEach(f => queue.push(audioUrl(f.audio))); pump(); } else queue = [];
+}
 async function tick() {
   try {
     state = await (await fetch("/api/state")).json();
-    if (state.version !== lastVersion || Date.now() - lastRender > 10000) { lastVersion = state.version; lastRender = Date.now(); render(state); }
+    simBase = Date.parse(state.now); realBase = Date.now(); simSpeed = state.replay ? state.replay.speed : 1;
+    $("replay").hidden = !state.replay; if (state.replay) $("replay").textContent = `REPLAY ×${state.replay.speed}`;
+    autoplay(state.feed);
+    const every = state.replay ? 2500 : 10000;
+    if (state.version !== lastVersion || Date.now() - lastRender > every) { lastVersion = state.version; lastRender = Date.now(); render(state); }
   } catch (e) { $("live").classList.remove("on"); }
 }
 tick(); setInterval(tick, 2000);

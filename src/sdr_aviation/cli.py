@@ -185,6 +185,47 @@ def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
 
 
 @app.command()
+def replay(
+    speed: float = typer.Option(10, help="Simulated seconds per real second"),
+    idle_cap: float = typer.Option(4, help="Longest real-time pause between calls (quiet stretches are skipped)"),
+    day: str = typer.Option("", help="Only this UTC day, e.g. 2026-11-30 (default: everything)"),
+    fresh: bool = typer.Option(False, "--fresh", help="Re-analyse the stored transcripts with the current rules (uses the LLM)"),
+    retranscribe: bool = typer.Option(False, "--retranscribe", help="Transcribe every recording again with the current prompt, then analyse (uses the API)"),
+    host: str = "127.0.0.1", port: int = 8000,
+) -> None:
+    """Play the recorded traffic from the beginning on the dashboard, as if it were live."""
+    import tempfile
+    import threading
+    from pathlib import Path
+
+    from .picture import Tracker
+    from .replay import load_captures, load_records, retranscribing_apply, run_replay
+
+    cfg = config.load()
+    records = load_captures(cfg, day=day or None) if retranscribe else load_records(cfg, day=day or None, fresh=fresh)
+    if not records:
+        typer.echo("Nothing to replay: no recorded analyses found. Run `run` or `analyze-log` first.")
+        raise typer.Exit(1)
+    tracker = Tracker(cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-")))   # empty state, nothing written to real logs
+    tracker.replay = {"speed": speed}
+
+    apply = tracker.ingest if fresh else None
+    if retranscribe:
+        from .transcribe import transcribe as transcribe_fn
+
+        apply = retranscribing_apply(tracker, records, cfg, transcribe_fn, log=lambda m: typer.echo(m, err=True))
+
+    def play() -> None:
+        n = run_replay(tracker, records, speed, idle_cap, apply=apply)
+        typer.echo(f"Replay finished: {n} transmissions.")
+
+    typer.echo(f"Replaying {len(records)} transmissions at {speed:g}x ({records[0]['ts_local'][:16]} .. {records[-1]['ts_local'][11:16]}). "
+               f"Dashboard: http://{host}:{port}  (Ctrl-C to stop)")
+    threading.Thread(target=play, daemon=True).start()
+    _serve(tracker, host, port)
+
+
+@app.command()
 def run(host: str = "127.0.0.1", port: int = 8000) -> None:
     """Everything: capture -> transcribe -> air picture -> dashboard."""
     import threading

@@ -33,3 +33,11 @@ def test_validate_rejects_invented_letters():
     assert p.validate("CAV", "צ'רלי אלפא ויקטור בחליפה", KNOWN) == "CAV"
     assert p.validate("CXY", "מסלול שתיים שמונה", KNOWN) is None          # nothing phonetic was heard
     assert p.validate(None, "צ'רלי", KNOWN) is None
+
+
+def test_fallback_only_for_one_clear_callsign():
+    assert p.fallback("צ'רלי וויסקי קילו עם הרוח", {}) == "CWK"            # three letters, starts with C
+    assert p.fallback("וויסקי קילו עם הרוח", {}) is None                  # only the short form: ambiguous
+    assert p.fallback("צ'רלי דלתא ג'ולייט, צ'רלי וויסקי קילו", {}) is None  # two different callsigns
+    assert p.fallback("דלתא קילו ויקטור", {}) is None                      # not C, not known
+    assert p.fallback("דלתא קילו ויקטור", {"DKV": 1}) == "DKV"

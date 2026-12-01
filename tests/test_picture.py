@@ -85,3 +85,9 @@ def test_low_confidence_is_shown_but_changes_nothing(tmp_path):
     t.ingest(row(1, "x"), FakeAPI({"callsign": "ABC", "phase": "inbound", "runway_in_use": "28", "confidence": "low"}))
     s = t.snapshot()
     assert s["aircraft"] == [] and s["airport"]["runway_in_use"] is None and len(s["feed"]) == 1
+
+
+def test_blank_callsign_is_filled_from_a_clear_spelled_callsign(tmp_path):
+    t, _ = make(tmp_path)
+    t.ingest(row(1, "צ'רלי וויסקי קילו עם הרוח"), FakeAPI({"callsign": None, "phase": "circuit"}))
+    assert t.snapshot()["aircraft"][0]["callsign"] == "CWK"

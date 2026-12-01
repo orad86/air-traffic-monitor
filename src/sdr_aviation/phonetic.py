@@ -71,12 +71,13 @@ def candidates(text: str) -> list[Candidate]:
             j += 1
         if run:
             letters = "".join(run)
-            if len(letters) > 3:                       # e.g. several callsigns back to back: keep the first 3
-                letters = letters[:3]
-            if len(letters) == 2 and i > 0 and _garbled_charlie(toks[i - 1]):
-                letters = "C" + letters                # callsigns mostly start with C: a mangled "Charlie" before 2 letters
-            if len(letters) >= 2 or letters == "C":
-                out.append(Candidate(letters, i < 3, n - j < 3 and i >= 3))
+            groups = [letters[k:k + 3] for k in range(0, len(letters), 3)] if len(letters) % 3 == 0 and len(letters) > 3 else [letters[:3]]
+            for g, letters in enumerate(groups):          # several callsigns back to back: one candidate each
+                if len(letters) == 2 and i > 0 and _garbled_charlie(toks[i - 1]):
+                    letters = "C" + letters                # callsigns mostly start with C: a mangled "Charlie" before 2 letters
+                if len(letters) >= 2 or letters == "C":
+                    first, last = g == 0, g == len(groups) - 1
+                    out.append(Candidate(letters, first and i < 3, last and n - j < 3 and i >= 3))
         i = max(j, i + 1)
     return out
 
@@ -122,3 +123,10 @@ def validate(callsign: str | None, text: str, known: dict[str, int]) -> str | No
     if any(cs == h or cs.endswith(h) for h in heard):
         return cs
     return heard[0] if heard else None
+
+
+def fallback(text: str, known: dict[str, int]) -> str | None:
+    """Callsign for a call the LLM left blank: exactly one three-letter callsign starting with C (or a known one)
+    was spelled out in the transcript. Anything ambiguous returns None."""
+    found = {c.letters for c in candidates(text) if len(c.letters) == 3 and (c.letters[0] == "C" or c.letters in known)}
+    return found.pop() if len(found) == 1 else None
