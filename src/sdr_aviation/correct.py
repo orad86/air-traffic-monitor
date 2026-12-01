@@ -29,7 +29,8 @@ more.
 Produce the single most likely transcript of what was actually said.
 - Where hypotheses agree, keep it. Where they differ, choose the reading that fits air-traffic phraseology and the \
 context, or merge pieces from different hypotheses (calls in order, one after another).
-- Callsigns are three NATO phonetic words, mostly starting with Charlie (צ'רלי), often shortened to the last two. \
+- Callsigns are three NATO phonetic words, usually starting with Charlie (צ'רלי) but also Delta (דלתא) or Bravo (ברבו, \
+helicopters), more rarely Alfa/Oscar/Hotel (אלפא/אוסקר/הוטל); often shortened to the last two. \
 Write them as phonetic words exactly as in the hypotheses (e.g. צ'רלי וויסקי קילו), never as letters. Prefer a known \
 active callsign when a heard one is close to it. "TRANSPONDER TRAFFIC" lists aircraft that are really around (callsign, \
 altitude, climbing/level/descending, ground): a callsign heard one letter off from one of them is most likely that \
@@ -94,7 +95,7 @@ def build_user(hyps: list[str], known: list[str] | None = None, recent: list[str
     if traffic:
         parts.append(transponder.prompt_line(traffic))
     if known:
-        parts.append("ACTIVE CALLSIGNS ON THE FREQUENCY (3-letter codes, most likely first): " + ", ".join(known))
+        parts.append("ACTIVE CALLSIGNS (aircraft around with a transponder when known; 3-letter codes, most likely first): " + ", ".join(known))
     if recent:
         parts.append("RECENT CALLS (oldest first):\n" + "\n".join(f"- {t}" for t in recent[-4:]))
     parts.append("TRANSCRIPTIONS OF THE NEW RECORDING:\n" + "\n".join(f"{i + 1}. {h}" for i, h in enumerate(hyps)))

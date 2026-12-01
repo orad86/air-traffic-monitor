@@ -39,7 +39,7 @@ def test_fallback_only_for_one_clear_callsign():
     assert p.fallback("צ'רלי וויסקי קילו עם הרוח", {}) == "CWK"            # three letters, starts with C
     assert p.fallback("וויסקי קילו עם הרוח", {}) is None                  # only the short form: ambiguous
     assert p.fallback("צ'רלי דלתא ג'ולייט, צ'רלי וויסקי קילו", {}) is None  # two different callsigns
-    assert p.fallback("דלתא קילו ויקטור", {}) is None                      # not C, not known
+    assert p.fallback("זולו קילו ויקטור", {}) is None                      # first letter is not a callsign start, not known
     assert p.fallback("דלתא קילו ויקטור", {"DKV": 1}) == "DKV"
 
 
@@ -52,3 +52,13 @@ def test_callsign_words_and_support():
     assert not phonetic.supported("CSN", t)            # a different aircraft
     assert phonetic.supported("CWK", "וויסקי קילו")    # short form: last two letters
     assert not phonetic.supported("CWK", "שפיים בצרה")  # no callsign spoken at all
+
+
+def test_callsigns_start_with_c_d_b_and_rarely_a_o_h():
+    from sdr_aviation import phonetic
+    for first, word in (("C", "צ'רלי"), ("D", "דלתא"), ("B", "ברבו"), ("A", "אלפא"), ("O", "אוסקר"), ("H", "הוטל")):
+        assert phonetic.fallback(f"{word} וויסקי קילו", {}) == f"{first}WK", first          # a unique spelled-out callsign
+    assert phonetic.fallback("זולו וויסקי קילו", {}) is None                              # Z is not a callsign start
+    assert phonetic.fallback("דלתא וויסקי קילו", {"DWK": 1}) == "DWK"
+    assert "unusual" in phonetic.hints("זולו וויסקי קילו", {})                              # a label, not a rejection
+    assert "unusual" not in phonetic.hints("דלתא וויסקי קילו", {})

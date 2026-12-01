@@ -1,6 +1,7 @@
 """NATO phonetic alphabet as it comes out of a Hebrew/English speech model, and rule-based callsign detection.
 
-Callsigns at LLHZ are three phonetic letters (mostly starting with C = Charlie), often shortened to the last two
+Callsigns at LLHZ are three phonetic letters (mostly C = Charlie; D = Delta and B = Bravo (helicopters) are common, A, O, H rarer),
+often shortened to the last two
 (CWK -> "Whiskey Kilo"). Detection is fuzzy because the transcripts are noisy; results are *hints* for the LLM.
 """
 from __future__ import annotations
@@ -22,6 +23,7 @@ ALPHABET: dict[str, list[str]] = {
     "U": ["יוניפורם", "יוניפרם", "uniform"], "V": ["ויקטור", "victor"], "W": ["וויסקי", "ויסקי", "whiskey", "whisky"],
     "X": ["אקסריי", "אקס-ריי", "xray", "x-ray"], "Y": ["יאנקי", "ינקי", "yankee"], "Z": ["זולו", "zulu"],
 }
+CALLSIGN_FIRST = "CDBAOH"      # first letters of local callsigns, most common first (4X-C.., 4X-D.., 4X-B.. helicopters, rarely A, O, H)
 _FORMS = {s: letter for letter, forms in ALPHABET.items() for s in forms}
 _STRIP = re.compile(r"[\"'’׳״,.;:!?()\[\]\-]")
 
@@ -94,7 +96,7 @@ def resolve(cands: list[Candidate], known: dict[str, int]) -> list[tuple[str, st
             res.append((m[0], "short form of known") if len(m) == 1 else (s, "short form, ambiguous" if m else "short form"))
         elif len(s) == 3:
             near = [k for k in known if sum(a != b for a, b in zip(k, s)) == 1]
-            res.append((near[0], f"close to known (heard {s})") if len(near) == 1 else (s, "new" if s[0] == "C" else "new, not starting with C"))
+            res.append((near[0], f"close to known (heard {s})") if len(near) == 1 else (s, "new" if s[0] in CALLSIGN_FIRST else "new, unusual first letter"))
     return res
 
 
@@ -126,9 +128,9 @@ def validate(callsign: str | None, text: str, known: dict[str, int]) -> str | No
 
 
 def fallback(text: str, known: dict[str, int]) -> str | None:
-    """Callsign for a call the LLM left blank: exactly one three-letter callsign starting with C (or a known one)
+    """Callsign for a call the LLM left blank: exactly one three-letter callsign starting with C/D/B/A/O/H (or a known one)
     was spelled out in the transcript. Anything ambiguous returns None."""
-    found = {c.letters for c in candidates(text) if len(c.letters) == 3 and (c.letters[0] == "C" or c.letters in known)}
+    found = {c.letters for c in candidates(text) if len(c.letters) == 3 and (c.letters[0] in CALLSIGN_FIRST or c.letters in known)}
     return found.pop() if len(found) == 1 else None
 
 
