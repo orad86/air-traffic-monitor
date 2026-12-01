@@ -1,0 +1,12 @@
+[radio]
+frequency_mhz = 125.6     # LLHZ Herzliya
+gain = 40                 # tuner gain in dB; 0 = auto (use rtl_test to list valid values)
+ppm = 0                   # frequency correction (find with `rtl_test -p`)
+device = 0
+sample_rate = 12000       # audio output rate from rtl_fm (Hz)
+
+[squelch]
+open_db = 8.0             # open when level is this many dB above noise floor
+hang_s = 1.0              # stay open this long after level drops
+min_duration_s = 0.5      # drop clips shorter than this
+noise_window_s = 30.0     # rolling noise-floor estimate window
