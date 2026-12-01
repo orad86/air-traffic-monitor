@@ -52,3 +52,8 @@ def test_prompt_has_alphabet_runway_and_hebrew_radio_words():
     p = transcribe.build_prompt()
     for w in ("צ'רלי", "וויסקי", "אחד אפס", "עם הרוח", "קיבלתי", "LLHZ"):
         assert w in p
+
+
+def test_prompt_names_bazra_as_the_ctr_entry_and_exit_point():
+    p = transcribe.build_prompt()
+    assert "בצרה" in p and "הכניסה והיציאה" in p
