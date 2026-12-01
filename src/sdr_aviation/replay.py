@@ -6,6 +6,7 @@ jumps over idle stretches (longer than `idle_cap_s` real seconds), so a morning 
 from __future__ import annotations
 
 import json
+import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -14,11 +15,29 @@ from .config import ROOT
 
 
 class SimClock:
+    """A clock that runs `speed` times faster than real time, and can be paused, re-timed and moved forward."""
+
     def __init__(self, start: datetime, speed: float, real=time.monotonic):
-        self.speed, self._real, self._base, self._t0 = speed, real, start, real()
+        self.speed, self.paused, self._real, self._base, self._t0 = speed, False, real, start, real()
 
     def now(self) -> datetime:
+        if self.paused:
+            return self._base
         return self._base + timedelta(seconds=(self._real() - self._t0) * self.speed)
+
+    def _rebase(self) -> None:
+        self._base, self._t0 = self.now(), self._real()
+
+    def set_speed(self, speed: float) -> None:
+        self._rebase()
+        self.speed = speed
+
+    def pause(self) -> None:
+        self._rebase()
+        self.paused = True
+
+    def resume(self) -> None:
+        self._t0, self.paused = self._real(), False
 
     def jump_to(self, t: datetime) -> None:
         if t > self.now():                      # never go backwards
@@ -52,14 +71,14 @@ def retranscribing_apply(tracker, records: list[dict], cfg: dict, transcribe_fn,
     pool = ThreadPoolExecutor(workers)
     futures = {r["id"]: pool.submit(transcribe_fn, ROOT / r["audio"], cfg) for r in records}
 
-    def apply(rec: dict) -> None:
+    def apply(rec: dict) -> dict | None:
         try:
             text = futures[rec["id"]].result()
         except Exception as err:                 # a failed API call must not stop the replay
             log(f"   transcription failed for {rec['audio']}: {err}")
             return
         if text:
-            tracker.ingest(rec | {"text": text})
+            return tracker.ingest(rec | {"text": text})
 
     apply.pool = pool
     return apply
@@ -70,28 +89,113 @@ def arrival(rec: dict) -> datetime:
     return datetime.fromisoformat(rec["ts_utc"]) + timedelta(seconds=rec.get("duration_s") or 0)
 
 
+class Replay:
+    """Plays records into a Tracker in time order and can be controlled while it runs.
+
+    The simulated clock runs `speed` times faster than real time and skips quiet stretches longer than `idle_cap_s`
+    real seconds. control() pauses, resumes, changes speed, steps to the next call or restarts. Analyses are cached,
+    so replaying a call a second time costs no API calls."""
+
+    SPEEDS = (1, 2, 5, 10, 30)
+
+    def __init__(self, tracker, records: list[dict], speed: float = 10, idle_cap_s: float = 4, apply=None,
+                 sleep=time.sleep, real=time.monotonic, stop=None):
+        self.tracker, self.records, self.idle_cap_s = tracker, records, idle_cap_s
+        self.speed, self._apply_fn = float(speed), apply or tracker._apply
+        self._sleep, self._real, self._stop = sleep, real, stop
+        self._lock, self._cache = threading.RLock(), {}
+        self._restart = self._next = False
+        self.index, self.done = 0, False
+        self._new_clock()
+        tracker.replay = self.status
+
+    # ---- state ----------------------------------------------------------
+    def _start(self) -> datetime:
+        return arrival(self.records[0]) - timedelta(seconds=3)
+
+    def _new_clock(self) -> None:
+        self.clock = SimClock(self._start(), self.speed, self._real)
+        self.tracker.clock = self.clock.now
+
+    def status(self) -> dict:
+        span = (arrival(self.records[-1]) - self._start()).total_seconds() or 1
+        pos = (self.clock.now() - self._start()).total_seconds() / span
+        return {"speed": self.speed, "paused": self.clock.paused and not self.done, "done": self.done,
+                "index": self.index, "total": len(self.records), "progress": round(min(1.0, max(0.0, pos)), 4)}
+
+    def control(self, action: str, speed: float | None = None) -> dict:
+        with self._lock:
+            if action == "pause" and not self.done:
+                self.clock.pause()
+            elif action == "play":
+                self.clock.resume()
+            elif action == "toggle" and not self.done:
+                self.clock.resume() if self.clock.paused else self.clock.pause()
+            elif action == "speed" and speed and 0 < speed <= 120:
+                self.speed = float(speed)
+                self.clock.set_speed(self.speed)
+            elif action == "next" and not self.done:
+                self._next = True
+            elif action == "restart":
+                self._restart = True
+            else:
+                raise ValueError(f"unknown replay action: {action}")
+        return self.status()
+
+    # ---- playback ---------------------------------------------------------
+    def _play_one(self, rec: dict) -> None:
+        if rec["id"] in self._cache:
+            self.tracker._apply(self._cache[rec["id"]])
+            return
+        result = self._apply_fn(rec)
+        if isinstance(result, dict):
+            self._cache[rec["id"]] = result
+
+    def _stopped(self) -> bool:
+        return self._stop is not None and self._stop.is_set()
+
+    def run(self, wait_after_done: bool = False) -> int:
+        """Play until the end (or, with wait_after_done, keep waiting for a restart). Returns calls played."""
+        while self.records and not self._stopped():
+            if self._restart:
+                with self._lock:
+                    self.tracker.reset()
+                    self.index, self.done, self._restart, self._next = 0, False, False, False
+                    self._new_clock()
+            if self.index >= len(self.records):
+                with self._lock:
+                    self.done = True
+                    self.clock.pause()
+                if not wait_after_done:
+                    break
+                self._sleep(0.1)
+                continue
+            rec = self.records[self.index]
+            t = arrival(rec)
+            while not (self._restart or self._stopped()):
+                if self._next:
+                    break
+                if self.clock.paused:
+                    self._sleep(0.05)
+                    continue
+                wait = (t - self.clock.now()).total_seconds() / self.clock.speed
+                if wait <= 0:
+                    break
+                if wait > self.idle_cap_s:      # skip the idle part of a long quiet stretch
+                    self.clock.jump_to(t - timedelta(seconds=self.idle_cap_s * self.clock.speed))
+                    continue
+                self._sleep(min(0.05, wait))
+            if self._restart or self._stopped():
+                continue
+            with self._lock:
+                self.clock.jump_to(t)
+                self._next = False
+            self._play_one(rec)
+            self.index += 1
+        return self.index
+
+
 def run_replay(tracker, records: list[dict], speed: float = 10, idle_cap_s: float = 4, apply=None,
                sleep=time.sleep, real=time.monotonic, stop=None) -> int:
-    """Feed records to the tracker in time order. Returns how many were replayed."""
-    if not records:
-        return 0
-    apply = apply or tracker._apply
-    clock = SimClock(arrival(records[0]) - timedelta(seconds=3), speed, real)
-    tracker.clock, tracker.replay = clock.now, {"speed": speed}
-    n = 0
-    for rec in records:
-        if stop is not None and stop.is_set():
-            break
-        t = arrival(rec)
-        wait = (t - clock.now()).total_seconds() / speed
-        if wait > idle_cap_s:                   # skip the idle part of a long quiet stretch
-            clock.jump_to(t - timedelta(seconds=idle_cap_s * speed))
-            wait = idle_cap_s
-        if wait > 0:
-            sleep(wait)
-        clock.jump_to(t)
-        apply(rec)
-        n += 1
-    end = clock.now()                                   # replay over: freeze the clock so the picture does not fade away
-    tracker.clock, tracker.replay = (lambda: end), {"speed": speed, "done": True}
-    return n
+    """Non-interactive replay to the end. Returns how many were replayed."""
+    return Replay(tracker, records, speed, idle_cap_s, apply, sleep, real, stop).run()

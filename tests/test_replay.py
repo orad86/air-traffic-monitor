@@ -2,7 +2,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from sdr_aviation import config, picture
-from sdr_aviation.replay import SimClock, load_records, run_replay
+from sdr_aviation.replay import Replay, SimClock, load_records, run_replay
 
 T0 = datetime(2026, 11, 30, 6, 0, tzinfo=timezone.utc)
 CFG = config.load() | {"storage": {"audio_dir": "a", "log_dir": "l"}}
@@ -35,10 +35,11 @@ def test_replay_builds_the_picture_in_order_and_skips_idle_gaps(tmp_path):
     def sleep(s): sleeps.append(s); real.sleep(s)
     recs = [rec(0, "CSN"), rec(1, "CWK"), rec(120, "CSN")]                       # a two-hour quiet gap before the last call
     n = run_replay(t, recs, speed=10, idle_cap_s=4, sleep=sleep, real=real)
-    assert n == 3 and max(sleeps) <= 4.0 + 1e-9                                  # 2 h at 10x would be 12 min; capped to 4 s
+    assert n == 3 and sum(sleeps) < 15                                           # 2 h at 10x would be 12 min; capped to ~4 s
     s = t.snapshot()
     assert {a["callsign"] for a in s["aircraft"]} == {"CSN", "CWK"} and len(s["feed"]) == 3
-    assert s["replay"] == {"speed": 10, "done": True} and s["now"].startswith("2026-11-30T08:00")   # simulated clock, frozen at the end
+    assert s["replay"]["done"] and s["replay"]["speed"] == 10 and s["replay"]["index"] == 3
+    assert s["now"].startswith("2026-11-30T08:00")                               # simulated clock, frozen at the end
 
 
 def test_load_records_sorted_and_filtered(tmp_path):
@@ -69,3 +70,61 @@ def test_retranscribing_apply_uses_new_text_in_order_and_survives_errors(tmp_pat
     assert [r["text"] for r in t.rows] == ["text of 0.wav"]            # error logged, empty text skipped
     assert logs and "api down" in logs[0]
     apply.pool.shutdown()
+
+
+def test_simclock_pause_resume_and_speed_change():
+    real = FakeReal(); c = SimClock(T0, 10, real)
+    real.t = 1; assert c.now() == T0 + timedelta(seconds=10)
+    c.pause(); real.t = 100; assert c.now() == T0 + timedelta(seconds=10)         # frozen while paused
+    c.resume(); real.t = 101; assert c.now() == T0 + timedelta(seconds=20)
+    c.set_speed(1); real.t = 111; assert c.now() == T0 + timedelta(seconds=30)    # new speed applies from now on
+
+
+def test_replay_pause_step_and_resume(tmp_path):
+    t = picture.Tracker(CFG, root=tmp_path); real = FakeReal(); applied, steps = [], []
+    recs = [rec(0), rec(1, "CWK"), rec(2, "CAB")]
+
+    def apply(r): applied.append(r["id"][-7:-1]); return r
+    def hook(s):
+        steps.append(s); real.t += s; n = len(steps)
+        if n == 1: ctl.control("pause")
+        if n == 6: assert applied == [] and ctl.status()["paused"]; ctl.control("next")       # step while paused
+        if n == 9: assert len(applied) == 1 and ctl.status()["paused"]; ctl.control("play")   # then resume
+
+    ctl = Replay(t, recs, speed=10, idle_cap_s=4, apply=apply, sleep=hook, real=real)
+    ctl.run()
+    assert len(applied) == 3 and ctl.status()["done"] and ctl.status()["index"] == 3
+
+
+def test_replay_restart_resets_state_and_reuses_cached_analyses(tmp_path):
+    import threading
+
+    t = picture.Tracker(CFG, root=tmp_path); real = FakeReal(); calls, stop, seen_done = [], threading.Event(), []
+    recs = [rec(0), rec(1, "CWK")]
+
+    def apply(r): calls.append(r["id"]); return r
+    def hook(s):
+        real.t += s
+        if ctl.done and not seen_done: seen_done.append(1); ctl.control("restart")
+        elif seen_done and ctl.index == 2: stop.set()
+
+    ctl = Replay(t, recs, speed=10, apply=apply, sleep=hook, real=real, stop=stop)
+    ctl.run(wait_after_done=True)
+    assert len(calls) == 2                                      # second pass came from the cache: no new "API calls"
+    assert len(t.snapshot()["feed"]) == 2                       # state was reset and rebuilt, not doubled
+
+
+def test_replay_control_endpoint(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from sdr_aviation.web.app import create_app
+
+    t = picture.Tracker(CFG, root=tmp_path); ctl = Replay(t, [rec(0), rec(1)], speed=10)
+    c = TestClient(create_app(t, root=tmp_path, replay=ctl))
+    assert c.post("/api/replay", json={"action": "pause"}).json()["paused"] is True
+    assert c.post("/api/replay", json={"action": "speed", "speed": 5}).json()["speed"] == 5
+    assert c.post("/api/replay", json={"action": "play"}).json()["paused"] is False
+    assert c.post("/api/replay", json={"action": "nonsense"}).status_code == 400
+    assert c.get("/api/state").json()["replay"]["total"] == 2
+    plain = TestClient(create_app(picture.Tracker(CFG, root=tmp_path), root=tmp_path))
+    assert plain.post("/api/replay", json={"action": "pause"}).status_code == 404

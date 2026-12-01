@@ -167,12 +167,12 @@ def analyze_log() -> None:
         typer.echo(_fmt(tracker.ingest(row)))
 
 
-def _serve(tracker, host: str, port: int) -> None:
+def _serve(tracker, host: str, port: int, replay=None) -> None:
     import uvicorn
 
     from .web.app import create_app
 
-    uvicorn.run(create_app(tracker), host=host, port=port, log_level="warning")
+    uvicorn.run(create_app(tracker, replay=replay), host=host, port=port, log_level="warning")
 
 
 @app.command()
@@ -199,7 +199,7 @@ def replay(
     from pathlib import Path
 
     from .picture import Tracker
-    from .replay import load_captures, load_records, retranscribing_apply, run_replay
+    from .replay import Replay, load_captures, load_records, retranscribing_apply
 
     cfg = config.load()
     records = load_captures(cfg, day=day or None) if retranscribe else load_records(cfg, day=day or None, fresh=fresh)
@@ -207,7 +207,6 @@ def replay(
         typer.echo("Nothing to replay: no recorded analyses found. Run `run` or `analyze-log` first.")
         raise typer.Exit(1)
     tracker = Tracker(cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-")))   # empty state, nothing written to real logs
-    tracker.replay = {"speed": speed}
 
     apply = tracker.ingest if fresh else None
     if retranscribe:
@@ -215,14 +214,15 @@ def replay(
 
         apply = retranscribing_apply(tracker, records, cfg, transcribe_fn, log=lambda m: typer.echo(m, err=True))
 
+    ctrl = Replay(tracker, records, speed, idle_cap, apply=apply)
+
     def play() -> None:
-        n = run_replay(tracker, records, speed, idle_cap, apply=apply)
-        typer.echo(f"Replay finished: {n} transmissions.")
+        ctrl.run(wait_after_done=True)
 
     typer.echo(f"Replaying {len(records)} transmissions at {speed:g}x ({records[0]['ts_local'][:16]} .. {records[-1]['ts_local'][11:16]}). "
                f"Dashboard: http://{host}:{port}  (Ctrl-C to stop)")
     threading.Thread(target=play, daemon=True).start()
-    _serve(tracker, host, port)
+    _serve(tracker, host, port, replay=ctrl)
 
 
 @app.command()

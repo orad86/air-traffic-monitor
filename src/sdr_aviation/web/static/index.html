@@ -24,7 +24,7 @@
   :focus-visible { outline:1px solid var(--amber); outline-offset:2px; }
 
   /* ---------- status bar ---------- */
-  .bar { display:flex; align-items:stretch; height:58px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .bar { position:relative; display:flex; align-items:stretch; height:58px; background:var(--panel); border-bottom:1px solid var(--line); }
   .cell { display:flex; flex-direction:column; justify-content:center; padding:0 18px; border-right:1px solid var(--line); min-width:0; }
   .cell label { font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); margin-bottom:3px; }
   .cell b { font:400 16px/1 var(--mono); color:var(--ink); letter-spacing:-.02em; white-space:nowrap; }
@@ -36,9 +36,16 @@
   .grow { flex:1; border-right:0; }
   .mode { display:flex; align-items:center; gap:10px; padding:0 18px; border-left:1px solid var(--line); }
   .tag { font:700 10px/1 var(--mono); letter-spacing:.12em; padding:5px 8px; border:1px solid var(--line2); color:var(--mute); }
-  .tag.rx { color:var(--faint); }
-  .tag.rx.on { background:var(--amber); border-color:var(--amber); color:#120d00; }
   .tag.replay { border-color:var(--amber); color:var(--amber); }
+  .tag.replay.paused { background:var(--amber); color:#120d00; }
+  .ctl { display:flex; } .ctl button { width:30px; height:28px; background:none; border:1px solid var(--line2); margin-left:-1px; color:var(--mute); cursor:pointer; display:grid; place-items:center; padding:0; }
+  .ctl button:hover:not(:disabled) { border-color:var(--amber); color:var(--amber); position:relative; }
+  .ctl button:disabled { opacity:.35; cursor:default; }
+  .spd { display:flex; } .spd button { height:28px; min-width:36px; background:none; border:1px solid var(--line2); margin-left:-1px; color:var(--faint); cursor:pointer; font:400 10px var(--mono); padding:0 6px; }
+  .spd button:hover { color:var(--ink); }
+  .spd button[aria-pressed="true"] { color:var(--amber); border-color:var(--amber); position:relative; }
+  .prog { position:absolute; left:0; right:0; bottom:-1px; height:2px; background:transparent; }
+  .prog i { display:block; height:100%; width:0; background:var(--amber); transition:width .4s linear; }
 
   /* ---------- layout ---------- */
   main { display:grid; grid-template-columns:minmax(0,1fr) 440px; height:calc(100% - 58px); }
@@ -149,10 +156,19 @@
   <div class="cell"><label>QNH</label><b id="qnh">—</b></div>
   <div class="cell"><label>Active</label><b id="nac">0</b></div>
   <div class="cell grow"></div>
-  <div class="cell"><label>Last RX</label><b id="last">—</b></div>
+  <div class="cell"><label>Last call</label><b id="last">—</b></div>
   <div class="cell"><label>UTC</label><b id="utc">--:--:--</b></div>
   <div class="cell"><label>Local</label><b id="loc">--:--:--</b></div>
-  <div class="mode"><span class="tag replay" id="replay" hidden></span><span class="tag rx" id="rx">RX</span></div>
+  <div class="mode" id="rc" hidden>
+    <span class="tag replay" id="replay">REPLAY</span>
+    <div class="ctl" role="group" aria-label="Replay controls">
+      <button id="c-restart" title="Restart from the beginning" aria-label="Restart"></button>
+      <button id="c-play" title="Pause / play (space)" aria-label="Pause"></button>
+      <button id="c-next" title="Next call (right arrow)" aria-label="Next call"></button>
+    </div>
+    <div class="spd" id="spd" role="group" aria-label="Replay speed"><button data-s="1">1×</button><button data-s="2">2×</button><button data-s="5">5×</button><button data-s="10">10×</button><button data-s="30">30×</button></div>
+  </div>
+  <div class="prog" id="progw" hidden><i id="prog"></i></div>
 </header>
 <main>
   <div id="map">
@@ -198,6 +214,12 @@ const SYM = {
   air: '<svg class="sym" width="12" height="12"><path d="M6 .5 11.5 6 6 11.5.5 6Z" fill="currentColor"/></svg>',
   unk: '<svg class="sym" width="12" height="12"><circle cx="6" cy="6" r="4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 2"/></svg>',
   gnd: '<svg class="sym" width="12" height="12"><rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
+};
+const ICON = {
+  restart: '<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.2 6a3.8 3.8 0 1 0 1.2-2.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1 1.2v3.3h3.3Z" fill="currentColor"/></svg>',
+  play: '<svg width="11" height="12" viewBox="0 0 11 12"><path d="M1.5 1 10 6l-8.5 5Z" fill="currentColor"/></svg>',
+  pause: '<svg width="11" height="12" viewBox="0 0 11 12"><path d="M1.8 1h2.6v10H1.8zM6.6 1h2.6v10H6.6z" fill="currentColor"/></svg>',
+  next: '<svg width="12" height="12" viewBox="0 0 12 12"><path d="M1.2 1.2 7.6 6l-6.4 4.8Z" fill="currentColor"/><path d="M9 1.2h1.8v9.6H9z" fill="currentColor"/></svg>',
 };
 const PLAY = '<svg width="9" height="10" viewBox="0 0 9 10"><path d="M1 .8 8.2 5 1 9.2Z" fill="currentColor"/></svg>';
 const PAUSE = '<svg width="9" height="10" viewBox="0 0 9 10"><path d="M1.2 1h2.2v8H1.2zM5.6 1h2.2v8H5.6z" fill="currentColor"/></svg>';
@@ -310,7 +332,7 @@ function render(s) {
   $("wind").textContent = a.wind || "—"; $("qnh").textContent = a.qnh || "—";
   const active = s.aircraft.filter(x => secs(x.last_seen) < OLD_S).length;
   $("nac").textContent = active; $("n-ac").textContent = active; $("n-log").textContent = s.feed.length;
-  $("count").textContent = s.replay ? "Simulated traffic" : `${s.api_calls_today} API calls today`;
+  $("count").textContent = s.replay ? `${s.replay.index} / ${s.replay.total} calls · simulated` : `${s.api_calls_today} API calls today`;
   renderAircraft(s); renderTower(s); renderFeed(s); updateMap(s.aircraft, a.runway_in_use);
   s.feed.forEach(f => rendered.add(f.id));
   markPlaying();
@@ -356,24 +378,47 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches(".strip")) select(e.target.dataset.cs); });
 
+// ---------- replay controls ----------------------------------------------------
+async function post(action, speed) {
+  try { await fetch("/api/replay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, speed }) }); } catch (e) {}
+  tick();
+}
+function updateReplay(r) {
+  $("rc").hidden = !r; $("progw").hidden = !r;
+  if (!r) return;
+  const tag = $("replay"); tag.textContent = r.done ? "REPLAY · END" : r.paused ? "PAUSED" : "REPLAY"; tag.classList.toggle("paused", r.paused);
+  const pb = $("c-play"); pb.innerHTML = r.paused || r.done ? ICON.play : ICON.pause; pb.disabled = r.done;
+  pb.setAttribute("aria-label", r.paused ? "Play" : "Pause");
+  $("c-restart").innerHTML = ICON.restart; $("c-next").innerHTML = ICON.next; $("c-next").disabled = r.done;
+  document.querySelectorAll("#spd button").forEach(b => b.setAttribute("aria-pressed", String(Number(b.dataset.s) === r.speed)));
+  $("prog").style.width = (r.progress * 100).toFixed(1) + "%";
+}
+$("c-restart").onclick = () => post("restart");
+$("c-play").onclick = () => post("toggle");
+$("c-next").onclick = () => post("next");
+$("spd").onclick = e => { const b = e.target.closest("button"); if (b) post("speed", Number(b.dataset.s)); };
+document.addEventListener("keydown", e => {
+  if (!state || !state.replay || e.target.matches("input, textarea")) return;
+  if (e.key === " ") { e.preventDefault(); post("toggle"); }
+  else if (e.key === "ArrowRight") post("next");
+});
+
 // ---------- polling and clocks ------------------------------------------------
 async function tick() {
   try {
     state = await (await fetch("/api/state")).json();
     simBase = Date.parse(state.now); realBase = Date.now();
-    simSpeed = state.replay ? state.replay.speed : 1; frozen = !!(state.replay && state.replay.done);
-    const rp = $("replay"); rp.hidden = !state.replay;
-    if (state.replay) rp.textContent = state.replay.done ? "REPLAY · END" : `REPLAY ×${state.replay.speed}`;
+    simSpeed = state.replay ? state.replay.speed : 1; frozen = !!(state.replay && (state.replay.done || state.replay.paused));
+    updateReplay(state.replay);
     autoplay(state.feed);
     const every = state.replay ? 2500 : 10000;
     if (state.version !== lastVersion || Date.now() - lastRender > every) { lastVersion = state.version; lastRender = Date.now(); render(state); }
-  } catch (e) { $("rx").classList.remove("on"); }
+  } catch (e) { /* server briefly unreachable: keep the last picture */ }
 }
 function clocks() {
   const t = nowMs(); $("utc").innerHTML = tm(clock(t, true)); $("loc").innerHTML = tm(clock(t, false));
   const last = state && state.feed.at(-1);
   $("last").textContent = last ? ago(secs(last.ts_utc)) : "—";
-  $("rx").classList.toggle("on", !frozen && !!last && secs(last.ts_utc) < (last.duration_s || 0) + 2);
 }
 tick(); setInterval(tick, 2000); setInterval(clocks, 500);
 </script>
