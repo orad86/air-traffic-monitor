@@ -102,3 +102,17 @@ Without the domain prompt the same model scores 95-100%. Cutting clips at pauses
 ## Dashboard design
 
 A restrained tower-console look: graphite background, amber only for what is active (runway in use, the tower, the selected aircraft), hairline rules instead of cards. Typography is **B612 / B612 Mono** (the Airbus cockpit-display fonts) for labels and data and **IBM Plex Sans Hebrew** for transcripts; all three are open-licensed and bundled in `src/sdr_aviation/web/static/fonts/`, so the page text works offline. The map is a label-free dark base (Esri World Dark Gray; needs internet for tiles and for Leaflet from unpkg) with chart symbols drawn on top: runway with 10/28 labels, 5 NM extended centrelines, the circuit pattern (amber for the runway in use), reporting points (filled = mandatory, hollow = on request) and radar-style tracks with data blocks (diamond = airborne, square = on ground, dashed circle = position not reported). Aircraft appear as flight strips with their conversation; the header shows frequency, runway in use, wind, QNH, UTC/local clocks and an RX light. Open a tab directly with `/#tower` or `/#feed`.
+
+## Audio ideas tried, and the correction step (Nov 2026, 7 labelled clips)
+
+Cleaning up the audio before transcription did **not** help: slowing it to 80% speed (pitch-preserving) cut callsigns found from 44% to 11%, 65% speed to 30%; spectral-gating noise reduction was neutral (37% vs 44%, within noise); band-pass filtering and loudness normalisation were neutral or worse. The models were trained on natural-speed speech.
+
+What did help is an **intermediate correction step** ([correct.py](src/sdr_aviation/correct.py)), following research on LLM error correction with hypotheses from two different speech systems and on biasing toward expected callsigns. For each recording it collects four transcriptions (gpt-4o-transcribe twice, gpt-transcribe, and gpt-4o-transcribe on noise-reduced audio), then an LLM fuses them given the glossary, the callsigns active on the frequency and the last calls, under strict "never invent" rules:
+
+| | callsigns found | invented callsigns | word error |
+|---|---|---|---|
+| single transcription (today's default) | 56% (15/27) | 37% (7/19) | 75% |
+| fusion, 4 hypotheses + active callsigns, `gpt-5.4` | **78% (21/27)** | **22% (5/23)** | 71% |
+| fusion with `gpt-5.4-mini` | 56-63% | 50-56% | 86-93% |
+
+The stronger model matters (the mini one invents text). The evidence is modest (7 clips, 27 callsigns), so it is **off by default**: set `[transcribe] fuse = true` in config.toml for live use (about 6 API calls per call, a few seconds of extra latency; model via `FUSE_MODEL`, default `gpt-5.4`), or watch it on old traffic with `uv run sdr-aviation replay --retranscribe --fuse`. The transcript row then keeps `text_raw`, `hypotheses` and `fusion_confidence`. `eval` has a `fuse-gpt-5.4` variant (without callsign context).

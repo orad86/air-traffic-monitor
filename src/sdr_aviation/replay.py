@@ -63,22 +63,36 @@ def load_captures(cfg: dict, root: Path = ROOT, day: str | None = None) -> list[
     return sorted(out, key=lambda r: r["ts_utc"])
 
 
-def retranscribing_apply(tracker, records: list[dict], cfg: dict, transcribe_fn, workers: int = 4, log=print):
+def retranscribing_apply(tracker, records: list[dict], cfg: dict, transcribe_fn, workers: int = 4, log=print,
+                         fuse: bool = False):
     """apply() for run_replay that transcribes each recording with the *current* prompt and analyses it with the
-    current rules. Transcription runs ahead in a few threads (like a live queue); analysis stays in order."""
+    current rules. Transcription runs ahead in a few threads (like a live queue); analysis stays in order. With
+    fuse=True each recording gets several transcriptions that an LLM fuses (using the callsigns active at that moment)."""
     from concurrent.futures import ThreadPoolExecutor
 
+    from . import correct
+
     pool = ThreadPoolExecutor(workers)
-    futures = {r["id"]: pool.submit(transcribe_fn, ROOT / r["audio"], cfg) for r in records}
+    work = (lambda path, c: correct.hypotheses(path, c)) if fuse else transcribe_fn
+    futures = {r["id"]: pool.submit(work, ROOT / r["audio"], cfg) for r in records}
 
     def apply(rec: dict) -> dict | None:
         try:
-            text = futures[rec["id"]].result()
+            res = futures[rec["id"]].result()
+            extra: dict = {}
+            if fuse:
+                ctx = tracker.correction_context()
+                fused = correct.fuse(res, known=ctx["known"], recent=ctx["recent"])
+                text = fused["text"]
+                extra = {"text_raw": res[0] if res else "", "hypotheses": res, "fusion_confidence": fused["confidence"]}
+            else:
+                text = res
         except Exception as err:                 # a failed API call must not stop the replay
             log(f"   transcription failed for {rec['audio']}: {err}")
-            return
+            return None
         if text:
-            return tracker.ingest(rec | {"text": text})
+            return tracker.ingest(rec | {"text": text} | extra)
+        return None
 
     apply.pool = pool
     return apply
