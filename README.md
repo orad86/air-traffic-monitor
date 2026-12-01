@@ -2,7 +2,7 @@
 
 Experiments with an RTL-SDR dongle for aviation: monitor LLHZ (Herzliya) 125.6 MHz, record each transmission, transcribe it (Hebrew + English callsigns), and show reported aircraft positions on a live map.
 
-Status: setup + `calibrate` done. Capture, transcription and dashboard are tracked in issues #2–#4.
+Status: setup, `calibrate` and `capture` done. Transcription and dashboard are tracked in issues #3–#4.
 
 ## Install (macOS, Apple Silicon)
 
@@ -17,8 +17,15 @@ cp .env.example .env          # add OPENAI_API_KEY (needed from step 3)
 
 ```sh
 uv run sdr-aviation calibrate            # live level / noise floor; wait for or key a transmission
+uv run sdr-aviation capture             # save every transmission (Ctrl-C to stop; --seconds N to limit)
 uv run pytest
 ```
+
+### Capture output
+
+Each transmission becomes `data/audio/YYYY-MM-DD/HHMMSS.wav` (UTC, 16 kHz mono) plus one line in `data/log/YYYY-MM-DD.jsonl` with `ts_utc`, `ts_local`, `duration_s`, `peak_db`, `avg_db`, `floor_db` and the audio path. Both folders are git-ignored.
+
+The squelch is adaptive: it opens when the level is `open_db` above a rolling noise floor, keeps 0.5 s of pre-roll, stays open `hang_s` after the signal drops, and discards clips shorter than `min_duration_s`. Tune these in `[squelch]` in config.toml. Keep `gain = 0` (tuner auto gain): on this dongle fixed gains of 20–40 gave a raw level about 14 dB lower than auto, so signals disappear into the converter noise.
 
 Settings live in [config.toml](config.toml): frequency, tuner gain, PPM correction, squelch thresholds.
 

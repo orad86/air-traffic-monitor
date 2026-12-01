@@ -35,6 +35,23 @@ def calibrate(seconds: int = typer.Option(60, help="How long to run")) -> None:
 
 
 @app.command()
+def capture(seconds: float = typer.Option(0, help="Stop after this many seconds (0 = until Ctrl-C)")) -> None:
+    """Listen and save each transmission as WAV + JSONL log line."""
+    from .capture import run_capture
+
+    cfg = config.load()
+    r = config.radio(cfg)
+    typer.echo(f"Capturing {r.frequency_mhz} MHz. Idle until a transmission is heard. Ctrl-C to stop.")
+    try:
+        n = run_capture(cfg, lambda e: typer.echo(
+            f"{e['ts_local']}  {e['duration_s']:5.1f}s  peak {e['peak_db']:6.1f} dB  "
+            f"(+{e['peak_db'] - e['floor_db']:.0f} over floor)  {e['audio']}"), seconds or None)
+    except KeyboardInterrupt:
+        n = -1
+    typer.echo("Stopped." if n < 0 else f"Done: {n} transmission(s) saved.")
+
+
+@app.command()
 def run() -> None:
     """Capture + transcribe + dashboard (arrives in later steps)."""
     typer.echo("Not implemented yet: see issues #2-#4.")
