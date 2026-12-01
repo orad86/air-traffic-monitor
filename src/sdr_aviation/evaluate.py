@@ -113,8 +113,37 @@ VARIANTS = {
 }
 
 
+# Demodulator variants: re-demodulate the saved raw IQ (<clip>.cu8) and transcribe with the current settings.
+# Only clips captured with save_iq have IQ; `iq-baseline` is the live demodulator, so compare against that.
+_T = dict(model=None, language="he", prompt=True, prep=False)
+DEMOD_VARIANTS = {
+    "iq-baseline":     dict(_T, demod={}),
+    "afc":             dict(_T, demod=dict(afc=True)),
+    "afc+sync":        dict(_T, demod=dict(afc=True, detector="sync")),
+    "afc+sync-4k":     dict(_T, demod=dict(afc=True, detector="sync", channel_hz=4_000)),
+    "chan-4k":         dict(_T, demod=dict(channel_hz=4_000)),
+    "chan-9k":         dict(_T, demod=dict(channel_hz=9_000)),
+    "band-300-2800":   dict(_T, demod=dict(voice_band=(300, 2_800))),
+    "agc-fast":        dict(_T, demod=dict(carrier_tau_s=0.1)),
+}
+
+
+def redemod_wav(path: Path, params: dict, sr: int = 16_000) -> Path:
+    """Re-demodulate the IQ saved next to a clip's WAV into a temporary WAV (caller deletes it)."""
+    from .iq import demod_clip, sidecar
+
+    cu8 = path.with_suffix(".cu8")
+    return audio.write_tmp(demod_clip(cu8.read_bytes(), sidecar(cu8), sr, **params), sr)
+
+
 def run_variant(path: Path, v: dict, api=None) -> str:
     api = api or client()
+    if v.get("demod") is not None:
+        tmp = redemod_wav(path, v["demod"])
+        try:
+            return run_variant(tmp, {k: x for k, x in v.items() if k != "demod"}, api)
+        finally:
+            tmp.unlink(missing_ok=True)
     if v.get("fuse"):                                     # intermediate correction step: several hypotheses fused by an LLM
         from . import config, correct
 
@@ -145,9 +174,15 @@ def run_variant(path: Path, v: dict, api=None) -> str:
 
 
 def evaluate(root: Path = ROOT, variants: dict | None = None, api=None) -> dict[str, float]:
+    """Mean WER per variant. Demod variants are scored only on the labelled clips that have saved IQ."""
     labels = load_labels(root / "data/eval/labels.jsonl")
     out = {}
     for name, v in (variants or VARIANTS).items():
-        scores = [wer(l["text"], run_variant(root / l["audio"], v, api)) for l in labels.values()]
+        todo = [l for l in labels.values() if v.get("demod") is None or (root / l["audio"]).with_suffix(".cu8").exists()]
+        scores = [wer(l["text"], run_variant(root / l["audio"], v, api)) for l in todo]
         out[name] = sum(scores) / len(scores) if scores else float("nan")
     return out
+
+
+def labels_with_iq(root: Path = ROOT) -> int:
+    return sum((root / l["audio"]).with_suffix(".cu8").exists() for l in load_labels(root / "data/eval/labels.jsonl").values())

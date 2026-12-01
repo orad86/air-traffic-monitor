@@ -46,3 +46,26 @@ def test_split_on_pauses_separates_calls():
     parts = audio.split_on_pauses(x, sr, gap_s=0.5)
     assert len(parts) == 2 and 1.5 < len(parts[0]) / sr < 2.2
     assert len(audio.split_on_pauses(x[: int(sr * 0.05)], sr)) == 1          # too short to split
+
+
+def test_demod_variants_use_saved_iq_and_skip_clips_without_it(tmp_path):
+    import json
+
+    from tests.test_iq import am_iq
+
+    for i in range(2):
+        wav = tmp_path / "a" / f"{i}.wav"
+        wav.parent.mkdir(exist_ok=True)
+        wav.write_bytes(b"RIFF")
+        ev.save_label({"id": f"id{i}", "audio": f"a/{i}.wav"}, "אחד", tmp_path / "data/eval/labels.jsonl")
+    (tmp_path / "a/0.cu8").write_bytes(am_iq(0.5, 0.3, offset=40_000))
+    (tmp_path / "a/0.cu8.json").write_text(json.dumps(dict(rate=240_000, target_mhz=125.6, ppm=0, tune_offset_hz=40_000)))
+    seen = []
+
+    def create(file, **kw):
+        seen.append(file.read()[:4])
+        return SimpleNamespace(text="אחד")
+
+    api = SimpleNamespace(audio=SimpleNamespace(transcriptions=SimpleNamespace(create=create)))
+    res = ev.evaluate(tmp_path, {"d": dict(model="m", language="he", prompt=False, prep=False, demod=dict(afc=True))}, api)
+    assert res["d"] == 0 and seen == [b"RIFF"] and ev.labels_with_iq(tmp_path) == 1

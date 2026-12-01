@@ -6,6 +6,7 @@ device = 0
 backend = "iq"           # own AM demodulation from raw IQ ("rtl_fm" = old path)
 iq_rate = 240000
 channel_hz = 6500         # one-sided channel filter width
+tune_offset_hz = 40000    # tune the dongle 40 kHz low and shift digitally: keeps the channel off the DC spike (floor ~2.6 dB lower there)
 sample_rate = 16000       # audio output rate from rtl_fm (Hz); 16k suits speech-to-text
 
 [squelch]
@@ -22,6 +23,8 @@ tail_s = 0.3              # silence kept after the last voiced block     # force
 [storage]
 audio_dir = "data/audio"
 log_dir = "data/log"
+save_iq = true            # keep the raw IQ of each clip (<stamp>.cu8, ~0.5 MB/s of audio) for redemod/iq-info
+iq_keep_days = 14         # delete older IQ (labelled clips are kept); 0 = keep forever
 
 [transcribe]
 language = "he"           # Hebrew with English terms/callsigns
