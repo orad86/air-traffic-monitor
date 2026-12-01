@@ -26,6 +26,18 @@ def process_entry(entry: dict, cfg: dict, api=None, root: Path = ROOT) -> dict:
     return row
 
 
+def pending_picture(cfg: dict, root: Path = ROOT) -> list[dict]:
+    """Transcribed rows that the picture tracker has not analysed yet."""
+    log_dir = root / cfg["storage"]["log_dir"]
+    done = set()
+    for p in log_dir.glob("*.picture.jsonl"):
+        done |= {json.loads(l)["id"] for l in p.read_text().splitlines() if l}
+    out = []
+    for p in sorted(log_dir.glob("*.tx.jsonl")):
+        out += [r for r in map(json.loads, filter(None, p.read_text().splitlines())) if r["id"] not in done and r["text"]]
+    return out
+
+
 def pending(cfg: dict, root: Path = ROOT) -> list[dict]:
     """Capture-log entries that have no transcript yet."""
     log_dir = root / cfg["storage"]["log_dir"]
@@ -41,8 +53,8 @@ def pending(cfg: dict, root: Path = ROOT) -> list[dict]:
 class Worker:
     """Background thread: feed entries with .submit(); results reported through on_result."""
 
-    def __init__(self, cfg, on_result=lambda row: None, on_error=lambda e, err: None):
-        self.cfg, self.on_result, self.on_error = cfg, on_result, on_error
+    def __init__(self, cfg, on_result=lambda row: None, on_error=lambda e, err: None, tracker=None):
+        self.cfg, self.on_result, self.on_error, self.tracker = cfg, on_result, on_error, tracker
         self.q: queue.Queue = queue.Queue()
         self.t = threading.Thread(target=self._loop, daemon=True)
         self.t.start()
@@ -53,7 +65,10 @@ class Worker:
     def _loop(self) -> None:
         while (entry := self.q.get()) is not None:
             try:
-                self.on_result(process_entry(entry, self.cfg))
+                row = process_entry(entry, self.cfg)
+                self.on_result(row)
+                if self.tracker and row["text"]:
+                    self.on_result(self.tracker.ingest(row) | {"_analysed": True})
             except Exception as err:  # keep the worker alive on API/network errors
                 self.on_error(entry, err)
 

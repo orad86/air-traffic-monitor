@@ -22,3 +22,20 @@ log_dir = "data/log"
 [transcribe]
 language = "he"           # Hebrew with English terms/callsigns
 group_gap_s = 6.0         # transmissions closer than this belong to one exchange
+
+[airport]
+icao = "LLHZ"
+lat = 32.180599           # ARP
+lon = 34.834702
+runway_heading_true = 109.3   # true heading of runway 10 (low end); 28 is the reciprocal
+runway_length_m = 903
+runway_ids = ["10", "28"]     # renamed from 11/29 in 2023; old numbers are accepted and mapped
+runway_aliases = { "11" = "10", "29" = "28" }
+circuit_sides = { "10" = "left", "28" = "right" }   # circuits are north of the runway (AIP Appendix B)
+circuit_alt_ft = 800
+downwind_offset_m = 1350      # distance north of the runway axis
+apron_side = "south"          # apron/taxiways relative to the runway (approximate, adjust to taste)
+
+[picture]
+recent_tx = 12            # last N transmissions given verbatim to the LLM
+active_min = 30           # aircraft seen within this many minutes are given to the LLM as state
