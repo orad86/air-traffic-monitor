@@ -85,8 +85,8 @@ def retranscribing_apply(tracker, records: list[dict], cfg: dict, transcribe_fn,
                 fused = correct.fuse(res, known=ctx["known"], recent=ctx["recent"])
                 text = fused["text"]
                 extra = {"text_raw": res[0] if res else "", "hypotheses": res, "fusion_confidence": fused["confidence"]}
-            else:
-                text = res
+            else:                                  # transcribe_clip returns (text, extra); a plain transcriber returns the text
+                text, extra = res if isinstance(res, tuple) else (res, {})
         except Exception as err:                 # a failed API call must not stop the replay
             log(f"   transcription failed for {rec['audio']}: {err}")
             return None

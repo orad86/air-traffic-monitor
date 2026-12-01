@@ -128,3 +128,23 @@ def test_replay_control_endpoint(tmp_path):
     assert c.get("/api/state").json()["replay"]["total"] == 2
     plain = TestClient(create_app(picture.Tracker(CFG, root=tmp_path), root=tmp_path))
     assert plain.post("/api/replay", json={"action": "pause"}).status_code == 404
+
+
+def test_retranscribing_apply_accepts_transcribe_clip_results(tmp_path):
+    """The replay must follow the live transcription rules: transcribe_clip returns (text, extra)."""
+    from sdr_aviation import replay
+
+    class T:
+        def ingest(self, row):
+            return row
+
+        def correction_context(self):
+            return {}
+
+    rec = {"id": "x", "audio": "a.wav", "ts_utc": "2026-12-01T09:00:00+00:00"}
+    apply = replay.retranscribing_apply(T(), [rec], CFG, lambda p, c: ("call one\ncall two", {"incomplete": 0}), workers=1)
+    assert apply(rec)["text"] == "call one\ncall two"
+    apply.pool.shutdown()
+    apply2 = replay.retranscribing_apply(T(), [rec], CFG, lambda p, c: "plain text", workers=1)
+    assert apply2(rec)["text"] == "plain text"
+    apply2.pool.shutdown()
