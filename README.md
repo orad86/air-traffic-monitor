@@ -53,3 +53,16 @@ The dashboard has a map (runway, reporting points, aircraft markers that fade af
 ## Improving transcription
 
 Transcripts from noisy radio audio are unreliable, and the same clip can give different text per model or prompt. Use `label` to type what was really said for ~20+ clips, then `eval` to compare variants (current, no prompt, auto language, filtered audio, mini model) by word error rate before changing defaults. Analyses the LLM marks `low` confidence are shown in the feed but do not change the aircraft or airport state.
+
+## Local (offline) backends
+
+Both models can run locally; the defaults stay on OpenAI. In `config.toml` set `[transcribe] backend = "whisper-server"` and/or `[picture] backend = "llama-server"`, or point `SDR_CONFIG` at a copy of the file. `run` then starts the servers itself (`local-servers` runs them on their own).
+
+```sh
+brew install whisper-cpp llama.cpp
+# weights go in models/ (git-ignored):
+#  models/whisper/ivrit-large-v3-turbo.bin  <- huggingface.co/ivrit-ai/whisper-large-v3-turbo-ggml (ggml-model.bin)
+#  models/llm/Qwen3-4B-Q4_K_M.gguf          <- huggingface.co/Qwen/Qwen3-4B-GGUF
+```
+
+Measured on an M4 (Nov 2026), on ~80 real transmissions: the Hebrew Whisper turbo runs at ~0.2x real time but its text is much worse than the cloud on this noisy AM audio (frequent "תודה רבה" hallucinations, missed callsigns), so **transcription stays on the cloud by default**. Qwen3-4B with schema-constrained JSON returns valid output every time (~7 s per call) and rarely invents a runway, but agrees with the cloud analysis on speaker only ~50% and callsign ~17% (the cloud is not ground truth). Qwen3-1.7B without constrained JSON was unusable. Installing llama.cpp upgrades the shared `ggml` library; if `whisper-server` then fails with a missing `libggml` error, run `brew reinstall whisper-cpp`.

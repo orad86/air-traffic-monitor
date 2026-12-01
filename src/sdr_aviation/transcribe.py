@@ -9,6 +9,15 @@ from pathlib import Path
 from .config import ROOT
 
 
+def llm_client(cfg: dict | None = None):
+    """OpenAI client for the analysis step: cloud, or a local llama-server (OpenAI-compatible)."""
+    if cfg and cfg.get("picture", {}).get("backend") == "llama-server":
+        from openai import OpenAI
+
+        return OpenAI(base_url=cfg["picture"]["llama_url"], api_key="local", timeout=180)
+    return client()
+
+
 def client():
     from openai import OpenAI
 
@@ -34,7 +43,25 @@ def log_usage(kind: str, model: str, **extra) -> None:
         f.write(json.dumps(row) + "\n")
 
 
+def _local(wav: Path, cfg: dict) -> str:
+    """whisper.cpp server (/inference): offline, runs the Hebrew model."""
+    import httpx
+
+    t = cfg["transcribe"]
+    with open(wav, "rb") as f:
+        r = httpx.post(t["whisper_url"].rstrip("/") + "/inference", timeout=300,
+                       files={"file": (wav.name, f, "audio/wav")},
+                       data={"language": t["language"], "response_format": "json", "temperature": "0",
+                             "prompt": build_prompt()})
+    r.raise_for_status()
+    return r.json().get("text", "").strip()
+
+
 def transcribe(wav: Path, cfg: dict, api=None) -> str:
+    if api is None and cfg["transcribe"].get("backend") == "whisper-server":
+        text = _local(wav, cfg)
+        log_usage("transcribe", "whisper-server", audio=str(wav))
+        return text
     api = api or client()
     model = os.environ.get("TRANSCRIBE_MODEL", "gpt-4o-transcribe")
     with open(wav, "rb") as f:

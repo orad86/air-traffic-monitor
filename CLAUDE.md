@@ -15,3 +15,5 @@ Python (uv) project. RTL-SDR → `rtl_fm` (AM, 125.6 MHz LLHZ) → squelch → W
 - LLM output is applied by `Tracker._apply` (pure, testable); tests use `FakeAPI` in `tests/test_picture.py`.
 - Transcription prompt must stay vocabulary-only (no example callsigns): weak audio makes models echo the prompt. Change defaults only after `eval` on labelled clips.
 - Low-confidence analyses never update picture state (`Tracker._apply`).
+- Local backends (`servers.py`, `SDR_CONFIG` env override): whisper.cpp + llama.cpp servers; defaults stay on OpenAI because local Hebrew ASR was clearly worse on our audio (see README). Weights live in git-ignored `models/`.
+- `brew install llama.cpp` can break `whisper-cpp` (shared ggml): `brew reinstall whisper-cpp`.

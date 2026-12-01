@@ -1,6 +1,7 @@
 """Load config.toml into plain dicts with a typed accessor for the radio."""
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,7 +22,8 @@ class Radio:
 
 
 def load(path: Path | None = None) -> dict:
-    with open(path or ROOT / "config.toml", "rb") as f:
+    """Read config.toml (or the file named by $SDR_CONFIG, e.g. to switch to local backends)."""
+    with open(path or os.environ.get("SDR_CONFIG") or ROOT / "config.toml", "rb") as f:
         return tomllib.load(f)
 
 
