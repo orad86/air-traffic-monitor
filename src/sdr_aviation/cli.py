@@ -35,20 +35,59 @@ def calibrate(seconds: int = typer.Option(60, help="How long to run")) -> None:
 
 
 @app.command()
-def capture(seconds: float = typer.Option(0, help="Stop after this many seconds (0 = until Ctrl-C)")) -> None:
-    """Listen and save each transmission as WAV + JSONL log line."""
+def capture(
+    seconds: float = typer.Option(0, help="Stop after this many seconds (0 = until Ctrl-C)"),
+    transcribe: bool = typer.Option(True, "--transcribe/--no-transcribe", help="Transcribe each transmission as it arrives"),
+) -> None:
+    """Listen, save each transmission (WAV + JSONL) and log what was said."""
     from .capture import run_capture
+    from .pipeline import Worker
 
     cfg = config.load()
     r = config.radio(cfg)
-    typer.echo(f"Capturing {r.frequency_mhz} MHz. Idle until a transmission is heard. Ctrl-C to stop.")
+    worker = Worker(
+        cfg,
+        on_result=lambda row: typer.echo(f"   {row['ts_local'][11:19]}  {row['text']}"),
+        on_error=lambda e, err: typer.echo(f"   transcription failed for {e['audio']}: {err}", err=True),
+    ) if transcribe else None
+
+    def on_entry(e: dict) -> None:
+        typer.echo(f"{e['ts_local']}  {e['duration_s']:5.1f}s  peak {e['peak_db']:6.1f} dB  "
+                   f"(+{e['peak_db'] - e['floor_db']:.0f} over floor)  {e['audio']}")
+        if worker:
+            worker.submit(e)
+
+    typer.echo(f"Capturing {r.frequency_mhz} MHz{' + transcribing' if transcribe else ''}. Ctrl-C to stop.")
     try:
-        n = run_capture(cfg, lambda e: typer.echo(
-            f"{e['ts_local']}  {e['duration_s']:5.1f}s  peak {e['peak_db']:6.1f} dB  "
-            f"(+{e['peak_db'] - e['floor_db']:.0f} over floor)  {e['audio']}"), seconds or None)
+        n = run_capture(cfg, on_entry, seconds or None)
     except KeyboardInterrupt:
         n = -1
+    if worker:
+        worker.close()
     typer.echo("Stopped." if n < 0 else f"Done: {n} transmission(s) saved.")
+
+
+@app.command()
+def transcribe(wav: str) -> None:
+    """Transcribe one WAV file and print the text (nothing is logged)."""
+    from pathlib import Path
+
+    from .transcribe import transcribe as run
+
+    typer.echo(run(Path(wav), config.load()))
+
+
+@app.command("transcribe-log")
+def transcribe_log() -> None:
+    """Transcribe every captured transmission that has no transcript yet."""
+    from .pipeline import pending, process_entry
+
+    cfg = config.load()
+    todo = pending(cfg)
+    typer.echo(f"{len(todo)} transmission(s) to transcribe")
+    for e in todo:
+        row = process_entry(e, cfg)
+        typer.echo(f"{row['ts_local'][11:19]}  {row['text']}")
 
 
 @app.command()

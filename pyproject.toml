@@ -1,6 +1,6 @@
 [project]
 name = "sdr-aviation"
-version = "0.0.3"
+version = "0.0.4"
 description = "RTL-SDR aviation experiments: LLHZ 122.2 capture, transcription, map"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -8,6 +8,7 @@ dependencies = [
     "numpy>=1.26",
     "typer>=0.12",
     "python-dotenv>=1.0",
+    "openai>=3.60.0",
 ]
 
 [dependency-groups]

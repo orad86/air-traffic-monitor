@@ -2,7 +2,7 @@
 
 Experiments with an RTL-SDR dongle for aviation: monitor LLHZ (Herzliya) 125.6 MHz, record each transmission, transcribe it (Hebrew + English callsigns), and show reported aircraft positions on a live map.
 
-Status: setup, `calibrate` and `capture` done. Transcription and dashboard are tracked in issues #3–#4.
+Status: setup, `calibrate`, `capture` and transcription done. Dashboard is tracked in issue #4.
 
 ## Install (macOS, Apple Silicon)
 
@@ -18,8 +18,12 @@ cp .env.example .env          # add OPENAI_API_KEY (needed from step 3)
 ```sh
 uv run sdr-aviation calibrate            # live level / noise floor; wait for or key a transmission
 uv run sdr-aviation capture             # save every transmission (Ctrl-C to stop; --seconds N to limit)
+uv run sdr-aviation transcribe-log      # transcribe captured clips that have no transcript yet
+uv run sdr-aviation transcribe FILE.wav  # transcribe one file (not logged)
 uv run pytest
 ```
+
+`capture` transcribes each transmission as it arrives (`--no-transcribe` to disable). Transcripts are appended to `data/log/YYYY-MM-DD.tx.jsonl` (`id`, `ts_utc`, `ts_local`, `duration_s`, `audio`, `text`); API calls are recorded in `data/log/usage.jsonl`. Needs `OPENAI_API_KEY` in `.env`; models come from `TRANSCRIBE_MODEL` (default `gpt-4o-transcribe`). Transcription is Hebrew (`language = "he"`) with an aviation prompt; accuracy on noisy radio audio is mixed and results can vary between runs.
 
 ### Capture output
 
