@@ -114,3 +114,86 @@ def test_standard_altitude_fills_a_blank_altitude_and_reaches_the_prompt(tmp_pat
     t.ingest(row(1, "צ'רלי וויסקי קילו שומר גובה אלף מאתיים"), api)
     assert t.snapshot()["aircraft"][0]["altitude_ft"] == 1200
     assert "standard altitudes mentioned, in feet): 1200" in api.prompts[0]
+
+
+# ---- transponder traffic ------------------------------------------------------------------
+def xpdr_log(tmp_path, cfg, aircraft, ts="2026-11-30T06:00:30+00:00"):
+    from sdr_aviation import transponder
+    transponder.log_burst({"ts": ts, "aircraft": aircraft}, cfg, tmp_path)
+
+
+CWC = {"hex": "7394e3", "callsign": "CWC", "type": "C152", "ga": True, "alt_ft": 650, "msgs": 9, "vrate": 500}
+CSN = {"hex": "7394f4", "callsign": "CSN", "type": "C152", "ga": True, "alt_ft": 100, "msgs": 7}
+
+
+def test_traffic_is_in_the_prompt_and_a_close_callsign_snaps_to_it(tmp_path):
+    t, cfg = make(tmp_path)
+    xpdr_log(tmp_path, cfg, [CWC, CSN])
+    api = FakeAPI({"callsign": "CWC", "intent": "downwind", "phase": "circuit", "zone": "downwind"})
+    rec = t.ingest(row(1, "צ'רלי וויסקי קילו עם הרוח"), api)          # heard CWK: one letter off the transponder's CWC
+    assert "TRANSPONDER TRAFFIC" in api.prompts[0] and "CWC (C152), 650 ft climbing" in api.prompts[0]
+    assert "CWC (known; start of call)" in api.prompts[0] or "close to known (heard CWK)" in api.prompts[0]
+    assert rec["callsign"] == "CWC" and rec["xpdr"]["alt_ft"] == 650 and rec["xpdr"]["trend"] == "climbing"
+    ac = t.snapshot()["aircraft"][0]
+    assert ac["callsign"] == "CWC" and ac["altitude_ft"] == 650 and ac["xpdr"]["alt_ft"] == 650     # measured altitude fills the gap
+    assert [a["callsign"] for a in t.snapshot()["traffic"]] == []                                   # traffic_at(now) is empty: the log is old
+
+
+def test_llm_cannot_snap_to_a_transponder_callsign_the_words_do_not_support(tmp_path):
+    t, cfg = make(tmp_path)
+    xpdr_log(tmp_path, cfg, [CWC])
+    api = FakeAPI({"callsign": "CWC", "intent": "inbound"})          # LLM picks the aircraft that is around ...
+    rec = t.ingest(row(1, "צ'רלי סיירה נובמבר שפיים"), api)           # ... but the pilot clearly said CSN
+    assert rec["callsign"] == "CSN" and "xpdr" not in rec
+
+
+def test_unlisted_callsign_is_still_accepted(tmp_path):
+    t, cfg = make(tmp_path)
+    xpdr_log(tmp_path, cfg, [CWC])
+    rec = t.ingest(row(1, "צ'רלי סיירה נובמבר"), FakeAPI({"callsign": "CSN"}))
+    assert rec["callsign"] == "CSN"
+
+
+def test_transponder_facts_in_apply(tmp_path):
+    t, _ = make(tmp_path)
+    base = row(1, "x") | BASE
+    # an LLM that says "taxiing" for an aircraft the transponder reports at 900 ft: the measured altitude wins
+    t._apply(base | {"callsign": "CWC", "phase": "taxiing", "zone": "taxiway", "xpdr": {"alt_ft": 900, "trend": "level"}})
+    ac = t.aircraft["CWC"]
+    assert ac["on_ground"] is False and ac["altitude_ft"] == 900 and ac["xpdr"]["trend"] == "level"
+    # transponder ground flag: on the ground, stale altitude dropped
+    t._apply(row(2, "y") | BASE | {"callsign": "CWC", "xpdr": {"on_ground": True}})
+    assert t.aircraft["CWC"]["on_ground"] is True and "altitude_ft" not in t.aircraft["CWC"]
+    # a spoken altitude is kept; ADS-B position replaces the guessed one
+    t._apply(row(3, "z") | BASE | {"callsign": "CSN", "altitude_ft": 1200, "zone": "downwind",
+                                    "xpdr": {"alt_ft": 1150, "lat": 32.2, "lon": 34.85}})
+    ac = t.aircraft["CSN"]
+    assert ac["altitude_ft"] == 1200 and ac["xpdr"]["alt_ft"] == 1150
+    assert (ac["lat"], ac["lon"], ac["pos_src"]) == (32.2, 34.85, "adsb")
+
+
+def test_replay_of_picture_log_keeps_transponder_facts(tmp_path):
+    t, cfg = make(tmp_path)
+    xpdr_log(tmp_path, cfg, [CWC])
+    t.ingest(row(1, "צ'רלי וויסקי צ'רלי עם הרוח"), FakeAPI({"callsign": "CWC", "zone": "downwind"}))
+    t2 = Tracker(cfg, root=tmp_path)                 # fresh process, replays *.picture.jsonl, no LLM
+    assert t2.aircraft["CWC"]["xpdr"]["alt_ft"] == 650
+
+
+def test_correction_context_merges_traffic_callsigns(tmp_path):
+    from datetime import datetime, timezone
+    t, cfg = make(tmp_path)
+    t.clock = lambda: datetime(2026, 11, 30, 6, 1, 0, tzinfo=timezone.utc)
+    xpdr_log(tmp_path, cfg, [CWC, CSN])
+    ctx = t.correction_context()
+    assert ctx["known"] == ["CWC", "CSN"] and ctx["traffic_callsigns"] == ["CWC", "CSN"] and len(ctx["traffic"]) == 2
+
+
+def test_replay_tracker_reads_the_real_transponder_log(tmp_path):
+    cfg = CFG | {"storage": {"audio_dir": "a", "log_dir": "l"}}
+    real, tmp = tmp_path / "real", tmp_path / "replay"
+    xpdr_log(real, cfg, [CWC])
+    t = Tracker(cfg, root=tmp, xpdr_root=real)
+    api = FakeAPI({"callsign": "CWC"})
+    t.ingest(row(1, "צ'רלי וויסקי קילו"), api)
+    assert "CWC (C152)" in api.prompts[0]

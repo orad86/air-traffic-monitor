@@ -130,3 +130,28 @@ def fallback(text: str, known: dict[str, int]) -> str | None:
     was spelled out in the transcript. Anything ambiguous returns None."""
     found = {c.letters for c in candidates(text) if len(c.letters) == 3 and (c.letters[0] == "C" or c.letters in known)}
     return found.pop() if len(found) == 1 else None
+
+
+# canonical spoken forms (as in the transcription prompt), for naming callsigns to the speech model
+LETTER_WORD = {"A": "אלפא", "B": "ברבו", "C": "צ'רלי", "D": "דלתא", "E": "אקו", "F": "פוקסטרוט", "G": "גולף", "H": "הוטל",
+               "I": "אינדיה", "J": "ג'ולייט", "K": "קילו", "L": "לימה", "M": "מייק", "N": "נובמבר", "O": "אוסקר", "P": "פאפא",
+               "Q": "קוויבק", "R": "רומיאו", "S": "סיירה", "T": "טנגו", "U": "יוניפורם", "V": "ויקטור", "W": "וויסקי",
+               "X": "אקס-ריי", "Y": "יאנקי", "Z": "זולו"}
+
+
+def callsign_words(callsign: str) -> str:
+    """'CWK' -> "צ'רלי וויסקי קילו"."""
+    return " ".join(LETTER_WORD[c] for c in callsign if c in LETTER_WORD)
+
+
+def supported(callsign: str, text: str) -> bool:
+    """Do the words of the transcript support this callsign? True if a spelled-out run equals it, is its short form
+    (last 2-3 letters), or differs from it in exactly one letter. Used before snapping a heard call to a transponder
+    callsign: the transponder says who is around, the words must still say who is calling."""
+    for c in candidates(text):
+        h = c.letters
+        if len(h) >= 2 and (callsign == h or callsign.endswith(h)):
+            return True
+        if len(h) == 3 and len(callsign) == 3 and sum(a != b for a, b in zip(h, callsign)) == 1:
+            return True
+    return False

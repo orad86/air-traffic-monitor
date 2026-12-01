@@ -41,3 +41,14 @@ def test_fallback_only_for_one_clear_callsign():
     assert p.fallback("צ'רלי דלתא ג'ולייט, צ'רלי וויסקי קילו", {}) is None  # two different callsigns
     assert p.fallback("דלתא קילו ויקטור", {}) is None                      # not C, not known
     assert p.fallback("דלתא קילו ויקטור", {"DKV": 1}) == "DKV"
+
+
+def test_callsign_words_and_support():
+    from sdr_aviation import phonetic
+    assert phonetic.callsign_words("CWK") == "צ'רלי וויסקי קילו"
+    t = "צ'רלי וויסקי קילו עם הרוח"
+    assert phonetic.supported("CWK", t)                # spelled out
+    assert phonetic.supported("CWC", t)                # one letter off
+    assert not phonetic.supported("CSN", t)            # a different aircraft
+    assert phonetic.supported("CWK", "וויסקי קילו")    # short form: last two letters
+    assert not phonetic.supported("CWK", "שפיים בצרה")  # no callsign spoken at all

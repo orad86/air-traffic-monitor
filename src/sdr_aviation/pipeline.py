@@ -17,16 +17,17 @@ def tx_path(entry_id: str, log_dir: str = "data/log", root: Path = ROOT) -> Path
 def process_entry(entry: dict, cfg: dict, api=None, root: Path = ROOT, context: dict | None = None) -> dict:
     """Transcribe one capture-log entry (optionally with the fusion step) and append the result."""
     extra: dict = {}
+    ctx = context or {}
+    hints = ctx.get("traffic_callsigns") if cfg.get("transponder", {}).get("stt_hints") else None   # off by default
     if cfg["transcribe"].get("fuse"):
         from . import correct
 
-        hyps = correct.hypotheses(root / entry["audio"], cfg, api)
-        ctx = context or {}
-        fused = correct.fuse(hyps, known=ctx.get("known"), recent=ctx.get("recent"), api=api)
+        hyps = correct.hypotheses(root / entry["audio"], cfg, api, callsigns=hints)
+        fused = correct.fuse(hyps, known=ctx.get("known"), recent=ctx.get("recent"), api=api, traffic=ctx.get("traffic"))
         text = fused["text"]
         extra = {"text_raw": hyps[0] if hyps else "", "hypotheses": hyps, "fusion_confidence": fused["confidence"]}
     else:
-        text = transcribe(root / entry["audio"], cfg, api)
+        text = transcribe(root / entry["audio"], cfg, api, callsigns=hints)
     row = {"id": entry["id"], "ts_utc": entry["ts_utc"], "ts_local": entry["ts_local"],
            "duration_s": entry["duration_s"], "audio": entry["audio"], "text": text} | extra
     path = tx_path(entry["id"], cfg["storage"]["log_dir"], root)

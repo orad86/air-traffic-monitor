@@ -33,8 +33,12 @@ PROMPT_ALPHABET = ("צ'רלי, וויסקי, קילו, דלתא, ג'ולייט, 
 PROMPT_POINTS = "בצרה, שפיים, אפולוניה, ארנה, הצוק, קאנטרי קלאב, גני עם, פרדס, רוקח, וינגייט, בני דרור"
 
 
-def build_prompt() -> str:
-    """Vocabulary and conventions only. No example calls: on weak audio the model echoes or invents what the prompt shows."""
+def build_prompt(callsigns: list[str] | None = None) -> str:
+    """Vocabulary and conventions only. No example calls: on weak audio the model echoes or invents what the prompt shows.
+    `callsigns` (transponder traffic, only with [transponder] stt_hints) are named as a possible-aircraft list."""
+    from .phonetic import callsign_words
+
+    near = (f" מטוסים בקרבת השדה כעת (ייתכן שיוזכרו): {'; '.join(callsign_words(c) for c in callsigns[:6])}." if callsigns else "")
     return (
         "תעבורת רדיו של בקרת תעופה בשדה התעופה הרצליה (LLHZ), בעברית עם מונחים באנגלית. "
         "סימן הקריאה של מטוס הוא שלוש אותיות באלפבית הפונטי, לרוב מתחיל ב'צ'רלי', ולפעמים רק שתי האותיות האחרונות. "
@@ -42,7 +46,7 @@ def build_prompt() -> str:
         f"נקודות דיווח: {PROMPT_POINTS}; בצרה היא נקודת הכניסה והיציאה מהאזור. "
         "מסלול אחד אפס (1-0) או שתיים שמונה (2-8). בהקפה 'עם הרוח' פירושו דאונווינד, וגם בסיס, פיינל. מספר אחד, מספר שתיים. "
         "רוח, המראה, נחיתה, הסעה, הקפה, שמאל, ימין, קיבלתי, חיובי, שלילי, המתן, תיקון, שומעים, קריא חמש, לחץ, אלף מאתיים, "
-        "מותר לנחות, מותר להמריא, נקודת המתנה, QNH. Herzliya tower and VFR aircraft."
+        "מותר לנחות, מותר להמריא, נקודת המתנה, QNH. Herzliya tower and VFR aircraft." + near
     )
 
 
@@ -54,7 +58,7 @@ def log_usage(kind: str, model: str, **extra) -> None:
         f.write(json.dumps(row) + "\n")
 
 
-def _local(wav: Path, cfg: dict) -> str:
+def _local(wav: Path, cfg: dict, callsigns: list[str] | None = None) -> str:
     """whisper.cpp server (/inference): offline, runs the Hebrew model."""
     import httpx
 
@@ -63,14 +67,14 @@ def _local(wav: Path, cfg: dict) -> str:
         r = httpx.post(t["whisper_url"].rstrip("/") + "/inference", timeout=300,
                        files={"file": (wav.name, f, "audio/wav")},
                        data={"language": t["language"], "response_format": "json", "temperature": "0",
-                             "prompt": build_prompt()})
+                             "prompt": build_prompt(callsigns)})
     r.raise_for_status()
     return r.json().get("text", "").strip()
 
 
-def transcribe(wav: Path, cfg: dict, api=None) -> str:
+def transcribe(wav: Path, cfg: dict, api=None, callsigns: list[str] | None = None) -> str:
     if api is None and cfg["transcribe"].get("backend") == "whisper-server":
-        text = _local(wav, cfg)
+        text = _local(wav, cfg, callsigns)
         log_usage("transcribe", "whisper-server", audio=str(wav))
         return text
     api = api or client()
@@ -78,6 +82,6 @@ def transcribe(wav: Path, cfg: dict, api=None) -> str:
     with open(wav, "rb") as f:
         r = api.audio.transcriptions.create(
             model=model, file=f, language=cfg["transcribe"]["language"],
-            prompt=build_prompt(), response_format="json")
+            prompt=build_prompt(callsigns), response_format="json")
     log_usage("transcribe", model, audio=str(wav))
     return r.text.strip()

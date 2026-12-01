@@ -16,7 +16,7 @@ from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import hebrew_numbers, phonetic, waypoints
+from . import hebrew_numbers, phonetic, transponder, waypoints
 from .airport import GROUND_ZONES, ZONES, Airport, load_points
 from .config import ROOT
 from .transcribe import llm_client, log_usage
@@ -106,6 +106,15 @@ the pilot reads it back with the short callsign ("1 SN" = number one, Sierra Nov
 altitudes in feet. When one of them is said it is an altitude (altitude_ft), never wind, QNH, heading or runway.
 - One recording often holds several calls in a row from different speakers (pilot call, tower reply, pilot readback); \
 describe the most informative one and mention the others in summary_en.
+- TRANSPONDER TRAFFIC (when given) is measured data from the aircraft's own Mode S transponder, heard in the last minutes: \
+identity (callsign), pressure altitude, climbing/level/descending, and the on-the-ground flag. Use it as ground truth for \
+WHO is around and what they are doing: a call whose letters are close to a transponder callsign most likely IS that \
+aircraft (garbled "CWX" with CWC in the traffic list); ~800 ft level near the field fits the circuit; climbing from low \
+altitude fits a departure, descending an approach; an aircraft "at field level" (<300 ft) is on or just off the ground. \
+Do not contradict it (a transponder at 900 ft is not taxiing). But Mode S gives NO position (only ADS-B aircraft do), the \
+altitude is pressure altitude (QNH differs a little), the air/ground flag is unreliable on GA without a squat switch, and \
+many aircraft do not appear (transponder off, no radar interrogation): an unlisted callsign is still possible, so never \
+reject a clearly spoken callsign only because it is not in the list.
 - "RULE HINTS" in the input are computed by simple rules from the transcript and may be wrong; use them with the context.
 
 For each NEW TRANSMISSION fill the fields. You get the current state and recent transmissions so you can \
@@ -152,8 +161,9 @@ def _parse(ts: str) -> datetime:
 
 
 class Tracker:
-    def __init__(self, cfg: dict, root: Path = ROOT):
+    def __init__(self, cfg: dict, root: Path = ROOT, xpdr_root: Path | None = None):
         self.cfg, self.root = cfg, root
+        self.xpdr_root = xpdr_root or root          # where the transponder log lives (a replay's temp root has none)
         self.ap = Airport(cfg["airport"])
         self.lock = threading.RLock()
         self.version = 0
@@ -172,14 +182,21 @@ class Tracker:
             self.airport.update(runway_in_use=None, runway_ts=None, wind=None, qnh=None, ops=[])
             self.version += 1
 
+    def traffic(self, ts: datetime) -> list[dict]:
+        """Transponder traffic heard in the minutes before ts (see transponder.traffic_at)."""
+        return transponder.traffic_at(ts, self.cfg, self.xpdr_root)
+
     def correction_context(self, minutes: int = 30) -> dict:
-        """What the correction step should know: callsigns active on the frequency and the last few calls."""
+        """What the correction step should know: callsigns active on the frequency, transponder traffic, last few calls."""
         with self.lock:
             now = self.clock()
             active = [a for a in self.aircraft.values() if (now - _parse(a["last_seen"])).total_seconds() < minutes * 60]
             known = [a["callsign"] for a in sorted(active, key=lambda a: -len(a["history"]))][:6]
             recent = [f["text"] for f in self.feed if f.get("confidence") != "low" and f.get("text")][-4:]
-        return {"known": known, "recent": recent}
+        traffic = self.traffic(now)
+        near = transponder.callsigns(traffic)
+        return {"known": known + [c for c in near if c not in known][:6], "recent": recent, "traffic": traffic,
+                "traffic_callsigns": near}
 
     # ---- persistence ----------------------------------------------------
     def _log_dir(self) -> Path:
@@ -239,6 +256,20 @@ class Tracker:
                 ac["on_ground"] = ac.get("zone") in GROUND_ZONES if ac.get("zone") else ac.get("phase") in ("parked", "taxiing", "holding")
                 if ac["on_ground"] and rec.get("altitude_ft") is None:
                     ac.pop("altitude_ft", None)   # a stale airborne altitude must not stick to a parked/taxiing aircraft
+                x = rec.get("xpdr")
+                if x:                             # measured facts beat words: applied last
+                    ac["xpdr"] = x
+                    if x.get("alt_ft") is not None:
+                        if rec.get("altitude_ft") is None:
+                            ac["altitude_ft"] = x["alt_ft"]
+                        if x["alt_ft"] > transponder.NEAR_FIELD_FT + 100:
+                            ac["on_ground"] = False       # cannot be taxiing 400+ ft above the field
+                    if x.get("on_ground"):
+                        ac["on_ground"] = True
+                        ac.pop("altitude_ft", None)
+                    if x.get("lat") is not None:          # ADS-B aircraft: a real position
+                        ac["lat"], ac["lon"], ac["pos_ts"], ac["pos_src"] = x["lat"], x["lon"], ts, "adsb"
+                        ac.pop("position_label", None)
 
             self.feed.append({k: rec.get(k) for k in (
                 "id", "ts_utc", "ts_local", "duration_s", "audio", "text", "speaker", "callsign", "reply_to",
@@ -273,12 +304,16 @@ class Tracker:
             lines.append(f"[{f['id'][-7:-1]}] {t:%H:%M:%S} {gap} {who}: {f['text']}")
         gap_new = f" ({int((now - prev).total_seconds())}s after previous)" if prev else ""
         t_new = now.astimezone()
+        traffic = self.traffic(now)
         known = {k: len(v["history"]) for k, v in self.aircraft.items()}
+        known |= {c: 0 for c in transponder.callsigns(traffic) if c not in known}
+        xp = transponder.prompt_line(traffic)
         hint = phonetic.hints(row["text"], known)
         wp = waypoints.hints(row["text"])
         alts = sorted(set(hebrew_numbers.altitudes(row["text"])))
         return (f"AIRPORT STATE: {json.dumps(airport, ensure_ascii=False)}\n"
                 f"ACTIVE AIRCRAFT: {json.dumps(active, ensure_ascii=False)}\n"
+                + (xp + "\n" if xp else "") +
                 f"RECENT TRANSMISSIONS (oldest first):\n" + ("\n".join(lines) or "(none)") +
                 f"\n\nNEW TRANSMISSION [{row['id'][-7:-1]}] {t_new:%H:%M:%S}{gap_new}:\n{row['text']}"
                 + (f"\nRULE HINTS (callsign candidates): {hint}" if hint else "")
@@ -300,8 +335,14 @@ class Tracker:
     def ingest(self, row: dict, api=None) -> dict:
         """Analyse one transcribed transmission, update the picture, and log the analysis."""
         ex = self.extract(row, api)
+        traffic = self.traffic(_parse(row["ts_utc"]))
         known = {k: len(v["history"]) for k, v in self.aircraft.items()}
-        ex["callsign"] = phonetic.validate(ex.get("callsign"), row["text"], known) or phonetic.fallback(row["text"], known)
+        near = {c: 0 for c in transponder.callsigns(traffic) if c not in known}
+        llm_cs = ex.get("callsign")
+        if norm_callsign(llm_cs) in near and not phonetic.supported(norm_callsign(llm_cs), row["text"]):
+            llm_cs = None          # the transponder says it is around, but the words do not support it: do not snap to it
+        known |= near
+        ex["callsign"] = phonetic.validate(llm_cs, row["text"], known) or phonetic.fallback(row["text"], known)
         if not ex.get("position_point"):
             ex["position_point"] = waypoints.fallback(row["text"])         # an unambiguous spelled point the LLM left blank
         if ex.get("altitude_ft") is None:
@@ -309,6 +350,8 @@ class Tracker:
             if len(alts) == 1:                                              # exactly one standard altitude was said
                 ex["altitude_ft"] = float(alts.pop())
         rec = {k: row[k] for k in ("id", "ts_utc", "ts_local", "duration_s", "audio", "text")} | ex
+        if (x := transponder.match(traffic, ex["callsign"])):
+            rec["xpdr"] = {k: x[k] for k in ("alt_ft", "trend", "on_ground", "lat", "lon", "dist_nm", "age_s") if x.get(k) is not None}
         path = self._log_dir() / f"{row['id'][:10]}.picture.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
         with open(path, "a", encoding="utf-8") as f:
@@ -335,5 +378,6 @@ class Tracker:
                             "points": list(POINTS.values())},
                 "aircraft": sorted((dict(a) for a in self.aircraft.values()), key=lambda a: a["last_seen"], reverse=True),
                 "feed": list(self.feed),
+                "traffic": self.traffic(self.clock()),
                 "api_calls_today": usage,
             }

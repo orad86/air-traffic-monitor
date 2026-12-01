@@ -69,3 +69,35 @@ def test_demod_variants_use_saved_iq_and_skip_clips_without_it(tmp_path):
     api = SimpleNamespace(audio=SimpleNamespace(transcriptions=SimpleNamespace(create=create)))
     res = ev.evaluate(tmp_path, {"d": dict(model="m", language="he", prompt=False, prep=False, demod=dict(afc=True))}, api)
     assert res["d"] == 0 and seen == [b"RIFF"] and ev.labels_with_iq(tmp_path) == 1
+
+
+def test_callsign_recall():
+    assert ev.callsign_runs("צ'רלי סיירה נובמבר עם הרוח 1200 QNH שלום") == ["csn"]
+    assert ev.callsign_recall("CSN עם הרוח CWK", "צ'רלי סיירה נובמבר עם הרוח") == 0.5
+    assert ev.callsign_recall("CSN", "צ'רלי סיירה נובמבר") == 1.0 and ev.callsign_recall("עם הרוח", "x") is None
+    assert ev.callsign_recall("CSN CSN", "CSN") == 0.5               # multiset: heard once, said twice
+
+
+def test_xpdr_variants_only_score_clips_with_traffic(tmp_path, monkeypatch):
+    from sdr_aviation import config, transponder
+    cfg = config.load()
+    monkeypatch.setattr(ev, "load_labels", lambda path=None: ev.load_labels.__wrapped__(path) if False else {
+        "a": {"id": "a", "audio": "data/audio/2026-12-01/090100.wav", "text": "CSN"},
+        "b": {"id": "b", "audio": "data/audio/2026-12-01/150000.wav", "text": "CSN"}})
+    transponder.log_burst({"ts": "2026-12-01T09:00:30+00:00", "aircraft": [{"hex": "x", "callsign": "CSN", "ga": True}]},
+                          cfg, tmp_path)
+    seen = []
+
+    def fake(path, v, api=None, root=None):
+        seen.append(path.name)
+        return "צ'רלי סיירה נובמבר"
+
+    monkeypatch.setattr(ev, "run_variant", fake)
+    monkeypatch.setattr(ev, "clip_traffic", lambda path, root=None: transponder.traffic_at(ev.clip_ts(path), cfg, tmp_path))
+    out = ev.evaluate_detail(tmp_path, {"current": dict(ev.XPDR_VARIANTS["current"])})
+    assert seen == ["090100.wav"] and out["current"]["n"] == 1 and out["current"]["callsign"] == 1.0
+
+
+def test_clip_ts_from_path():
+    from pathlib import Path
+    assert ev.clip_ts(Path("data/audio/2026-11-30/064339.wav")).isoformat() == "2026-11-30T06:43:39+00:00"
