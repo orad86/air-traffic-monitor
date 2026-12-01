@@ -114,8 +114,8 @@ shows the ground as a low altitude; status already accounts for that). Pick the 
 letters are close to a listed callsign (one letter off, or its last two letters) IS that aircraft (garbled "CWX" with CWC \
 listed). Never contradict status or altitude (a transponder at 900 ft is not taxiing; ~800 ft level fits the circuit, \
 climbing from low altitude a departure, descending an approach). Mode S gives NO position: place the aircraft from the \
-words. If a callsign is clearly spoken but matches nobody on the list, still output it as heard: the system keeps such calls \
-in the log but does not add them to the picture (aircraft with the transponder off are not tracked).
+words. Every aircraft on the frequency has a transponder, so a callsign that matches nobody on the list is a mis-hearing: \
+use the closest listed callsign if one is plausible, otherwise null. Never invent an aircraft that is not on the list.
 - "RULE HINTS" in the input are computed by simple rules from the transcript and may be wrong; use them with the context.
 
 For each NEW TRANSMISSION fill the fields. You get the current state and recent transmissions so you can \
@@ -235,7 +235,7 @@ class Tracker:
                 # Unreliable transcript: keep it in the feed but let it change nothing in the picture.
                 self.feed.append({k: rec.get(k) for k in (
                     "id", "ts_utc", "ts_local", "duration_s", "audio", "text", "speaker", "reply_to",
-                    "intent", "summary_en", "confidence", "unlisted")} | {"callsign": cs if cs in self.aircraft else None})
+                    "intent", "summary_en", "confidence")} | {"callsign": cs if cs in self.aircraft else None})
                 self.version += 1
                 return
             rid = self.ap.norm_runway(rec.get("runway_in_use"))
@@ -247,7 +247,7 @@ class Tracker:
             if rec.get("airport_ops"):
                 self.airport["ops"] = (self.airport["ops"] + [{"ts": ts, "id": rec["id"], "text": rec["airport_ops"]}])[-30:]
 
-            if cs and not rec.get("unlisted"):        # a callsign off the transponder roster: logged in the feed, no aircraft
+            if cs:
                 ac = self.aircraft.setdefault(cs, {"callsign": cs, "history": []})
                 ac["last_seen"] = ts
                 ac["intent"] = rec.get("intent")
@@ -290,7 +290,7 @@ class Tracker:
 
             self.feed.append({k: rec.get(k) for k in (
                 "id", "ts_utc", "ts_local", "duration_s", "audio", "text", "speaker", "callsign", "reply_to",
-                "intent", "summary_en", "confidence", "unlisted")} | {"callsign": cs})
+                "intent", "summary_en", "confidence")} | {"callsign": cs})
             self.version += 1
 
     # ---- LLM -------------------------------------------------------------
@@ -369,6 +369,11 @@ class Tracker:
             llm_cs = None          # on the roster but never heard on the radio, and the words do not support it: do not snap to it
         known = radio | near
         ex["callsign"] = phonetic.validate(llm_cs, row["text"], known) or phonetic.fallback(row["text"], known)
+        if gated and ex["callsign"] and ex["callsign"] not in known:
+            # Everything on the frequency transponds, so a callsign off the roster is a mis-hearing: snap to the nearest
+            # roster callsign if there is a clear one, else leave the call without a callsign. Never a new aircraft.
+            ex["heard_callsign"] = ex["callsign"]
+            ex["callsign"] = phonetic.closest(ex["callsign"], list(known))
         if not ex.get("position_point"):
             ex["position_point"] = waypoints.fallback(row["text"])         # an unambiguous spelled point the LLM left blank
         if ex.get("altitude_ft") is None:
@@ -378,8 +383,6 @@ class Tracker:
         rec = {k: row[k] for k in ("id", "ts_utc", "ts_local", "duration_s", "audio", "text")} | ex
         if (x := transponder.match(roster, ex["callsign"])):
             rec["xpdr"] = {k: x[k] for k in ("alt_ft", "trend", "on_ground", "status", "lat", "lon", "dist_nm", "age_s") if x.get(k) is not None}
-        elif gated and ex["callsign"]:
-            rec["unlisted"] = True           # not on the transponder roster: kept in the feed, no aircraft, no marker
         path = self._log_dir() / f"{row['id'][:10]}.picture.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
         with open(path, "a", encoding="utf-8") as f:

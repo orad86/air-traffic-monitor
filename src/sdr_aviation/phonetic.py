@@ -146,6 +146,23 @@ def callsign_words(callsign: str) -> str:
     return " ".join(LETTER_WORD[c] for c in callsign if c in LETTER_WORD)
 
 
+def closest(callsign: str, roster, max_diff: int = 1) -> str | None:
+    """The roster callsign a mis-heard callsign most likely meant: fewest differing letters (3-letter codes; a 2-letter short
+    form must equal the last two letters). Only a unique best match within max_diff letters counts: on a tie, or when
+    nothing is close, None. One letter, not two: most callsigns start with C, so sharing the first letter proves nothing.
+    The roster is the set of aircraft really around, so a callsign outside it is a mis-hearing."""
+    scored = []
+    for r in roster:
+        if len(callsign) == 3 and len(r) == 3:
+            scored.append((sum(a != b for a, b in zip(callsign, r)), r))
+        elif len(callsign) == 2 and len(r) == 3:
+            scored.append((sum(a != b for a, b in zip(callsign, r[1:])) * 3, r))      # one wrong letter of two is too weak
+    scored.sort()
+    if scored and scored[0][0] <= max_diff and (len(scored) == 1 or scored[1][0] > scored[0][0]):
+        return scored[0][1]
+    return None
+
+
 def supported(callsign: str, text: str) -> bool:
     """Do the words of the transcript support this callsign? True if a spelled-out run equals it, is its short form
     (last 2-3 letters), or differs from it in exactly one letter. Used before snapping a heard call to a transponder

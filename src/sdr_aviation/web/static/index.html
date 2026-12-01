@@ -326,7 +326,7 @@ function txRow(f, showCs) {
   const who = f.speaker === "tower" ? "TWR" : f.speaker === "aircraft" ? "A/C" : "?";
   return `<div class="tx${low ? " low" : ""}${fresh}"><div class="t">${local(f.ts_utc)}</div>
     <div class="who ${f.speaker}">${who}</div>
-    <div><div class="he" dir="auto">${showCs && f.callsign ? `<span class="cs-chip">${esc(f.callsign)}</span>` : ""}${esc(f.text)}${low ? '<span class="unclear">UNCLEAR</span>' : ""}${f.unlisted ? '<span class="unclear" title="This callsign is not on the transponder list: kept in the log, not shown as an aircraft or on the map">NO XPDR</span>' : ""}</div>
+    <div><div class="he" dir="auto">${showCs && f.callsign ? `<span class="cs-chip">${esc(f.callsign)}</span>` : ""}${esc(f.text)}${low ? '<span class="unclear">UNCLEAR</span>' : ""}</div>
     <div class="en" title="${esc(f.summary_en)}">${esc(f.summary_en)}</div></div>
     <button class="play" title="Play recording" aria-label="Play recording" data-a="${esc(audioUrl(f.audio))}">${PLAY}</button></div>`;
 }

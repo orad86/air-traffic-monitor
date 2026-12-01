@@ -62,3 +62,17 @@ def test_callsigns_start_with_c_d_b_and_rarely_a_o_h():
     assert phonetic.fallback("דלתא וויסקי קילו", {"DWK": 1}) == "DWK"
     assert "unusual" in phonetic.hints("זולו וויסקי קילו", {})                              # a label, not a rejection
     assert "unusual" not in phonetic.hints("דלתא וויסקי קילו", {})
+
+
+def test_closest_roster_callsign():
+    from sdr_aviation import phonetic
+    roster = ["CWC", "CSN", "DAV"]
+    assert phonetic.closest("CWX", roster) == "CWC"              # one letter off
+    assert phonetic.closest("CWN", roster) is None               # one letter off CWC and off CSN: a tie, do not guess
+    assert phonetic.closest("CSX", roster) == "CSN"
+    assert phonetic.closest("CSN", ["CWC"]) is None              # only the first letter in common (C is the usual one)
+    assert phonetic.closest("BDA", roster) is None               # nothing within 1 letter
+    assert phonetic.closest("CWK", ["CWC", "CWH"]) is None       # tie: do not guess
+    assert phonetic.closest("SN", roster) == "CSN"               # short form: exact last two letters
+    assert phonetic.closest("SX", roster) is None                # one wrong letter of two is too weak
+    assert phonetic.closest("CWX", []) is None
