@@ -10,7 +10,7 @@ sample_rate = 16000       # audio output rate from rtl_fm (Hz); 16k suits speech
 
 [squelch]
 open_db = 8.0             # open when level is this many dB above noise floor
-hang_s = 1.0              # stay open this long after level drops
+hang_s = 0.5              # stay open this long after the carrier drops (RF squelch: short, so a tower reply and a pilot readback stay separate calls)
 min_duration_s = 0.5      # drop clips shorter than this
 noise_window_s = 30.0     # rolling noise-floor estimate window
 preroll_s = 0.5           # audio kept from before the squelch opened

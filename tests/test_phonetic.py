@@ -1,0 +1,35 @@
+from sdr_aviation import phonetic as p
+
+KNOWN = {"CWK": 5, "CSN": 2, "CDJ": 3, "CAB": 6}
+
+
+def test_three_letter_callsign_and_position_in_call():
+    h = p.hints("צ'רלי וויסקי קילו, דוחכם אורך.", KNOWN)
+    assert "CWK (known; start of call)" in h
+    end = p.hints("פונה שמאלה לנחיתה, צ'רלי דלתא ג'ולייט", KNOWN)
+    assert "CDJ (known" in end and "end of call (usually the pilot" in end
+
+
+def test_short_form_resolves_to_known_callsign():
+    assert p.resolve(p.candidates("וויסקי קילו בפיינל"), KNOWN) == [("CWK", "short form of known")]
+
+
+def test_garbled_charlie_before_two_letters_gives_c_prefix():
+    assert p.candidates("צלה גולף ויקטור, אלף מאתיים")[0].letters == "CGV"
+
+
+def test_latin_registration_and_fuzzy_spelling():
+    assert p.candidates("4X-CAB עברת למצב ידני")[0].letters == "CAB"
+    assert p.letter_for("וויסקי") == "W" and p.letter_for("ויסקי") == "W" and p.letter_for("שלום") is None
+
+
+def test_no_callsign_in_plain_phrases():
+    assert p.hints("מסלול 28 הרצליה מגדל", KNOWN) == ""
+
+
+def test_validate_rejects_invented_letters():
+    assert p.validate("CJD", "צ'רלי ג'ולייט פיינל", KNOWN) == "CJ"      # D was never said
+    assert p.validate("CWK", "וויסקי קילו", KNOWN) == "CWK"             # known aircraft, short form heard
+    assert p.validate("CAV", "צ'רלי אלפא ויקטור בחליפה", KNOWN) == "CAV"
+    assert p.validate("CXY", "מסלול שתיים שמונה", KNOWN) is None          # nothing phonetic was heard
+    assert p.validate(None, "צ'רלי", KNOWN) is None

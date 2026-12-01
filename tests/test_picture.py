@@ -43,8 +43,8 @@ def test_memory_links_calls_and_prompt_carries_state(tmp_path):
         {"callsign": "CSN", "intent": "inbound", "phase": "inbound", "position_point": "SFAIM", "altitude_ft": 1200},
         {"speaker": "tower", "callsign": "CSN", "intent": "cleared to land", "runway_in_use": "28", "runway": "28", "wind": "270/08"},
         {"callsign": "CSN", "intent": "downwind", "phase": "circuit", "zone": "downwind"})
-    t.ingest(row(1, "שפיים"), api)
-    t.ingest(row(2, "נחיתה 28"), api)
+    t.ingest(row(1, "צ'רלי סיירה נובמבר שפיים"), api)
+    t.ingest(row(2, "סיירה נובמבר נחיתה 28"), api)
     t.ingest(row(3, "דאונווינד"), api)
     assert '"callsign": "CSN"' in api.prompts[1] and "שפיים" in api.prompts[1]   # state + recent tx are in context
     s = t.snapshot()
@@ -57,7 +57,7 @@ def test_memory_links_calls_and_prompt_carries_state(tmp_path):
 
 def test_state_is_rebuilt_from_log(tmp_path):
     t, cfg = make(tmp_path)
-    t.ingest(row(1, "x"), FakeAPI({"callsign": "ABC", "position_point": "ARENA", "phase": "inbound"}))
+    t.ingest(row(1, "אלפא ברבו צ'רלי"), FakeAPI({"callsign": "ABC", "position_point": "ARENA", "phase": "inbound"}))
     t2 = Tracker(cfg, root=tmp_path)                        # fresh process, no LLM
     ac = t2.snapshot()["aircraft"][0]
     assert ac["callsign"] == "ABC" and ac["position_label"] == "Arena" and len(t2.snapshot()["feed"]) == 1
@@ -67,8 +67,8 @@ def test_ground_aircraft_drops_stale_altitude(tmp_path):
     t, _ = make(tmp_path)
     api = FakeAPI({"callsign": "XYZ", "phase": "inbound", "altitude_ft": 2000},
                   {"callsign": "XYZ", "phase": "taxiing", "zone": "taxiway"})
-    t.ingest(row(1, "a"), api)
-    t.ingest(row(2, "b"), api)
+    t.ingest(row(1, "אקסריי יאנקי זולו"), api)
+    t.ingest(row(2, "אקסריי יאנקי זולו הסעה"), api)
     ac = t.snapshot()["aircraft"][0]
     assert ac["on_ground"] and "altitude_ft" not in ac
 

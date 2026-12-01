@@ -16,6 +16,7 @@ from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from . import phonetic
 from .airport import GROUND_ZONES, ZONES, Airport, load_points
 from .config import ROOT
 from .transcribe import llm_client, log_usage
@@ -81,6 +82,27 @@ def _knowledge() -> str:
 SYSTEM = _knowledge() + """You maintain the live air picture for Herzliya airport (LLHZ, runway 10/28, Israel) from radio \
 transcripts of its tower frequency. Transcripts are machine-made from noisy Hebrew speech with English \
 terms, so expect errors and fragments; use context to repair them.
+
+Traffic is structured ATC phraseology between the Herzliya tower and VFR pilots: aircraft departing, arriving, \
+taxiing and flying the circuit. The tower is the same voice most of the time; every pilot sounds different.
+
+Conventions (from the local controllers/pilots):
+- Callsigns are three phonetic letters, mostly starting with C (Charlie, e.g. "Charlie Whiskey Kilo" = CWK). They are \
+often shortened to the LAST TWO letters ("Whiskey Kilo" = CWK): match short forms against ACTIVE AIRCRAFT.
+- A call that BEGINS with a callsign can be the tower calling that aircraft or a pilot announcing itself. A call that \
+ENDS with a callsign is mostly a pilot answering/reading back the tower.
+- Wind given by the tower almost always comes with a takeoff or landing clearance (and usually the runway).
+- The runways are 10 and 28, spoken "1-0"/"אחד אפס" and "2-8"/"שתיים שמונה". Numbers right after runway/מסלול are the \
+runway, never wind or altitude. Wind sounds like "280 at 10" / "רוח 270 עשר".
+- Circuit vocabulary: in the circuit "עם הרוח" ("with the wind") means DOWNWIND, not the weather wind; also בסיס = base, \
+פיינל = final. "מספר אחד / number one" (or just "1") from the tower sequences the aircraft as number one in the circuit; \
+the pilot reads it back with the short callsign ("1 SN" = number one, Sierra November).
+- Hebrew radio words: קיבלתי = roger (received), חיובי/שלילי = affirm/negative, המתן = standby, תיקון = correction, \
+"שומעים?" / "קריא חמש" = radio check / readability. Numbers are spoken digit by digit; thousands as a unit ("אלף מאתיים" = \
+1200 ft). "לחץ" + four digits ("שתיים תשע שמונה שמונה") is the pressure setting (29.88 inHg): put it in qnh as heard.
+- One recording often holds several calls in a row from different speakers (pilot call, tower reply, pilot readback); \
+describe the most informative one and mention the others in summary_en.
+- "RULE HINTS" in the input are computed by simple rules from the transcript and may be wrong; use them with the context.
 
 For each NEW TRANSMISSION fill the fields. You get the current state and recent transmissions so you can \
 tell who is calling and what a reply refers to.
@@ -228,10 +250,13 @@ class Tracker:
             lines.append(f"[{f['id'][-7:-1]}] {t:%H:%M:%S} {gap} {who}: {f['text']}")
         gap_new = f" ({int((now - prev).total_seconds())}s after previous)" if prev else ""
         t_new = now.astimezone()
+        known = {k: len(v["history"]) for k, v in self.aircraft.items()}
+        hint = phonetic.hints(row["text"], known)
         return (f"AIRPORT STATE: {json.dumps(airport, ensure_ascii=False)}\n"
                 f"ACTIVE AIRCRAFT: {json.dumps(active, ensure_ascii=False)}\n"
                 f"RECENT TRANSMISSIONS (oldest first):\n" + ("\n".join(lines) or "(none)") +
-                f"\n\nNEW TRANSMISSION [{row['id'][-7:-1]}] {t_new:%H:%M:%S}{gap_new}:\n{row['text']}")
+                f"\n\nNEW TRANSMISSION [{row['id'][-7:-1]}] {t_new:%H:%M:%S}{gap_new}:\n{row['text']}"
+                + (f"\nRULE HINTS (callsign candidates): {hint}" if hint else ""))
 
     def extract(self, row: dict, api=None) -> dict:
         api = api or llm_client(self.cfg)
@@ -248,6 +273,7 @@ class Tracker:
     def ingest(self, row: dict, api=None) -> dict:
         """Analyse one transcribed transmission, update the picture, and log the analysis."""
         ex = self.extract(row, api)
+        ex["callsign"] = phonetic.validate(ex.get("callsign"), row["text"], {k: len(v["history"]) for k, v in self.aircraft.items()})
         rec = {k: row[k] for k in ("id", "ts_utc", "ts_local", "duration_s", "audio", "text")} | ex
         path = self._log_dir() / f"{row['id'][:10]}.picture.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)

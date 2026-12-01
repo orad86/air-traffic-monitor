@@ -2,7 +2,7 @@
 
 Python (uv) project. RTL-SDR → `rtl_fm` (AM, 125.6 MHz LLHZ) → squelch → WAV → OpenAI transcription (Hebrew) → extraction → JSONL → FastAPI/Leaflet map.
 
-- Code: `src/sdr_aviation/` (`cli.py`, `config.py`, `radio.py`, `squelch.py` (pure adaptive squelch), `log.py` (WAV + JSONL), `capture.py`, `transcribe.py` (OpenAI), `pipeline.py` (transcript log + background Worker); `iq.py` (own AM demod from raw IQ; squelch uses RF power), `evaluate.py` (labels + WER), `airport.py` (LLHZ geometry, runway 10/28), `picture.py` (session-aware LLM Tracker; state rebuilt by replaying `*.picture.jsonl`), `web/` (FastAPI + Leaflet page, polls `/api/state`)).
+- Code: `src/sdr_aviation/` (`cli.py`, `config.py`, `radio.py`, `squelch.py` (pure adaptive squelch), `log.py` (WAV + JSONL), `capture.py`, `transcribe.py` (OpenAI), `pipeline.py` (transcript log + background Worker); `iq.py` (own AM demod from raw IQ; squelch uses RF power), `evaluate.py` (labels + WER), `phonetic.py` (NATO alphabet, rule-based callsign hints + validation), `airport.py` (LLHZ geometry, runway 10/28), `picture.py` (session-aware LLM Tracker; state rebuilt by replaying `*.picture.jsonl`), `web/` (FastAPI + Leaflet page, polls `/api/state`)).
 - Config: `config.toml`; secrets in `.env` (never commit). Models via `TRANSCRIBE_MODEL`, `EXTRACT_MODEL`.
 - Run tests: `uv run pytest`. Calibrate radio: `uv run sdr-aviation calibrate`.
 - Runtime data (`data/audio`, `data/log`) is git-ignored.
@@ -17,3 +17,5 @@ Python (uv) project. RTL-SDR → `rtl_fm` (AM, 125.6 MHz LLHZ) → squelch → W
 - Low-confidence analyses never update picture state (`Tracker._apply`).
 - Local backends (`servers.py`, `SDR_CONFIG` env override): whisper.cpp + llama.cpp servers; defaults stay on OpenAI because local Hebrew ASR was clearly worse on our audio (see README). Weights live in git-ignored `models/`.
 - `brew install llama.cpp` can break `whisper-cpp` (shared ggml): `brew reinstall whisper-cpp`.
+- ATC conventions (from the user): callsigns = 3 phonetic letters mostly starting with C, often shortened to the last 2; a call ending with the callsign is mostly the pilot; tower wind goes with takeoff/landing clearances; runways spoken 1-0 / 2-8. Encoded in `phonetic.py`, the transcription prompt and `picture.SYSTEM`.
+- gpt-transcribe API differs: `languages=[...]` (not `language`), `keywords=[...]`, context-style prompt in the audio language. `evaluate.run_variant` supports these. gpt-4o-transcribe shuts down 2027-02-26 (see README).
