@@ -26,6 +26,9 @@ uv run sdr-aviation transcribe-log      # transcribe captured clips that have no
 uv run sdr-aviation transcribe FILE.wav  # transcribe one file (not logged)
 uv run sdr-aviation label               # listen to clips and type what was said (builds data/eval/labels.jsonl)
 uv run sdr-aviation eval                # score transcription variants on your labels (word error rate)
+uv run sdr-aviation eval --demod        # score demodulator variants, re-demodulated from saved IQ
+uv run sdr-aviation iq-info [CLIP...]   # RF diagnostics of saved IQ (carrier offset, suggested ppm, ADC level)
+uv run sdr-aviation redemod CLIP --afc --detector sync --play   # demodulate a saved clip again, compare by ear
 uv run pytest
 ```
 
@@ -33,9 +36,21 @@ uv run pytest
 
 ### Capture output
 
-Each transmission becomes `data/audio/YYYY-MM-DD/HHMMSS.wav` (UTC, 16 kHz mono) plus one line in `data/log/YYYY-MM-DD.jsonl` with `ts_utc`, `ts_local`, `duration_s`, `peak_db`, `avg_db`, `floor_db` and the audio path. Both folders are git-ignored.
+Each transmission becomes `data/audio/YYYY-MM-DD/HHMMSS.wav` (UTC, 16 kHz mono) plus one line in `data/log/YYYY-MM-DD.jsonl` with `ts_utc`, `ts_local`, `duration_s`, `peak_db`, `avg_db`, `floor_db`, `audio_rms_db` / `audio_clip_pct` (level of the WAV we transcribe) and the audio path. Both folders are git-ignored.
 
-The squelch is adaptive: it opens when the level is `open_db` above a rolling noise floor, keeps 0.5 s of pre-roll, stays open `hang_s` after the signal drops, and discards clips shorter than `min_duration_s`. Tune these in `[squelch]` in config.toml. Audio comes from our own AM demodulator (`backend = "iq"`, [src/sdr_aviation/iq.py](src/sdr_aviation/iq.py)): raw samples from `rtl_sdr` -> 6.5 kHz channel filter -> envelope divided by the carrier level (AGC) -> 250-3400 Hz voice band -> 16 kHz. The squelch works on RF channel power, not on the audio. `backend = "rtl_fm"` selects the old path. Keep `gain = 0` (tuner auto gain): on this dongle fixed gains of 20–40 gave a raw level about 14 dB lower than auto, so signals disappear into the converter noise.
+### Raw IQ per clip (audio-quality debugging)
+
+With `[storage] save_iq = true` (default) each clip also keeps the radio samples it was demodulated from: `HHMMSS.cu8` (interleaved uint8 I/Q at `iq_rate`, the same span as the WAV including pre-roll; opens in inspectrum or SDR++) and `HHMMSS.cu8.json` (target and tuned frequency, offset, gain, ppm, rate, version). That is about 0.5 MB per second of audio, ~10x the WAV; IQ older than `iq_keep_days` (14) is deleted on capture start, except for labelled clips. The log line gets `iq` and `rf`:
+
+- `carrier_offset_hz` / `ppm_suggest`: where the tower's carrier really is. `iq-info` prints the median `ppm_suggest` over clips with a clear carrier; set `[radio] ppm` to it.
+- `carrier_db`: carrier above the channel noise. `mod_depth_rms`: how strongly the voice modulates the carrier (low = quiet, noisy speech after the AGC).
+- `adc_rms_lsb` / `adc_clip_pct`: how much of the 8-bit ADC is used. A few LSB means weak and quantisation-limited; any clipping means overload (lower the gain).
+
+Why: a bad transcript can come from the signal (weak, overmodulated, off-frequency) or from our DSP; the WAV alone cannot tell. With the IQ, `redemod` re-runs the demodulator on old clips with other settings (`--afc` centres the carrier exactly, `--detector sync` uses synchronous detection which holds up better on weak signals, plus channel width, voice band, AGC speed), and `eval --demod` compares those variants by WER on labelled clips that have IQ (label new clips first; older ones have none). Change the live demodulator only after that comparison.
+
+**Offset tuning** (`[radio] tune_offset_hz = 40000`): the dongle is tuned 40 kHz below 125.6 and the channel is shifted down digitally, because the RTL-SDR has a DC spike and a raised noise floor at 0 Hz, exactly where the carrier sat when tuned straight on. An idle probe (Dec 2026) showed the band around +40 kHz about 2.6 dB quieter and spike-free; that same-capture comparison is the only like-for-like number. (The squelch floor also read about -45 dBFS vs a median of -33.7 dBFS on the Nov 30 clips, but those were recorded at a different location, farther from the airport, with auto gain, so that difference says nothing about the offset.)
+
+The squelch is adaptive: it opens when the level is `open_db` above a rolling noise floor, keeps 0.5 s of pre-roll, stays open `hang_s` after the signal drops, and discards clips shorter than `min_duration_s`. Tune these in `[squelch]` in config.toml. Audio comes from our own AM demodulator (`backend = "iq"`, [src/sdr_aviation/iq.py](src/sdr_aviation/iq.py)): raw samples from `rtl_sdr` -> shift from the tuning offset to 0 Hz -> 6.5 kHz channel filter -> envelope divided by the carrier level (AGC) -> 250-3400 Hz voice band -> 16 kHz. The squelch works on RF channel power, not on the audio. `backend = "rtl_fm"` selects the old path. Keep `gain = 0` (tuner auto gain): on this dongle fixed gains of 20–40 gave a raw level about 14 dB lower than auto, so signals disappear into the converter noise.
 
 Settings live in [config.toml](config.toml): frequency, tuner gain, PPM correction, squelch thresholds.
 

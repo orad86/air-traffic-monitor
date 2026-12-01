@@ -19,6 +19,7 @@ class Radio:
     backend: str = "iq"          # "iq": own AM demod from raw samples; "rtl_fm": rtl_fm's AM
     iq_rate: int = 240_000
     channel_hz: float = 6_500
+    tune_offset_hz: float = 0    # tune the dongle this far below the target (keeps the channel off the DC spike)
 
 
 def load(path: Path | None = None) -> dict:

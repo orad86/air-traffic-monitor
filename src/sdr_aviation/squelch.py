@@ -19,6 +19,7 @@ class Segment:
     peak_db: float
     avg_db: float
     floor_db: float
+    raw: bytes | None = None # raw IQ for exactly the same span (when the radio provides it)
 
     @property
     def duration_s(self) -> float:
@@ -41,7 +42,7 @@ class Squelch:
         self.max_blocks = round(cfg.get("max_duration_s", 60.0) / block_s)
         self.warmup = round(cfg.get("warmup_s", 3.0) / block_s)
         self.levels: deque[float] = deque(maxlen=round(cfg["noise_window_s"] / block_s))
-        self.preroll: deque[np.ndarray] = deque(maxlen=max(1, round(cfg.get("preroll_s", 0.5) / block_s)))
+        self.preroll: deque[tuple[np.ndarray, bytes | None]] = deque(maxlen=max(1, round(cfg.get("preroll_s", 0.5) / block_s)))
         self.tail_blocks = round(cfg.get("tail_s", 0.3) / block_s)
         self.n = 0
         self.floor = float("nan")
@@ -50,15 +51,17 @@ class Squelch:
     def _reset(self) -> None:
         self.active = False
         self.blocks: list[np.ndarray] = []
+        self.raws: list[bytes | None] = []
         self.dbs: list[float] = []
         self.quiet = 0
         self.start: datetime | None = None
         self.floor_at_open = self.floor
 
-    def feed(self, block: np.ndarray, level_db: float | None = None) -> Segment | None:
+    def feed(self, block: np.ndarray, level_db: float | None = None, raw: bytes | None = None) -> Segment | None:
         """Process one block; return a finished Segment when a transmission ends.
 
-        level_db: signal level to squelch on (RF power); defaults to the audio block's own level."""
+        level_db: signal level to squelch on (RF power); defaults to the audio block's own level.
+        raw: the raw IQ bytes behind this block; kept in step with the audio and returned in Segment.raw."""
         self.n += 1
         db = block_db(block) if level_db is None else level_db
         if self.n <= self.warmup:
@@ -72,17 +75,19 @@ class Squelch:
                 self.floor_at_open = self.floor
                 lead = list(self.preroll)
                 self.start = self.clock() - timedelta(seconds=(len(lead) + 1) * self.block_s)
-                self.blocks = lead + [block]
+                self.blocks = [b for b, _ in lead] + [block]
+                self.raws = [r for _, r in lead] + [raw]
                 self.dbs = [db]
                 self.quiet = 0
                 return None
             # idle: track the noise floor, remember audio for pre-roll
             self.levels.append(db)
             self.floor = float(np.percentile(self.levels, 20))
-            self.preroll.append(block)
+            self.preroll.append((block, raw))
             return None
 
         self.blocks.append(block)
+        self.raws.append(raw)
         self.dbs.append(db)
         self.quiet = self.quiet + 1 if db < self.floor_at_open + self.close_db else 0
         if self.quiet >= self.hang or len(self.dbs) >= self.max_blocks:
@@ -94,8 +99,10 @@ class Squelch:
         seg = None
         if voiced >= self.min_blocks:
             keep = voiced + self.tail_blocks               # trim the silent hang, keep a short tail
+            raws = self.raws[:keep]
             seg = Segment(np.concatenate(self.blocks[:keep]).astype(np.float32), self.sr, self.start,
-                          max(self.dbs), float(np.mean(self.dbs[:voiced])), self.floor_at_open)
+                          max(self.dbs), float(np.mean(self.dbs[:voiced])), self.floor_at_open,
+                          b"".join(raws) if raws and all(r is not None for r in raws) else None)
         self.preroll.clear()
         self._reset()
         return seg

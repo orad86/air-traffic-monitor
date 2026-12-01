@@ -23,7 +23,7 @@ def calibrate(seconds: int = typer.Option(60, help="How long to run")) -> None:
     r = config.radio(cfg)
     window = deque(maxlen=int(cfg["squelch"]["noise_window_s"] / 0.1))
     typer.echo(f"Listening on {r.frequency_mhz} MHz (gain {r.gain}, ppm {r.ppm}) for {seconds}s. Ctrl-C to stop.")
-    for i, (_, db) in enumerate(radio.stream_levels(r)):
+    for i, (_, db, _raw) in enumerate(radio.stream_levels(r)):
         window.append(db)
         floor = float(np.percentile(window, 20))
         over = db - floor
@@ -52,7 +52,7 @@ def capture(
 
     def on_entry(e: dict) -> None:
         typer.echo(f"{e['ts_local']}  {e['duration_s']:5.1f}s  peak {e['peak_db']:6.1f} dB  "
-                   f"(+{e['peak_db'] - e['floor_db']:.0f} over floor)  {e['audio']}")
+                   f"(+{e['peak_db'] - e['floor_db']:.0f} over floor)  {e['audio']}" + ("\n" + _rf(e) if _rf(e) else ""))
         if worker:
             worker.submit(e)
 
@@ -119,17 +119,124 @@ def local_servers_cmd() -> None:
 
 
 @app.command("eval")
-def eval_cmd() -> None:
+def eval_cmd(
+    demod: bool = typer.Option(False, "--demod", help="Compare demodulator variants (re-demodulated from saved IQ) instead of transcription variants"),
+) -> None:
     """Score transcription variants (word error rate, lower is better) on the labelled clips."""
-    from .evaluate import evaluate, load_labels
+    from .evaluate import DEMOD_VARIANTS, evaluate, labels_with_iq, load_labels
 
-    n = len(load_labels())
+    n = labels_with_iq() if demod else len(load_labels())
     if n < 5:
-        typer.echo(f"Only {n} labelled clip(s). Run `sdr-aviation label` first (aim for 20+).")
+        what = "labelled clip(s) with saved IQ" if demod else "labelled clip(s)"
+        typer.echo(f"Only {n} {what}. Capture with save_iq, then run `sdr-aviation label` (aim for 20+).")
         raise typer.Exit(1)
-    typer.echo(f"Scoring on {n} labelled clips...")
-    for name, score in sorted(evaluate().items(), key=lambda kv: kv[1]):
+    typer.echo(f"Scoring on {n} labelled clips{' (re-demodulated from IQ)' if demod else ''}...")
+    for name, score in sorted(evaluate(variants=DEMOD_VARIANTS if demod else None).items(), key=lambda kv: kv[1]):
         typer.echo(f"  {name:15} WER {score * 100:5.1f}%")
+
+
+def _clip(arg: str):
+    """A clip given as its id (2026-12-01T074423Z), or a path to its .wav or .cu8 -> (wav path, cu8 path)."""
+    from pathlib import Path
+
+    if (p := Path(arg)).suffix in (".wav", ".cu8"):
+        p = p if p.is_absolute() else Path.cwd() / p
+        return p.with_suffix(".wav"), p.with_suffix(".cu8")
+    day, stamp = arg.rstrip("Z").split("T")
+    wav = config.ROOT / config.load()["storage"]["audio_dir"] / day / f"{stamp}.wav"
+    return wav, wav.with_suffix(".cu8")
+
+
+def _rf(e: dict) -> str:
+    rf = e.get("rf") or {}
+    if "carrier_offset_hz" not in rf:
+        return ""
+    return (f"   rf: carrier {rf['carrier_offset_hz']:+.0f} Hz (+{rf['carrier_db']:.0f} dB)  mod {rf['mod_depth_rms']:.2f}  "
+            f"adc {rf['adc_rms_lsb']:.1f} lsb  clip {rf['adc_clip_pct']:.2f}%  wav {e['audio_rms_db']:.0f} dB")
+
+
+@app.command("iq-info")
+def iq_info(
+    clips: list[str] = typer.Argument(None, help="Clip ids or .cu8/.wav paths (default: every clip with IQ on --day)"),
+    day: str = typer.Option("", help="UTC day, e.g. 2026-12-01 (default: today)"),
+) -> None:
+    """RF diagnostics of saved IQ: carrier offset (and the ppm that would centre it), carrier strength,
+    modulation depth, ADC level and clipping. Ends with the median suggested ppm."""
+    import statistics
+    from datetime import datetime, timezone
+
+    from .iq import analyze, sidecar
+
+    cfg = config.load()
+    if clips:
+        paths = [_clip(c)[1] for c in clips]
+    else:
+        d = day or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        paths = sorted((config.ROOT / cfg["storage"]["audio_dir"] / d).glob("*.cu8"))
+    ppms = []
+    typer.echo(f"{'clip':10} {'dur':>5} {'carrier Hz':>10} {'dB':>4} {'ppm':>6} {'mod':>5} {'adc lsb':>7} {'clip%':>6}")
+    for p in paths:
+        if not p.exists():
+            typer.echo(f"{p.stem:10} no IQ saved")
+            continue
+        meta = sidecar(p)
+        raw = p.read_bytes()
+        m = analyze(raw, meta)
+        if "carrier_offset_hz" not in m:
+            continue
+        if m["carrier_db"] >= 20:                          # only trust clearly visible carriers for the ppm estimate
+            ppms.append(m["ppm_suggest"])
+        typer.echo(f"{p.stem:10} {len(raw) / 2 / meta['rate']:5.1f} {m['carrier_offset_hz']:+10.0f} {m['carrier_db']:4.0f} "
+                   f"{m['ppm_suggest']:6.1f} {m['mod_depth_rms']:5.2f} {m['adc_rms_lsb']:7.1f} {m['adc_clip_pct']:6.2f}")
+    if ppms:
+        typer.echo(f"Median suggested ppm over {len(ppms)} clip(s) with a clear carrier: {statistics.median(ppms):.1f} "
+                   f"(set [radio] ppm; current {config.radio(cfg).ppm})")
+
+
+@app.command()
+def redemod(
+    clip: str = typer.Argument(..., help="Clip id (2026-12-01T074423Z) or path to its .wav/.cu8"),
+    afc: bool = typer.Option(False, "--afc", help="Measure the carrier and centre it exactly first"),
+    detector: str = typer.Option("envelope", help="envelope | sync (synchronous; use with --afc)"),
+    channel_hz: float = typer.Option(6500, help="One-sided channel filter width"),
+    band: tuple[float, float] = typer.Option((250, 3400), help="Voice band-pass, Hz"),
+    agc_tau: float = typer.Option(0.4, help="Carrier AGC time constant, s"),
+    out: str = typer.Option("", help="Output WAV (default: next to the clip, <stamp>.<variant>.wav)"),
+    play: bool = typer.Option(False, "--play", help="Play the original and then the new audio"),
+    transcribe: bool = typer.Option(False, "--transcribe", help="Transcribe the original and the new audio"),
+) -> None:
+    """Demodulate a saved clip again from its raw IQ with other settings, to compare by ear or transcription."""
+    import subprocess
+    from pathlib import Path
+
+    from .iq import demod_clip, sidecar
+    from .log import write_wav
+
+    wav, cu8 = _clip(clip)
+    if not cu8.exists():
+        typer.echo(f"No IQ saved for {clip} ({cu8}). Only clips captured with save_iq = true have it.")
+        raise typer.Exit(1)
+    tag = "-".join(filter(None, ["afc" if afc else "", detector if detector != "envelope" else "",
+                                 f"ch{channel_hz:g}" if channel_hz != 6500 else "",
+                                 f"band{band[0]:g}-{band[1]:g}" if tuple(band) != (250, 3400) else "",
+                                 f"agc{agc_tau:g}" if agc_tau != 0.4 else ""])) or "baseline"
+    dest = Path(out) if out else wav.with_name(f"{wav.stem}.{tag}.wav")
+    x = demod_clip(cu8.read_bytes(), sidecar(cu8), 16_000, afc=afc, detector=detector, channel_hz=channel_hz,
+                   voice_band=band, carrier_tau_s=agc_tau)
+    write_wav(dest, x, 16_000)
+    typer.echo(f"Wrote {dest}")
+    if play:
+        for f in (wav, dest):
+            if f.exists():
+                typer.echo(f"playing {f.name}")
+                subprocess.run(["afplay", str(f)])
+    if transcribe:
+        from .transcribe import transcribe as run
+
+        cfg = config.load()
+        if wav.exists():
+            typer.echo(f"original: {run(wav, cfg)}")
+        typer.echo(f"{tag + ':':9} {run(dest, cfg)}")
 
 
 @app.command("transcribe-log")
@@ -250,7 +357,8 @@ def run(host: str = "127.0.0.1", port: int = 8000) -> None:
 
     def listen() -> None:
         try:
-            run_capture(cfg, lambda e: (typer.echo(f"{e['ts_local']}  {e['duration_s']:.1f}s  {e['audio']}"), worker.submit(e)))
+            run_capture(cfg, lambda e: (typer.echo(f"{e['ts_local']}  {e['duration_s']:.1f}s  +{e['peak_db'] - e['floor_db']:.0f} dB  {e['audio']}"
+                                                  + ("\n" + _rf(e) if _rf(e) else "")), worker.submit(e)))
         except Exception as err:
             typer.echo(f"Radio stopped: {err}", err=True)
 
