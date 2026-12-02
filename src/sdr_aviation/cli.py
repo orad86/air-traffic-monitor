@@ -402,52 +402,24 @@ def replay(
     import threading
     from pathlib import Path
 
-    from .picture import Tracker
-    from .replay import Replay, from_local, load_captures, load_records, retranscribing_apply, until_local
+    from . import replay as rp
 
     cfg = config.load()
-    records = load_captures(cfg, day=day or None) if retranscribe else load_records(cfg, day=day or None, fresh=fresh)
-    if not records:
-        typer.echo("Nothing to replay: no recorded analyses found. Run `run` or `analyze-log` first.")
-        raise typer.Exit(1)
-    if start:
-        records = from_local(records, start)
-    if until and records:
-        records = until_local(records, until)
-    if not records:
-        typer.echo("Nothing recorded in that time range.")
-        raise typer.Exit(1)
-    temp = tempfile.TemporaryDirectory(prefix="sdr-replay-")  # removed when the replay ends
-    tracker = Tracker(cfg, root=Path(temp.name) / "live", xpdr_root=config.ROOT)  # empty state, no real logs written
-
-    # Analysing a clip (speech-to-text + LLM) takes real seconds. So with --fresh/--retranscribe every clip is analysed UP FRONT
-    # on a separate tracker (progress shown on the dashboard), then played from the cache at the chosen speed.
-    prep = Tracker(cfg, root=Path(temp.name) / "prep", xpdr_root=config.ROOT) if (fresh or retranscribe) else None
-    apply = prep.ingest if fresh else None
-    if retranscribe:
-        from .transcribe import transcribe_clip as transcribe_fn  # every call of a clip, like the live pipeline
-
-        apply = retranscribing_apply(prep, records, cfg, transcribe_fn, log=lambda m: typer.echo(m, err=True))
-
-    ctrl = Replay(tracker, records, speed, idle_cap)
-
-    def analyse(rec: dict):
-        from .replay import arrival
-
-        prep.clock = lambda a=arrival(rec): a  # the simulated moment of this clip (roster, context)
-        return apply(rec)
-
-    def play() -> None:
-        if apply:
-            ctrl.prepare(analyse, log=lambda m: typer.echo(m, err=True))
-        ctrl.run(wait_after_done=True)
-
-    typer.echo(
-        f"Replaying {len(records)} transmissions at {speed:g}x ({records[0]['ts_local'][:16]} .. {records[-1]['ts_local'][11:16]}). "
-        f"Dashboard: http://{host}:{port}  (Ctrl-C to stop)"
-    )
-    threading.Thread(target=play, daemon=True).start()
-    with temp:
+    try:
+        records = rp.select_records(cfg, day, start, until, fresh=fresh, retranscribe=retranscribe)
+    except LookupError as err:
+        typer.echo(str(err))
+        raise typer.Exit(1) from None
+    with tempfile.TemporaryDirectory(prefix="sdr-replay-") as temp:  # removed when the replay ends (Ctrl-C)
+        tracker, ctrl, play = rp.build(
+            cfg, records, speed, idle_cap, Path(temp), fresh, retranscribe, log=lambda m: typer.echo(m, err=True)
+        )
+        first, last = records[0]["ts_local"][:16], records[-1]["ts_local"][11:16]
+        typer.echo(
+            f"Replaying {len(records)} transmissions at {speed:g}x ({first} .. {last}). "
+            f"Dashboard: http://{host}:{port}  (Ctrl-C to stop)"
+        )
+        threading.Thread(target=play, daemon=True).start()
         _serve(tracker, host, port, replay=ctrl)
 
 

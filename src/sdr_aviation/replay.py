@@ -300,3 +300,65 @@ def run_replay(
 ) -> int:
     """Non-interactive replay to the end. Returns how many were replayed."""
     return Replay(tracker, records, speed, idle_cap_s, apply, sleep, real, stop).run()
+
+
+def select_records(
+    cfg: dict,
+    day: str = "",
+    start: str = "",
+    until: str = "",
+    fresh: bool = False,
+    retranscribe: bool = False,
+    root: Path = ROOT,
+) -> list[dict]:
+    """The records a replay plays: stored analyses, the transcripts (fresh) or the recordings (retranscribe), of one UTC
+    day or all, from / until a local hh:mm of the first day. Raises LookupError with a message when nothing is left."""
+    day = day or None
+    records = load_captures(cfg, root, day) if retranscribe else load_records(cfg, root, day, fresh)
+    if not records:
+        raise LookupError("Nothing to replay: no recorded analyses found. Run `run` or `analyze-log` first.")
+    if start:
+        records = from_local(records, start)
+    if until and records:
+        records = until_local(records, until)
+    if not records:
+        raise LookupError("Nothing recorded in that time range.")
+    return records
+
+
+def build(
+    cfg: dict,
+    records: list[dict],
+    speed: float,
+    idle_cap_s: float,
+    temp_root: Path,
+    fresh: bool = False,
+    retranscribe: bool = False,
+    log=print,
+):
+    """(tracker, controller, play) for a replay. The tracker starts empty under temp_root (the real logs are never
+    written); play() runs the replay and blocks. Analysing a clip (speech-to-text + LLM) takes real seconds, so with
+    fresh/retranscribe every clip is first analysed on a SEPARATE tracker (progress shown on the dashboard), then
+    played from that cache at the chosen speed."""
+    from .picture import Tracker
+
+    tracker = Tracker(cfg, root=temp_root / "live", xpdr_root=ROOT)
+    prep = Tracker(cfg, root=temp_root / "prep", xpdr_root=ROOT) if (fresh or retranscribe) else None
+    apply = prep.ingest if fresh else None
+    if retranscribe:
+        from .transcribe import transcribe_clip  # every call of a clip, like the live pipeline
+
+        apply = retranscribing_apply(prep, records, cfg, transcribe_clip, log=log)
+    ctrl = Replay(tracker, records, speed, idle_cap_s)
+
+    def analyse(record: dict):
+        at = arrival(record)
+        prep.clock = lambda: at  # the simulated moment of this clip (roster, context)
+        return apply(record)
+
+    def play() -> None:
+        if apply:
+            ctrl.prepare(analyse, log=log)
+        ctrl.run(wait_after_done=True)
+
+    return tracker, ctrl, play
