@@ -9,12 +9,9 @@ and the diff of tests/golden/session.json is explained in the PR.
 
 import json
 import os
-import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-
-import pytest
 
 from sdr_aviation import config, schema, transponder
 from sdr_aviation.picture import Tracker
@@ -22,16 +19,6 @@ from sdr_aviation.picture import Tracker
 GOLDEN = Path(__file__).parent / "golden" / "session.json"
 T0 = datetime(2026, 12, 1, 9, 0, 0, tzinfo=UTC)
 CFG = config.load() | {"storage": {"audio_dir": "a", "log_dir": "l"}}
-
-
-@pytest.fixture(autouse=True)
-def israel_time(monkeypatch):
-    """The prompt prints local clock times: pin the zone so the result does not depend on the machine."""
-    monkeypatch.setenv("TZ", "Asia/Jerusalem")
-    time.tzset()
-    yield
-    monkeypatch.undo()
-    time.tzset()
 
 
 class FakeLLM:

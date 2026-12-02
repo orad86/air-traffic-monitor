@@ -24,7 +24,7 @@ class Radio:
     tune_offset_hz: float  # tune the dongle this far below the target (keeps the channel off the DC spike)
 
 
-MODEL_DEFAULTS = {"transcribe": "gpt-4o-transcribe", "extract": "gpt-5.4-mini"}  # overridden by TRANSCRIBE_MODEL, ...
+MODEL_DEFAULTS = {"transcribe": "gpt-4o-transcribe", "extract": "gpt-5.4"}  # overridden by TRANSCRIBE_MODEL, ...
 
 
 def load(path: Path | None = None) -> dict:

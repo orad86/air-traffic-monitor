@@ -34,6 +34,10 @@ max_words_per_s = 6       # a cut piece with more words than 1 + this x its seco
 
 [airport]
 icao = "LLHZ"
+name = "Herzliya"
+timezone = "Asia/Jerusalem"   # local clock times in the analysis prompt
+elevation_ft = 121
+ctr_top_ft = 2000             # Herzliya CTR: ground to this altitude
 lat = 32.180599           # ARP
 lon = 34.834702
 runway_heading_true = 109.3   # true heading of runway 10 (low end); 28 is the reciprocal

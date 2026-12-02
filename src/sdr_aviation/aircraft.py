@@ -321,6 +321,13 @@ def behind(leg: str, state: str) -> str | None:
 
 
 CIRCUIT = ("crosswind", "downwind", "base", "final")
+LANDED = ("rollout", "taxiing", "parked", "unknown")  # the aircraft ahead in a landing sequence is down
+
+
+def landed(state: str | None) -> bool:
+    """Has the aircraft ahead in a landing sequence landed (or is it no longer known)? `state` is its state NOW
+    (projected). One rule for the map (view.sequence) and the prompt (prompt.sequence_view)."""
+    return state is None or state in LANDED
 
 
 def rank(state: str | None, frac: float | None) -> float | None:

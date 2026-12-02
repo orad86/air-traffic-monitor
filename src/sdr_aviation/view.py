@@ -69,9 +69,7 @@ def sequence(shown: list[dict], locate: Locate) -> None:
         if not acft.clearance_fits("number", plane.get("phase")):
             continue
         lead = by_callsign.get(plane.get("follows") or "")
-        landed = plane.get("follows") and (
-            lead is None or lead.get("phase") in ("rollout", "taxiing", "parked", "unknown", None)
-        )
+        landed = plane.get("follows") and (lead is None or acft.landed(lead.get("phase")))
         floor = acft.rank(plane.get("state"), 0.0)  # where its own last report put it: never drawn behind that
         if lead is not None and lead.get("_rank") is not None and floor is not None and lead["_rank"] <= floor:
             lead = None  # the aircraft it "follows" is behind it: a wrong link
@@ -114,6 +112,8 @@ def project(plane: dict, now: datetime, locate: Locate) -> None:
             plane.pop(key, None)
         if not acft.clearance_fits(plane.get("clearance"), shown):
             plane.pop("clearance", None)
+        if acft.on_ground(shown):
+            plane.pop("altitude_ft", None)  # projected onto the ground (rollout, taxiing): its last altitude is gone
     if plane.get("point") or (not why and plane.get("pos_src") == "adsb"):
         return  # a reported point, or a measured position
     _, frac = leg(plane, now) if shown != "unknown" else (None, None)
@@ -126,15 +126,16 @@ def project(plane: dict, now: datetime, locate: Locate) -> None:
         plane["zone"], plane["lat"], plane["lon"] = zone, pos[0], pos[1]
         # dead reckoning along the expected path: the ring stays about 1 km instead of growing with the age of the words
         plane["pos_ts"] = max(parse_time(plane["state_ts"]), now - timedelta(seconds=DEAD_RECKONING_S)).isoformat()
-        plane["on_ground"] = acft.on_ground(shown)
+        if why:  # the projected state changed; moving along the same leg does not change air/ground
+            plane["on_ground"] = acft.on_ground(shown)
     else:  # unknown: do not draw it where it was minutes ago
         for key in ("zone", "lat", "lon", "pos_ts", "circuit_side"):
             plane.pop(key, None)
 
 
 def merge_transponder(plane: dict, sighting: dict, now: datetime) -> None:
-    """Transponder facts over the radio's: altitude and air/ground while the sighting is recent, ADS-B position,
-    type."""
+    """Transponder facts over the radio's: air/ground and altitude from a sighting newer than the evidence for the state
+    (an older one says nothing about what happened since), ADS-B position, type."""
     seen_at = now - timedelta(seconds=sighting["age_s"])
     seen = seen_at.isoformat(timespec="seconds")
     plane["xpdr"] = {
@@ -155,12 +156,13 @@ def merge_transponder(plane: dict, sighting: dict, now: datetime) -> None:
         for key in ("zone", "point", "lat", "lon", "pos_ts", "position_label", "circuit_side"):
             plane.pop(key, None)
         plane["radio_conflict"] = True
-    if sighting.get("status"):
-        plane["on_ground"] = sighting["status"] == "ground"
-    if sighting.get("status") == "ground":
-        plane.pop("altitude_ft", None)
-    elif sighting.get("alt_ft") is not None and not sighting.get("stale"):
-        plane["altitude_ft"] = sighting["alt_ft"]
+    if newer:  # air/ground and altitude only from a sighting taken after the evidence for the state
+        if sighting.get("status"):
+            plane["on_ground"] = sighting["status"] == "ground"
+        if sighting.get("status") == "ground":
+            plane.pop("altitude_ft", None)
+        elif sighting.get("alt_ft") is not None and not sighting.get("stale"):
+            plane["altitude_ft"] = sighting["alt_ft"]
     if sighting.get("lat") is not None and not sighting.get("stale"):
         plane["lat"], plane["lon"], plane["pos_ts"], plane["pos_src"] = sighting["lat"], sighting["lon"], seen, "adsb"
         plane.pop("position_label", None)

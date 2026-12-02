@@ -34,6 +34,19 @@ TRANSITIONS_MAX = 30  # state transitions kept per aircraft
 OPS_MAX = 30  # airport operations notes kept
 
 
+def _newer(sighting: dict | None, ts: str, state_ts: str | None) -> bool:
+    """Was the sighting (age_s seconds before ts) taken after the evidence for the aircraft's state? Only then may it
+    decide air/ground and altitude: CDK said "vacating" (rollout), and a sighting from before its landing clearance
+    still said airborne 1500 ft. Compared to the second, like the stored times (the same rule as
+    view.merge_transponder)."""
+    if not sighting:
+        return False
+    if not state_ts:
+        return True
+    seen_at = parse_time(ts) - timedelta(seconds=sighting.get("age_s") or 0)
+    return int(seen_at.timestamp()) > int(parse_time(state_ts).timestamp())
+
+
 class Tracker:
     """The air picture: airport facts, the aircraft and their states, and the radio log, built from analysed clips."""
 
@@ -188,12 +201,13 @@ class Tracker:
             ),
             None,
         )
-        status = transponder.sighting_status(sighting)
+        counts = _newer(sighting, ts, plane.get("state_ts"))
+        status = transponder.sighting_status(sighting) if counts else None
         prev, prev_ts = plane.get("state"), plane.get("state_ts")
         age = age_s(prev_ts, parse_time(ts)) if prev_ts else None
         if state in ("descending", "level") and prev in acft.CIRCUIT and age is not None and age < acft.STALE_S:
             kept, _ = acft.project(prev, age)
-            if kept in acft.CIRCUIT:
+            if kept in acft.CIRCUIT and (resolve.FIRED.update(["descent"]) or resolve.CORRECTIONS):
                 # "continue approach" came back as descending, drawn 4 nm out on the extended final (CSN, 2026-12-01):
                 # a descent in the circuit is a height change, the aircraft is still on its leg
                 update = {
@@ -203,6 +217,7 @@ class Tracker:
                 }
                 state = kept
         ok, why = acft.validate(prev, age, state, status)
+        contradicted = not acft.validate(None, None, state, status)[0]  # the transponder rules this state out
         conf = update.get("confidence") or "medium"
         if not ok:
             conf = "low"  # the history or the proposal is wrong; nothing silently jumps: keep it, say so
@@ -266,7 +281,10 @@ class Tracker:
         elif plane["on_ground"]:
             plane.pop("altitude_ft", None)
         point = POINTS.get(update.get("position_point") or record.get("position_point") or "")
-        if point:
+        if contradicted:  # said holding, transponder 2400 ft: the words' position is not drawn either
+            for key in ("zone", "point", "lat", "lon", "pos_ts", "position_label"):
+                plane.pop(key, None)
+        elif point:
             plane["lat"], plane["lon"], plane["pos_ts"], plane["position_label"] = (
                 point["lat"],
                 point["lon"],
@@ -282,7 +300,7 @@ class Tracker:
                 plane["lat"], plane["lon"], plane["pos_ts"] = pos[0], pos[1], ts
                 plane.pop("position_label", None)
         if sighting:  # measured facts last: altitude, ADS-B position, air/ground
-            self._apply_sighting(plane, sighting, update.get("altitude_ft"), ts)
+            self._apply_sighting(plane, sighting, update.get("altitude_ft"), ts, counts)
 
     def _locate(self, plane: dict, zone: str, nm: float | None = None, frac: float | None = None):
         """(lat, lon) of an aircraft in a zone, on its runway (else the one in use) and circuit side;
@@ -291,10 +309,11 @@ class Tracker:
             zone, plane.get("runway") or self.airport["runway_in_use"], plane.get("circuit_side"), nm, frac
         )
 
-    def _apply_sighting(self, plane: dict, sighting: dict, said_alt, ts: str) -> None:
-        """Measured transponder facts over the words: air/ground, altitude, ADS-B position."""
+    def _apply_sighting(self, plane: dict, sighting: dict, said_alt, ts: str, newer: bool = True) -> None:
+        """Measured transponder facts over the words: air/ground, altitude, ADS-B position. Air/ground and altitude
+        only from a sighting `newer` than the evidence for the aircraft's state (see _newer)."""
         plane["xpdr"] = sighting
-        status = transponder.sighting_status(sighting)
+        status = transponder.sighting_status(sighting) if newer else None
         if status:
             plane["on_ground"] = status == "ground"
         if status == "ground":
@@ -326,7 +345,9 @@ class Tracker:
         if plane["on_ground"] and record.get("altitude_ft") is None:
             plane.pop("altitude_ft", None)  # a stale airborne altitude must not stick to a parked/taxiing aircraft
         if sighting:  # the transponder is the baseline: measured facts beat words, applied last
-            self._apply_sighting(plane, sighting, record.get("altitude_ft"), ts)
+            self._apply_sighting(
+                plane, sighting, record.get("altitude_ft"), ts, _newer(sighting, ts, plane.get("state_ts"))
+            )
 
     # ---- LLM -------------------------------------------------------------
     def _context(self, row: dict, pieces: list[dict]) -> str:
@@ -354,7 +375,7 @@ class Tracker:
         model = config.model("extract")
         response = api.chat.completions.create(
             model=model,
-            messages=[{"role": "system", "content": prompt.SYSTEM}, {"role": "user", "content": context}],
+            messages=[{"role": "system", "content": prompt.system(self.cfg)}, {"role": "user", "content": context}],
             response_format={
                 "type": "json_schema",
                 "json_schema": {"name": "clip", "strict": True, "schema": prompt.SCHEMA},

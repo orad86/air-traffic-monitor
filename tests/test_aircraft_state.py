@@ -2,7 +2,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from sdr_aviation import aircraft as ac
-from sdr_aviation import prompt, resolve, schema
+from sdr_aviation import config, prompt, resolve, schema
 from sdr_aviation.picture import Tracker
 from tests.test_picture import FakeAPI, make, xpdr_log
 
@@ -288,7 +288,8 @@ def test_prompt_carries_each_aircrafts_state_history_and_last_messages(tmp_path)
     t.ingest(clip(40, f"{CWC_W} base"), api)
     p = api.prompts[0]
     assert '"state": "downwind"' in p and '"state_s_ago"' in p and "downwind (" in p and f"{CWC_W} downwind" in p
-    assert "STATE" in prompt.SYSTEM and "cannot jump" in prompt.SYSTEM
+    system = prompt.system(config.load())
+    assert "STATE" in system and "cannot jump" in system
 
 
 def test_state_updates_of_documents_feed_the_checker(tmp_path):
@@ -599,3 +600,56 @@ def test_times_with_different_offsets_compare_as_times(tmp_path, monkeypatch):
     monkeypatch.setattr(t, "roster", lambda ts, memory=False: ([{"callsign": "CWC", "age_s": 30}], True))
     (ac,) = t.aircraft_view(now)
     assert ac["last_seen"] == "2026-11-30T06:00:30+00:00"  # the newer transponder sighting
+
+
+CDK_W = "Charlie Delta Kilo"
+CDK_HIGH = {"hex": "7394a1", "callsign": "CDK", "ga": True, "alt_ft": 1500, "vrate": -500, "msgs": 30}
+
+
+def test_a_sighting_from_before_the_last_evidence_does_not_overrule_a_later_state(tmp_path):
+    """CDK was seen at 1500 ft before its landing clearance; "vacating" later is a rollout, not a contradiction."""
+    t, cfg = make(tmp_path)
+    xpdr_log(tmp_path, cfg, [CDK_HIGH])  # at T0 + 30 s
+    feed(t, 60, f"{CDK_W} final", [upd(cs="CDK", state="final")], cs="CDK")
+    feed(t, 120, f"{CDK_W} vacating", [upd(cs="CDK", state="rollout")], cs="CDK")
+    plane = t.aircraft["CDK"]
+    assert plane["state"] == "rollout" and plane["state_conf"] == "high" and plane["flags"] == []
+    shown = next(a for a in t.snapshot()["aircraft"] if a["callsign"] == "CDK")
+    assert shown["on_ground"] is True and "altitude_ft" not in shown
+
+
+def test_a_newer_sighting_contradicting_the_words_hides_their_position(tmp_path):
+    t, cfg = make(tmp_path)
+    xpdr_log(tmp_path, cfg, [{"hex": "1", "callsign": "CWH", "ga": True, "alt_ft": 2400, "msgs": 9}])
+    feed(t, 60, "Charlie Whiskey Hotel holding point", [upd(cs="CWH", state="holding")], cs="CWH")
+    plane = t.aircraft["CWH"]
+    assert plane["state_conf"] == "low" and plane["flags"] == ["holding, but the transponder says airborne"]
+    assert plane.get("lat") is None and plane.get("zone") is None  # not drawn at the holding point
+
+
+def test_an_aircraft_projected_onto_the_ground_loses_its_altitude(tmp_path):
+    t, _ = make(tmp_path)
+    feed(t, 0, f"{CWC_W} final", [upd(state="final", altitude_ft=600)])
+    t.clock = lambda: T0 + timedelta(seconds=200)  # final -> landing -> rollout -> taxiing
+    shown = next(a for a in t.snapshot()["aircraft"] if a["callsign"] == "CWC")
+    assert shown["phase"] == "taxiing" and "altitude_ft" not in shown
+
+
+def test_prompt_clock_times_are_airport_local_whatever_the_machine_zone(tmp_path, monkeypatch):
+    import time
+
+    monkeypatch.setenv("TZ", "UTC")
+    time.tzset()
+    try:
+        t, _ = make(tmp_path)
+        api = FakeAPI(answer(f"{CWC_W} downwind", [upd()]))
+        t.ingest(clip(0, f"{CWC_W} downwind"), api)
+        assert "] 08:00:00" in api.prompts[0]  # 06:00 UTC is 08:00 in Israel in November
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
+def test_one_rule_says_when_the_aircraft_ahead_has_landed():
+    assert ac.landed("rollout") and ac.landed("taxiing") and ac.landed("unknown") and ac.landed(None)
+    assert not ac.landed("landing") and not ac.landed("final") and not ac.landed("climbing")

@@ -16,6 +16,6 @@ def test_the_test_config_has_exactly_the_keys_of_the_live_config():
 
 
 def test_model_names_come_from_the_environment_or_the_defaults(monkeypatch):
-    assert config.model("transcribe") == "gpt-4o-transcribe" and config.model("extract") == "gpt-5.4-mini"
+    assert config.model("transcribe") == "gpt-4o-transcribe" and config.model("extract") == "gpt-5.4"
     monkeypatch.setenv("EXTRACT_MODEL", "gpt-x")
     assert config.model("extract") == "gpt-x"
