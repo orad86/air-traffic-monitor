@@ -253,3 +253,8 @@ def test_sequence_number_rank_and_side():
         and not ac.side_said("left", ["downwind 28"])
         and not ac.side_said(None, ["x"])
     )
+
+
+def test_clearance_fits_go_around_but_not_good_day():
+    assert ac.clearance_fits("go around", "final") and ac.clearance_fits("go-around", "base")
+    assert ac.clearance_fits("good day", "taxiing")  # a farewell is not a landing clearance

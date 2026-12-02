@@ -46,7 +46,8 @@ class Squelch:
             maxlen=max(1, round(cfg.get("preroll_s", 0.5) / block_s))
         )
         self.tail_blocks = round(cfg.get("tail_s", 0.3) / block_s)
-        self.n = 0
+        self.n = 0  # blocks since start (or since the last rewarm)
+        self.keep_floor = False  # after a rewarm: the warm-up blocks do not update the noise floor
         self.idle_blocks = 0  # consecutive idle blocks (carrier absent, past warm-up)
         self.floor = float("nan")
         self._reset()
@@ -59,6 +60,7 @@ class Squelch:
     def rewarm(self) -> None:
         """The radio was retuned away and back: keep the noise floor, but ignore the start-up transient again."""
         self.n = 0
+        self.keep_floor = bool(self.levels)  # the transient is not noise: do not learn the floor from it
         self.idle_blocks = 0
         self.preroll.clear()
         self._reset()
@@ -69,6 +71,7 @@ class Squelch:
         self.raws: list[bytes | None] = []
         self.dbs: list[float] = []
         self.quiet = 0
+        self.lead = 0  # pre-roll blocks at the start of self.blocks (not counted in self.dbs)
         self.start: datetime | None = None
         self.floor_at_open = self.floor
 
@@ -81,8 +84,9 @@ class Squelch:
         db = block_db(block) if level_db is None else level_db
         if self.n <= self.warmup:
             self.idle_blocks = 0
-            self.levels.append(db)
-            self.floor = float(np.percentile(self.levels, 20))
+            if not self.keep_floor:
+                self.levels.append(db)
+                self.floor = float(np.percentile(self.levels, 20))
             return None
 
         if not self.active:
@@ -92,6 +96,7 @@ class Squelch:
                 self.floor_at_open = self.floor
                 lead = list(self.preroll)
                 self.start = self.clock() - timedelta(seconds=(len(lead) + 1) * self.block_s)
+                self.lead = len(lead)
                 self.blocks = [b for b, _ in lead] + [block]
                 self.raws = [r for _, r in lead] + [raw]
                 self.dbs = [db]
@@ -116,7 +121,7 @@ class Squelch:
         voiced = len(self.dbs) - self.quiet
         seg = None
         if voiced >= self.min_blocks:
-            keep = voiced + self.tail_blocks  # trim the silent hang, keep a short tail
+            keep = self.lead + voiced + self.tail_blocks  # pre-roll + speech + a short tail; the silent hang is cut
             raws = self.raws[:keep]
             seg = Segment(
                 np.concatenate(self.blocks[:keep]).astype(np.float32),

@@ -101,3 +101,29 @@ def test_disabled_never_bursts(monkeypatch):
     bursts = []
     capture.run_capture(cfg, stream_factory=lambda r: stream((QUIET, 300))(r), burst_fn=lambda c: bursts.append(1))
     assert bursts == []
+
+
+def test_voice_reopens_when_the_dongle_is_still_busy_after_a_burst(monkeypatch):
+    def busy(_radio):
+        raise RuntimeError("rtl_sdr stopped (is the dongle busy or unplugged?)")
+        yield  # pragma: no cover
+
+    waits = []
+    n, entries, _, bursts = run(
+        monkeypatch,
+        [stream((QUIET, 111)), busy, busy, stream((QUIET, 30), (LOUD, 20), (QUIET, 30))],
+        sleep=waits.append,
+    )
+    assert len(bursts) == 1 and waits == [1.0, 2.0]
+    assert n == 1 and len(entries) == 1  # the call after the busy reopen is still captured
+
+
+def test_a_failing_stream_before_any_burst_still_raises(monkeypatch):
+    import pytest
+
+    def broken(_radio):
+        raise RuntimeError("no dongle")
+        yield  # pragma: no cover
+
+    with pytest.raises(RuntimeError, match="no dongle"):
+        run(monkeypatch, [broken], sleep=lambda s: None)

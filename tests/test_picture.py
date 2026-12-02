@@ -357,3 +357,10 @@ def test_snapped_callsign_replays_the_same(tmp_path):
     t.ingest(row(1, "יאנקי וויסקי צ'רלי עם הרוח"), FakeAPI({"callsign": "YWC", "zone": "downwind"}))
     t2 = Tracker(cfg, root=tmp_path)  # fresh process, replays the transcript log, no LLM
     assert "CWC" in t2.aircraft and "YWC" not in t2.aircraft
+
+
+def test_lone_charlie_is_not_expanded_to_a_known_aircraft(tmp_path):
+    t, _ = make(tmp_path)
+    text = "צ'רלי, מותר לנחות מסלול 28"
+    out = t._resolve_aircraft({"callsign": "CXY", "role": "addressee"}, text, {"CWC": 2}, {}, [])
+    assert out["callsign"] is None and out["match"] == "none"

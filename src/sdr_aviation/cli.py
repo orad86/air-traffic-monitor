@@ -198,7 +198,12 @@ def eval_cmd(
         f"Scoring on up to {n} labelled clips{' (re-demodulated from IQ)' if demod else ' that have transponder traffic' if xpdr else ''}..."
     )
     res = evaluate_detail(variants=DEMOD_VARIANTS if demod else XPDR_VARIANTS if xpdr else None)
-    for name, d in sorted(res.items(), key=lambda kv: kv[1]["wer"]):
+    import math
+
+    def by_wer(item: tuple[str, dict]) -> float:
+        return math.inf if math.isnan(item[1]["wer"]) else item[1]["wer"]  # variants with no clips go last
+
+    for name, d in sorted(res.items(), key=by_wer):
         typer.echo(
             f"  {name:20} WER {d['wer'] * 100:5.1f}%  callsigns found {d['callsign'] * 100:5.1f}%  ({d['n']} clips)"
         )
@@ -469,17 +474,12 @@ def replay(
     if not records:
         typer.echo("Nothing recorded in that time range.")
         raise typer.Exit(1)
-    tracker = Tracker(
-        cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-")), xpdr_root=config.ROOT
-    )  # empty state, nothing written to real logs
+    temp = tempfile.TemporaryDirectory(prefix="sdr-replay-")  # removed when the replay ends
+    tracker = Tracker(cfg, root=Path(temp.name) / "live", xpdr_root=config.ROOT)  # empty state, no real logs written
 
     # Analysing a clip (speech-to-text + LLM) takes real seconds. So with --fresh/--retranscribe every clip is analysed UP FRONT
     # on a separate tracker (progress shown on the dashboard), then played from the cache at the chosen speed.
-    prep = (
-        Tracker(cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-prep-")), xpdr_root=config.ROOT)
-        if (fresh or retranscribe)
-        else None
-    )
+    prep = Tracker(cfg, root=Path(temp.name) / "prep", xpdr_root=config.ROOT) if (fresh or retranscribe) else None
     apply = prep.ingest if fresh else None
     if retranscribe:
         from .transcribe import transcribe_clip as transcribe_fn  # every call of a clip, like the live pipeline
@@ -506,7 +506,8 @@ def replay(
         f"Dashboard: http://{host}:{port}  (Ctrl-C to stop)"
     )
     threading.Thread(target=play, daemon=True).start()
-    _serve(tracker, host, port, replay=ctrl)
+    with temp:
+        _serve(tracker, host, port, replay=ctrl)
 
 
 @app.command()
@@ -554,4 +555,9 @@ def run(host: str = "127.0.0.1", port: int = 8000) -> None:
         typer.echo(
             f"Listening on {config.radio(cfg).frequency_mhz} MHz. Dashboard: http://{host}:{port}  (Ctrl-C to stop)"
         )
-        _serve(tracker, host, port)
+        try:
+            _serve(tracker, host, port)
+        finally:
+            typer.echo("Finishing the queued clips...")
+            if left := worker.close():  # transcription + analysis of what was already captured
+                typer.echo(f"{left} clip(s) not transcribed yet: run `sdr-aviation transcribe-log` later.", err=True)

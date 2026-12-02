@@ -569,3 +569,39 @@ def test_a_follower_is_never_pulled_behind_its_own_report(tmp_path):
     t.clock = lambda: T0 + timedelta(seconds=301)
     csn = next(a for a in t.snapshot()["aircraft"] if a["callsign"] == "CSN")
     assert csn["phase"] != "crosswind" and "behind" not in (csn.get("sequence") or "")
+
+
+def test_measured_ground_beats_an_impossible_airborne_state(tmp_path):
+    t, cfg = make(tmp_path)
+    xpdr_log(
+        tmp_path, cfg, [{"hex": "7394e3", "callsign": "CWC", "type": "C152", "ga": True, "alt_ft": 100, "msgs": 9}]
+    )
+    feed(t, 40, f"{CWC_W} downwind", [upd(state="downwind")])
+    ac = t.aircraft["CWC"]
+    assert ac["state"] == "downwind" and ac["state_conf"] == "low"  # kept, but flagged: the transponder says ground
+    assert ac["on_ground"] is True and "altitude_ft" not in ac
+
+
+def test_a_snapped_proposal_never_replaces_the_aircraft_own_one():
+    tx = [{"messages": [{"text": f"{CWC_W} final", "aircraft": [{"callsign": "CWC", "role": "sender"}]}]}]
+    own, misheard = upd(state="final"), upd(cs="CWD", state="downwind")  # CWD is one letter off CWC
+    assert [u["state"] for u in Tracker._resolve_updates([own, misheard], tx)] == ["final"]
+    assert [u["state"] for u in Tracker._resolve_updates([misheard, own], tx)] == ["final"]
+
+
+def test_a_bug_in_the_prompt_is_not_hidden_as_the_fallback(tmp_path, monkeypatch):
+    import pytest
+
+    t, _ = make(tmp_path)
+    monkeypatch.setattr(t, "_context", lambda row, pieces: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        t.ingest(clip(0, f"{CWC_W} final"), FakeAPI())
+
+
+def test_times_with_different_offsets_compare_as_times(tmp_path, monkeypatch):
+    t, _ = make(tmp_path)
+    t.aircraft["CWC"] = {"callsign": "CWC", "history": ["x"], "last_seen": "2026-11-30T08:00:00+02:00"}  # 06:00 UTC
+    now = T0 + timedelta(seconds=60)
+    monkeypatch.setattr(t, "roster", lambda ts, memory=False: ([{"callsign": "CWC", "age_s": 30}], True))
+    (ac,) = t._view(now)
+    assert ac["last_seen"] == "2026-11-30T06:00:30+00:00"  # the newer transponder sighting

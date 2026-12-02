@@ -99,6 +99,9 @@ class Worker:
             except Exception as err:  # keep the worker alive on API/network errors
                 self.on_error(entry, err)
 
-    def close(self) -> None:
+    def close(self, timeout: float = 60) -> int:
+        """Finish the queued entries, then stop. Returns how many were left when the timeout ran out (they stay in
+        the capture log: `transcribe-log` picks them up)."""
         self.q.put(None)
-        self.t.join(timeout=60)
+        self.t.join(timeout=timeout)
+        return max(0, self.q.qsize() - 1) if self.t.is_alive() else 0

@@ -147,8 +147,8 @@ def clip_of(rid: str) -> str:
 def flat_records(doc: dict) -> list[dict]:
     """One record per message: the shape the tracker applies and the feed shows (also the shape of old picture rows).
     Airport facts go on the first message of their transmission only, so they are applied once per burst. Each aircraft
-    state update rides on the record of the last message that is its evidence (`updates`), so a replay applies it at the
-    right moment."""
+    state update rides on the record of the last message that is its evidence and concerns that aircraft (`updates`),
+    so a replay applies it at the right moment and the aircraft is marked as heard."""
     t0 = datetime.fromisoformat(doc["ts_utc"])
     l0 = datetime.fromisoformat(doc["ts_local"])
     out = []
@@ -186,7 +186,13 @@ def flat_records(doc: dict) -> list[dict]:
                 a.get("callsign") == u["callsign"] and a.get("role") in ("sender", "addressee") for a in r["aircraft"]
             )
         ]
-        i = max(refs) if refs else (mine[-1] if mine else len(out) - 1)
+        own_refs = [i for i in refs if i in mine]  # evidence that is really about this aircraft
+        if own_refs:
+            i = max(own_refs)
+        elif mine:
+            i = mine[-1]
+        else:
+            i = max(refs) if refs else len(out) - 1
         if out:
             out[i].setdefault("updates", []).append(u)
     return out
