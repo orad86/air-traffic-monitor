@@ -15,7 +15,7 @@ import pytest
 TEST_CONFIG = Path(__file__).parent / "config.toml"
 
 # Set before any test module is imported: several modules call config.load() at import time.
-for _name in ("TRANSCRIBE_MODEL", "EXTRACT_MODEL", "FUSE_MODEL", "OPENAI_API_KEY"):
+for _name in ("TRANSCRIBE_MODEL", "EXTRACT_MODEL", "OPENAI_API_KEY"):
     os.environ.pop(_name, None)
 os.environ["SDR_CONFIG"] = str(TEST_CONFIG)
 

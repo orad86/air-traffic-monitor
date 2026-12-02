@@ -188,7 +188,7 @@ def test_updates_only_for_aircraft_the_clip_concerns(tmp_path):
         "state"
     ] == "final"
     assert doc["aircraft_updates"][0]["messages"] == [] and "XYZ" not in t.aircraft
-    assert t.aircraft["CWC"]["state"] == "final" and len(recs) == 1 and schema.validate(doc) == []
+    assert t.aircraft["CWC"]["state"] == "final" and len(recs) == 1
 
 
 def test_unknown_states_are_dropped(tmp_path):
@@ -292,13 +292,6 @@ def test_prompt_carries_each_aircrafts_state_history_and_last_messages(tmp_path)
         "STATE" in __import__("sdr_aviation.picture", fromlist=["x"]).SYSTEM
         and "cannot jump" in __import__("sdr_aviation.picture", fromlist=["x"]).SYSTEM
     )
-
-
-def test_old_rows_with_message_facts_still_work(tmp_path):
-    t, _ = make(tmp_path)
-    t.ingest(clip(0, f"{CWC_W} downwind"), FakeAPI({"callsign": "CWC", "phase": "circuit", "zone": "downwind"}))
-    a = t.aircraft["CWC"]
-    assert a["phase"] == "circuit" and a["zone"] == "downwind" and "state" not in a  # the legacy path, no state machine
 
 
 def test_state_updates_of_documents_feed_the_checker(tmp_path):

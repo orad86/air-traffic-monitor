@@ -3,7 +3,7 @@ import re
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from sdr_aviation import config
+from sdr_aviation import config, schema
 from sdr_aviation.picture import Tracker, norm_callsign
 
 CFG = config.load()
@@ -13,47 +13,20 @@ BASE = {
     "reply_to": None,
     "intent": "x",
     "summary_en": "s",
-    "phase": None,
-    "zone": None,
-    "position_point": None,
-    "runway": None,
-    "circuit_side": None,
-    "distance_nm": None,
-    "altitude_ft": None,
-    "origin": None,
-    "destination": None,
-    "aircraft_type": None,
-    "position_note": None,
     "runway_in_use": None,
     "wind": None,
     "qnh": None,
     "airport_ops": None,
     "confidence": "high",
 }
-
-
-MESSAGE_FACTS = (
-    "reply_to",
-    "intent",
-    "summary_en",
-    "phase",
-    "zone",
-    "position_point",
-    "runway",
-    "circuit_side",
-    "distance_nm",
-    "altitude_ft",
-    "origin",
-    "destination",
-    "aircraft_type",
-    "position_note",
-)
+MESSAGE_KEYS = ("reply_to", "intent", "summary_en")
 
 
 class FakeAPI:
     """Returns queued answers and records the prompts it was given. An answer is either a full clip structure
-    ({"transmissions": [...]}) or, as in the old one-record-per-clip tests, the flat fields of ONE message: the fake wraps
-    those around all the pieces of the clip it is given (one transmission, one message)."""
+    ({"transmissions": [...]}) or a shorthand for ONE message: BASE fields, plus `state` and the update fields
+    (schema.UPDATE_KEYS) for one aircraft state update. The fake wraps the shorthand around all the pieces of the clip
+    it is given (one transmission, one message, the update citing it)."""
 
     def __init__(self, *answers):
         self.answers, self.prompts = list(answers), []
@@ -66,17 +39,19 @@ class FakeAPI:
         if "transmissions" in ans:
             out = ans
         else:
+            unknown = set(ans) - set(BASE) - {"state"} - set(schema.UPDATE_KEYS)
+            assert not unknown, f"not in the LLM schema: {unknown}"
             a = BASE | ans
             pieces = re.findall(r"^\[p\d+[^\]]*\] (.*)$", prompt, re.M)
-            who = (
+            role = "addressee" if a["speaker"] == "tower" else "sender"
+            who = [{"callsign": a["callsign"], "role": role, "heard": None}] if a["callsign"] else []
+            updates = (
                 [
-                    {
-                        "callsign": a["callsign"],
-                        "role": "addressee" if a["speaker"] == "tower" else "sender",
-                        "heard": None,
-                    }
+                    {"callsign": a["callsign"], "state": a["state"], "messages": [1], "confidence": a["confidence"]}
+                    | {"reason": "r"}
+                    | {k: a.get(k) for k in schema.UPDATE_KEYS}
                 ]
-                if a["callsign"]
+                if a.get("state") and a["callsign"]
                 else []
             )
             out = {
@@ -84,10 +59,11 @@ class FakeAPI:
                     {
                         "speaker": a["speaker"],
                         "confidence": a["confidence"],
-                        "airport": {k: a[k] for k in ("runway_in_use", "wind", "qnh", "airport_ops")},
-                        "messages": [{"aircraft": who, "text": " ".join(pieces)} | {k: a[k] for k in MESSAGE_FACTS}],
+                        "airport": {k: a[k] for k in schema.AIRPORT_KEYS},
+                        "messages": [{"aircraft": who, "text": " ".join(pieces)} | {k: a[k] for k in MESSAGE_KEYS}],
                     }
-                ]
+                ],
+                "aircraft_updates": updates,
             }
         msg = SimpleNamespace(content=json.dumps(out))
         return SimpleNamespace(choices=[SimpleNamespace(message=msg)], usage=SimpleNamespace(total_tokens=1))
@@ -129,7 +105,7 @@ def test_norm_callsign():
 def test_memory_links_calls_and_prompt_carries_state(tmp_path):
     t, _ = make(tmp_path)
     api = FakeAPI(
-        {"callsign": "CSN", "intent": "inbound", "phase": "inbound", "position_point": "SFAIM", "altitude_ft": 1200},
+        {"callsign": "CSN", "intent": "inbound", "state": "inbound", "position_point": "SFAIM", "altitude_ft": 1200},
         {
             "speaker": "tower",
             "callsign": "CSN",
@@ -138,7 +114,7 @@ def test_memory_links_calls_and_prompt_carries_state(tmp_path):
             "runway": "28",
             "wind": "270/08",
         },
-        {"callsign": "CSN", "intent": "downwind", "phase": "circuit", "zone": "downwind"},
+        {"callsign": "CSN", "intent": "downwind", "state": "downwind"},
     )
     t.ingest(row(1, "צ'רלי סיירה נובמבר שפיים"), api)
     t.ingest(row(2, "סיירה נובמבר נחיתה 28"), api)
@@ -154,7 +130,7 @@ def test_memory_links_calls_and_prompt_carries_state(tmp_path):
 
 def test_state_is_rebuilt_from_log(tmp_path):
     t, cfg = make(tmp_path)
-    t.ingest(row(1, "אלפא ברבו צ'רלי"), FakeAPI({"callsign": "ABC", "position_point": "ARENA", "phase": "inbound"}))
+    t.ingest(row(1, "אלפא ברבו צ'רלי"), FakeAPI({"callsign": "ABC", "position_point": "ARENA", "state": "inbound"}))
     t2 = follow_feed(Tracker(cfg, root=tmp_path))  # fresh process, no LLM
     ac = t2.snapshot()["aircraft"][0]
     assert ac["callsign"] == "ABC" and ac["position_label"] == "Arena" and len(t2.snapshot()["feed"]) == 1
@@ -163,8 +139,8 @@ def test_state_is_rebuilt_from_log(tmp_path):
 def test_ground_aircraft_drops_stale_altitude(tmp_path):
     t, _ = make(tmp_path)
     api = FakeAPI(
-        {"callsign": "CYZ", "phase": "inbound", "altitude_ft": 2000},
-        {"callsign": "CYZ", "phase": "taxiing", "zone": "taxiway"},
+        {"callsign": "CYZ", "state": "inbound", "altitude_ft": 2000},
+        {"callsign": "CYZ", "state": "taxiing"},
     )
     t.ingest(row(1, "צ'רלי יאנקי זולו"), api)
     t.ingest(row(2, "צ'רלי יאנקי זולו הסעה"), api)
@@ -181,20 +157,20 @@ def test_general_call_creates_no_aircraft_and_ops_are_recorded(tmp_path):
 
 def test_low_confidence_is_shown_but_changes_nothing(tmp_path):
     t, _ = make(tmp_path)
-    t.ingest(row(1, "x"), FakeAPI({"callsign": "ABC", "phase": "inbound", "runway_in_use": "28", "confidence": "low"}))
+    t.ingest(row(1, "x"), FakeAPI({"callsign": "ABC", "state": "inbound", "runway_in_use": "28", "confidence": "low"}))
     s = t.snapshot()
     assert s["aircraft"] == [] and s["airport"]["runway_in_use"] is None and len(s["feed"]) == 1
 
 
 def test_blank_callsign_is_filled_from_a_clear_spelled_callsign(tmp_path):
     t, _ = make(tmp_path)
-    t.ingest(row(1, "צ'רלי וויסקי קילו עם הרוח"), FakeAPI({"callsign": None, "phase": "circuit"}))
+    t.ingest(row(1, "צ'רלי וויסקי קילו עם הרוח"), FakeAPI({"callsign": None, "state": "downwind"}))
     assert t.snapshot()["aircraft"][0]["callsign"] == "CWK"
 
 
 def test_blank_position_point_is_filled_from_an_unambiguous_spelled_point(tmp_path):
     t, _ = make(tmp_path)
-    api = FakeAPI({"callsign": "CWK", "phase": "inbound", "position_point": None})
+    api = FakeAPI({"callsign": "CWK", "state": "inbound", "position_point": None})
     t.ingest(row(1, "צ'רלי וויסקי קילו מעל בצרה"), api)
     assert t.snapshot()["aircraft"][0]["position_label"] == "Bazra"
     assert "reporting points mentioned): BAZRA" in api.prompts[0]
@@ -202,14 +178,14 @@ def test_blank_position_point_is_filled_from_an_unambiguous_spelled_point(tmp_pa
 
 def test_uncertain_mishearing_is_only_a_hint(tmp_path):
     t, _ = make(tmp_path)
-    api = FakeAPI({"callsign": "CYS", "phase": "inbound", "position_point": None})
+    api = FakeAPI({"callsign": "CYS", "state": "inbound", "position_point": None})
     t.ingest(row(1, "צ'רלי יאנקי סיירה בצהריים"), api)
     assert "uncertain" in api.prompts[0] and t.snapshot()["aircraft"][0].get("position_label") is None
 
 
 def test_standard_altitude_fills_a_blank_altitude_and_reaches_the_prompt(tmp_path):
     t, _ = make(tmp_path)
-    api = FakeAPI({"callsign": "CWK", "phase": "airborne", "altitude_ft": None})
+    api = FakeAPI({"callsign": "CWK", "state": "inbound", "altitude_ft": None})
     t.ingest(row(1, "צ'רלי וויסקי קילו שומר גובה אלף מאתיים"), api)
     assert t.snapshot()["aircraft"][0]["altitude_ft"] == 1200
     assert "standard altitudes mentioned, in feet): 1200" in api.prompts[0]
@@ -229,7 +205,7 @@ CSN = {"hex": "7394f4", "callsign": "CSN", "type": "C152", "ga": True, "alt_ft":
 def test_traffic_is_in_the_prompt_and_a_garbled_callsign_snaps_to_it(tmp_path):
     t, cfg = make(tmp_path)
     xpdr_log(tmp_path, cfg, [CWC, CSN])
-    api = FakeAPI({"callsign": "CWC", "intent": "downwind", "phase": "circuit", "zone": "downwind"})
+    api = FakeAPI({"callsign": "CWC", "intent": "downwind", "state": "downwind"})
     rec = ingest1(
         t, row(1, "יאנקי וויסקי צ'רלי עם הרוח"), api
     )  # "YWC": no local callsign starts with Y, one letter off CWC
@@ -251,9 +227,7 @@ def test_clearly_spelled_callsign_beats_the_model_and_the_roster(tmp_path):
     # the pilot clearly says CWK; the transponder only saw CWC (one letter away) and the model picks it: the words win
     t, cfg = make(tmp_path)
     xpdr_log(tmp_path, cfg, [CWC])
-    rec = ingest1(
-        t, row(1, "צ'רלי וויסקי קילו עם הרוח"), FakeAPI({"callsign": "CWC", "zone": "downwind", "phase": "circuit"})
-    )
+    rec = ingest1(t, row(1, "צ'רלי וויסקי קילו עם הרוח"), FakeAPI({"callsign": "CWC", "state": "downwind"}))
     assert rec["callsign"] == "CWK" and rec["aircraft"][0]["confirmed"] is False and "xpdr" not in rec
     by = {a["callsign"]: a for a in t.snapshot()["aircraft"]}
     assert set(by) == {"CWK", "CWC"} and by["CWK"]["heard_radio"] and not by["CWC"]["heard_radio"]
@@ -272,7 +246,7 @@ def test_clean_callsign_off_the_roster_is_a_new_aircraft_not_a_mishearing(tmp_pa
     t, cfg = make(tmp_path)
     xpdr_log(tmp_path, cfg, [CWC, CSN])
     api = FakeAPI(
-        {"callsign": "DBA", "intent": "request taxi", "phase": "taxiing", "runway_in_use": "28", "wind": "280/10"}
+        {"callsign": "DBA", "intent": "request taxi", "state": "taxiing", "runway_in_use": "28", "wind": "280/10"}
     )
     rec = ingest1(t, row(1, "דלתא ברבו אלפא מונית"), api)
     assert (
@@ -320,7 +294,7 @@ def test_roster_is_the_aircraft_list_with_the_radio_merged_in(tmp_path):
     t, cfg = make(tmp_path)
     t.clock = lambda: datetime(2026, 11, 30, 6, 1, 0, tzinfo=UTC)
     xpdr_log(tmp_path, cfg, [CWC, CSN, {"hex": "7394f9", "callsign": "CGR", "ga": True, "alt_ft": 500, "msgs": 3}])
-    t.ingest(row(1, "צ'רלי וויסקי צ'רלי עם הרוח"), FakeAPI({"callsign": "CWC", "zone": "downwind", "phase": "circuit"}))
+    t.ingest(row(1, "צ'רלי וויסקי צ'רלי עם הרוח"), FakeAPI({"callsign": "CWC", "state": "downwind"}))
     s = t.snapshot()
     by = {a["callsign"]: a for a in s["aircraft"]}
     assert s["baseline"] is True and set(by) == {"CWC", "CSN", "CGR"}  # silent aircraft are on the list too
@@ -337,7 +311,7 @@ def test_roster_is_the_aircraft_list_with_the_radio_merged_in(tmp_path):
 def test_aircraft_fade_out_after_window_without_evidence(tmp_path):
     t, cfg = make(tmp_path)
     xpdr_log(tmp_path, cfg, [CWC])
-    t.ingest(row(1, "צ'רלי וויסקי צ'רלי עם הרוח"), FakeAPI({"callsign": "CWC", "zone": "downwind"}))
+    t.ingest(row(1, "צ'רלי וויסקי צ'רלי עם הרוח"), FakeAPI({"callsign": "CWC", "state": "downwind"}))
     t.clock = lambda: datetime(2026, 11, 30, 6, 10, 0, tzinfo=UTC)
     assert [a["callsign"] for a in t.snapshot()["aircraft"]] == ["CWC"]  # 9 minutes: still on the list
     t.clock = lambda: datetime(2026, 11, 30, 6, 20, 0, tzinfo=UTC)
@@ -346,7 +320,7 @@ def test_aircraft_fade_out_after_window_without_evidence(tmp_path):
 
 def test_without_a_recent_burst_the_picture_is_radio_only(tmp_path):
     t, cfg = make(tmp_path)  # no transponder log at all
-    rec = ingest1(t, row(1, "צ'רלי סיירה נובמבר מונית"), FakeAPI({"callsign": "CSN", "phase": "taxiing"}))
+    rec = ingest1(t, row(1, "צ'רלי סיירה נובמבר מונית"), FakeAPI({"callsign": "CSN", "state": "taxiing"}))
     assert rec["callsign"] == "CSN" and rec["aircraft"][0]["match"] == "exact"
     assert [a["callsign"] for a in t.snapshot()["aircraft"]] == ["CSN"] and t.snapshot()["baseline"] is False
 
@@ -354,7 +328,7 @@ def test_without_a_recent_burst_the_picture_is_radio_only(tmp_path):
 def test_snapped_callsign_replays_the_same(tmp_path):
     t, cfg = make(tmp_path)
     xpdr_log(tmp_path, cfg, [CWC, CSN])
-    t.ingest(row(1, "יאנקי וויסקי צ'רלי עם הרוח"), FakeAPI({"callsign": "YWC", "zone": "downwind"}))
+    t.ingest(row(1, "יאנקי וויסקי צ'רלי עם הרוח"), FakeAPI({"callsign": "YWC", "state": "downwind"}))
     t2 = Tracker(cfg, root=tmp_path)  # fresh process, replays the transcript log, no LLM
     assert "CWC" in t2.aircraft and "YWC" not in t2.aircraft
 

@@ -19,8 +19,8 @@ def test_label_roundtrip_and_evaluate(tmp_path):
     api = SimpleNamespace(
         audio=SimpleNamespace(transcriptions=SimpleNamespace(create=lambda **kw: SimpleNamespace(text="אחד שתיים")))
     )
-    res = ev.evaluate(tmp_path, {"v": dict(model="m", language="he", prompt=False, prep=False)}, api)
-    assert abs(res["v"] - 0.5) < 1e-9  # clip 1 exact (0%), clip 2: one reference word, one wrong word (100%)
+    res = ev.evaluate_detail(tmp_path, {"v": dict(model="m", language="he", prompt=False, prep=None)}, api)
+    assert abs(res["v"]["wer"] - 0.5) < 1e-9  # clip 1 exact (0%), clip 2: one reference word, one wrong word (100%)
 
 
 def test_phonetic_words_equal_letters():
@@ -32,21 +32,6 @@ def test_spoken_numbers_become_digits():
     assert ev.words("אחד אפס") == ["10"] and ev.words("אלף מאתיים") == ["1200"]
     assert ev.words("שלוש מאות") == ["300"] and ev.words("מספר שתיים") == ["מספר", "2"]
     assert ev.wer("שמאלה 1200 עם הרוח 10", "שמאלה אלף מאתיים עם הרוח אחד אפס") == 0
-
-
-def test_split_on_pauses_separates_calls():
-    import numpy as np
-
-    from sdr_aviation import audio
-
-    sr = 16000
-    rng = np.random.default_rng(0)
-    noise = lambda s: (rng.standard_normal(int(sr * s)) * 0.002).astype(np.float32)
-    voice = lambda s: (0.2 * np.sin(2 * np.pi * 500 * np.arange(int(sr * s)) / sr)).astype(np.float32) + noise(s)
-    x = np.concatenate([noise(0.5), voice(1.5), noise(1.0), voice(1.2), noise(0.5)])
-    parts = audio.split_on_pauses(x, sr, gap_s=0.5)
-    assert len(parts) == 2 and 1.5 < len(parts[0]) / sr < 2.2
-    assert len(audio.split_on_pauses(x[: int(sr * 0.05)], sr)) == 1  # too short to split
 
 
 def test_demod_variants_use_saved_iq_and_skip_clips_without_it(tmp_path):
@@ -70,10 +55,10 @@ def test_demod_variants_use_saved_iq_and_skip_clips_without_it(tmp_path):
         return SimpleNamespace(text="אחד")
 
     api = SimpleNamespace(audio=SimpleNamespace(transcriptions=SimpleNamespace(create=create)))
-    res = ev.evaluate(
-        tmp_path, {"d": dict(model="m", language="he", prompt=False, prep=False, demod=dict(afc=True))}, api
+    res = ev.evaluate_detail(
+        tmp_path, {"d": dict(model="m", language="he", prompt=False, prep=None, demod=dict(afc=True))}, api
     )
-    assert res["d"] == 0 and seen == [b"RIFF"] and ev.labels_with_iq(tmp_path) == 1
+    assert res["d"]["wer"] == 0 and seen == [b"RIFF"] and ev.labels_with_iq(tmp_path) == 1
 
 
 def test_callsign_recall():
@@ -90,14 +75,10 @@ def test_xpdr_variants_only_score_clips_with_traffic(tmp_path, monkeypatch):
     monkeypatch.setattr(
         ev,
         "load_labels",
-        lambda path=None: (
-            ev.load_labels.__wrapped__(path)
-            if False
-            else {
-                "a": {"id": "a", "audio": "data/audio/2026-12-01/090100.wav", "text": "CSN"},
-                "b": {"id": "b", "audio": "data/audio/2026-12-01/150000.wav", "text": "CSN"},
-            }
-        ),
+        lambda path=None: {
+            "a": {"id": "a", "audio": "data/audio/2026-12-01/090100.wav", "text": "CSN"},
+            "b": {"id": "b", "audio": "data/audio/2026-12-01/150000.wav", "text": "CSN"},
+        },
     )
     transponder.log_burst(
         {"ts": "2026-12-01T09:00:30+00:00", "aircraft": [{"hex": "x", "callsign": "CSN", "ga": True}]}, cfg, tmp_path
@@ -120,3 +101,18 @@ def test_clip_ts_from_path():
     from pathlib import Path
 
     assert ev.clip_ts(Path("data/audio/2026-11-30/064339.wav")).isoformat() == "2026-11-30T06:43:39+00:00"
+
+
+def test_gpt_transcribe_variant_uses_its_own_api_shape(tmp_path):
+    wav = tmp_path / "c.wav"
+    wav.write_bytes(b"RIFF")
+    seen = {}
+
+    def create(file, **kw):
+        seen.update(kw)
+        return SimpleNamespace(text="x")
+
+    api = SimpleNamespace(audio=SimpleNamespace(transcriptions=SimpleNamespace(create=create)))
+    ev.run_variant(wav, ev.VARIANTS["gpt-transcribe"], api, tmp_path)
+    assert seen["model"] == "gpt-transcribe" and seen["languages"] == ["he", "en"] and "language" not in seen
+    assert "צ'רלי" in seen["keywords"] and seen["prompt"] == ev.GPT_TRANSCRIBE_CONTEXT

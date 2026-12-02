@@ -29,8 +29,6 @@ from .config import ROOT
 REGISTRY_PATH = ROOT / "data/reference/4x_aircraft.json"
 DB_URL = "https://raw.githubusercontent.com/wiedehopf/tar1090-db/csv/aircraft.csv.gz"
 IL_BLOCK = (0x738000, 0x73FFFF)  # ICAO 24-bit addresses allocated to Israel (4X-)
-FIELD_ELEV_FT = 121  # LLHZ
-NEAR_FIELD_FT = 300  # a Mode S altitude below this is "at field level" (no squat switch on most GA)
 GROUND_ALT_FT = 250  # at or below this and not climbing/descending: on the ground
 _REG = re.compile(r"^4X-([A-Z]{3})$")
 _FLIGHT = re.compile(r"^4X([A-Z]{3})$")

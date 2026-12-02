@@ -17,14 +17,13 @@ class Radio:
     ppm: int
     device: int
     sample_rate: int
-    backend: str = "iq"  # "iq": own AM demod from raw samples; "rtl_fm": rtl_fm's AM
     iq_rate: int = 240_000
     channel_hz: float = 6_500
     tune_offset_hz: float = 0  # tune the dongle this far below the target (keeps the channel off the DC spike)
 
 
 def load(path: Path | None = None) -> dict:
-    """Read config.toml (or the file named by $SDR_CONFIG, e.g. to switch to local backends)."""
+    """Read config.toml (or the file named by $SDR_CONFIG)."""
     with open(path or os.environ.get("SDR_CONFIG") or ROOT / "config.toml", "rb") as f:
         return tomllib.load(f)
 

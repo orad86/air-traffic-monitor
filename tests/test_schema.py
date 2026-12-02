@@ -138,7 +138,6 @@ def test_flat_records_one_per_message_airport_facts_once_per_burst():
         and r3["duration_s"] == 3.0
         and r3["clip"] == DOC["clip"]
     )
-    assert sc.clip_of(r2["id"]) == DOC["clip"] and sc.clip_of(DOC["clip"]) == DOC["clip"]
 
 
 def test_an_update_rides_on_a_message_of_its_own_aircraft():
@@ -154,20 +153,3 @@ def test_primary_is_sender_then_first_addressee_never_mentioned():
     assert sc.primary([A("X", "mentioned"), A("Y", "addressee"), A("Z", "sender")])["callsign"] == "Z"
     assert sc.primary([A("X", "mentioned"), A("Y", "addressee")])["callsign"] == "Y"
     assert sc.primary([A("X", "mentioned"), A(None, "addressee")]) is None
-
-
-def test_validate():
-    assert sc.validate(DOC) == []
-    bad = {
-        **DOC,
-        "schema_version": 9,
-        "transmissions": [
-            {
-                "n": 1,
-                "speaker": "pilot",
-                "messages": [{"aircraft": [{"callsign": "X", "role": "boss", "match": "maybe"}], "text": "t"}],
-            }
-        ],
-    }
-    problems = sc.validate(bad)
-    assert len(problems) == 4 and any("role" in p for p in problems) and any("speaker" in p for p in problems)

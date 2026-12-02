@@ -13,7 +13,7 @@ with a different instruction each. So the data is three levels, not one record p
                         "airport": {"runway_in_use", "wind", "qnh", "airport_ops"},
                         "messages": [{"aircraft": [{"callsign": "CWC", "role": "addressee", "heard": "...",
                                                      "match": "exact", "xpdr": {...}}],
-                                      "text": "...", "intent": ..., "phase": ..., ...}]}]}
+                                      "text": "...", "intent": ..., "summary_en": ..., "position_point": ...}]}]}
 
 Besides the transcript, a document carries `aircraft_updates`: one state proposal per aircraft the clip concerns
 (see aircraft.py), each naming the messages that are its evidence:
@@ -35,30 +35,10 @@ from datetime import datetime, timedelta
 SCHEMA_VERSION = 1
 SPEAKERS = ("tower", "aircraft", "unknown")
 ROLES = ("sender", "addressee", "mentioned")
-MATCHES = (
-    "exact",
-    "short_form",
-    "snapped",
-    "context",
-    "none",
-)  # context: the words spell no callsign, linked to a known aircraft by context
-FACT_KEYS = (
-    "reply_to",
-    "intent",
-    "summary_en",
-    "phase",
-    "zone",
-    "position_point",
-    "runway",
-    "circuit_side",
-    "distance_nm",
-    "altitude_ft",
-    "origin",
-    "destination",
-    "aircraft_type",
-    "position_note",
-)  # per message (old rows, pre aircraft states)
-MESSAGE_KEYS = ("reply_to", "intent", "summary_en")  # per message now: what was said
+# aircraft[].match (set by picture.Tracker._resolve_aircraft): exact | short_form | snapped (one letter off a known
+# aircraft) | context (the words spell no callsign, linked by context) | none
+MESSAGE_KEYS = ("reply_to", "intent", "summary_en")  # per message: what was said (from the model)
+WORD_FACT_KEYS = ("position_point", "altitude_ft")  # per message: filled from the words by code (picture._finish)
 UPDATE_KEYS = (
     "runway",
     "clearance",
@@ -139,13 +119,8 @@ def message_id(clip: str, n: int, m: int) -> str:
     return f"{clip}.{n}.{m}"
 
 
-def clip_of(rid: str) -> str:
-    """The clip id of a message id (or of a clip id itself)."""
-    return rid.split(".")[0]
-
-
 def flat_records(doc: dict) -> list[dict]:
-    """One record per message: the shape the tracker applies and the feed shows (also the shape of old picture rows).
+    """One record per message: the shape the tracker applies and the feed shows.
     Airport facts go on the first message of their transmission only, so they are applied once per burst. Each aircraft
     state update rides on the record of the last message that is its evidence and concerns that aircraft (`updates`),
     so a replay applies it at the right moment and the aircraft is marked as heard."""
@@ -172,7 +147,7 @@ def flat_records(doc: dict) -> list[dict]:
                 "aircraft": m["aircraft"],
                 "callsign": pr["callsign"] if pr else None,
             }
-            rec |= {k: m.get(k) for k in FACT_KEYS}
+            rec |= {k: m.get(k) for k in (*MESSAGE_KEYS, *WORD_FACT_KEYS)}
             rec |= {k: (t.get("airport") or {}).get(k) if m_i == 1 else None for k in AIRPORT_KEYS}
             if pr and pr.get("xpdr"):
                 rec["xpdr"] = pr["xpdr"]
@@ -220,30 +195,3 @@ def state_updates(docs: list[dict]) -> list[dict]:
                     }
                 )
     return out
-
-
-def validate(doc: dict) -> list[str]:
-    """Problems found in a transcript document (empty list = valid). Used by tests and when reading logs."""
-    bad = []
-    if doc.get("schema_version") != SCHEMA_VERSION:
-        bad.append(f"schema_version {doc.get('schema_version')!r}")
-    for k in ("clip", "ts_utc", "ts_local", "duration_s", "audio", "transmissions"):
-        if k not in doc:
-            bad.append(f"missing {k}")
-    from . import aircraft as _aircraft
-
-    for u in doc.get("aircraft_updates", []):
-        if u.get("state") not in _aircraft.STATES:
-            bad.append(f"update {u.get('callsign')}: state {u.get('state')!r}")
-    for t in doc.get("transmissions", []):
-        if t.get("speaker") not in SPEAKERS:
-            bad.append(f"transmission {t.get('n')}: speaker {t.get('speaker')!r}")
-        if not t.get("messages"):
-            bad.append(f"transmission {t.get('n')}: no messages")
-        for m in t.get("messages", []):
-            for a in m.get("aircraft", []):
-                if a.get("role") not in ROLES:
-                    bad.append(f"transmission {t.get('n')}: role {a.get('role')!r}")
-                if a.get("match") not in MATCHES:
-                    bad.append(f"transmission {t.get('n')}: match {a.get('match')!r}")
-    return bad

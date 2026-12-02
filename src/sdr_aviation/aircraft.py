@@ -195,41 +195,6 @@ def uncertainty_m(state: str | None, age_s: float) -> float:
     return min(8000.0, 400 + 45 * age)
 
 
-def from_legacy(phase: str | None, zone: str | None) -> str | None:
-    """A state from the old per-message facts (phase + zone), for rows written before aircraft states existed."""
-    by_zone = {
-        "apron": "parked",
-        "taxiway": "taxiing",
-        "holding_point": "holding",
-        "runway": "lined_up",
-        "departure": "climbing",
-        "crosswind": "crosswind",
-        "downwind": "downwind",
-        "base": "base",
-        "final": "final",
-        "inbound": "inbound",
-        "outbound": "outbound",
-        "overhead": "overhead",
-    }
-    by_phase = {
-        "parked": "parked",
-        "taxiing": "taxiing",
-        "holding": "holding",
-        "takeoff": "taking_off",
-        "departing": "climbing",
-        "inbound": "inbound",
-        "landing": "landing",
-        "airborne": "level",
-    }
-    if phase == "circuit":
-        return by_zone.get(zone or "") if (zone or "") in ("crosswind", "downwind", "base", "final") else "overhead"
-    if phase == "landing" and zone == "final":
-        return "final"
-    if phase == "takeoff" and zone in ("runway", None):
-        return "taking_off"
-    return by_phase.get(phase or "") if phase in by_phase and phase != "unknown" else by_zone.get(zone or "")
-
-
 def infer(state: str | None, status: str | None, trend: str | None) -> tuple[str | None, str | None]:
     """Between messages the transponder keeps talking: (state, why) when it contradicts the stored state, else (state, None).
     Said taxiing/holding but the transponder is airborne: it took off (climbing if it is climbing, else level). Said it was
@@ -338,11 +303,9 @@ def sequenced_behind(text: str) -> str | None:
 _CIRCUIT_ORDER = ("downwind", "base", "final", "landing")
 
 
-def behind(leg: str, state: str | None = None) -> str | None:
-    """The leg an aircraft sequenced behind traffic on `leg` is on (one leg back). With `state`: the correction for a
-    proposed state, or None when it is fine (an aircraft behind traffic on base is not on base, final or landing)."""
-    if state is None:
-        return _BEHIND.get(leg, leg)
+def behind(leg: str, state: str) -> str | None:
+    """The correction for a proposed state of an aircraft sequenced behind traffic on `leg` (one leg back), or None
+    when it is fine (an aircraft behind traffic on base is not on base, final or landing)."""
     if state in _CIRCUIT_ORDER and leg in _CIRCUIT_ORDER and _CIRCUIT_ORDER.index(state) >= _CIRCUIT_ORDER.index(leg):
         return _BEHIND[leg] if _BEHIND[leg] != state else None
     return None

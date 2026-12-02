@@ -94,27 +94,6 @@ def test_uncertainty_grows_with_time_and_is_capped():
     assert ac.uncertainty_m("downwind", -5) == ac.uncertainty_m("downwind", 0)
 
 
-def test_from_legacy_phase_and_zone():
-    f = ac.from_legacy
-    assert (
-        f("taxiing", "taxiway") == "taxiing"
-        and f("holding", "holding_point") == "holding"
-        and f("takeoff", "runway") == "taking_off"
-    )
-    assert (
-        f("circuit", "downwind") == "downwind" and f("circuit", None) == "overhead" and f("landing", "final") == "final"
-    )
-    assert (
-        f("landing", None) == "landing" and f("departing", "departure") == "climbing" and f("airborne", None) == "level"
-    )
-    assert (
-        f(None, "base") == "base"
-        and f("unknown", None) is None
-        and f(None, None) is None
-        and f("inbound", "inbound") == "inbound"
-    )
-
-
 def test_infer_between_messages_from_the_transponder():
     assert ac.infer("holding", "airborne", "climbing") == ("climbing", "transponder says airborne")
     assert ac.infer("taxiing", "airborne", None) == ("level", "transponder says airborne")
@@ -220,7 +199,6 @@ def test_sequenced_behind_finds_the_leg_of_the_traffic_ahead():
     assert f("צ'רלי סיירה נובמבר, משוחררים, מספר 3, לפניך אמצעי עם הרוח מלאה.") == "downwind"
     assert f("צ'רלי דלתא ג'ולייט, פיינל, אחד אפס") is None  # a pilot's own report: no sequence
     assert f("CWC report base") is None and f("") is None and f(None) is None
-    assert ac.behind("final") == "base" and ac.behind("base") == "downwind" and ac.behind("downwind") == "downwind"
     assert ac.behind("base", "final") == "downwind"  # CDJ: "number two, traffic on base" and the model said final
     assert (
         ac.behind("final", "final") == "base"

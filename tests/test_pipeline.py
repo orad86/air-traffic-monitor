@@ -83,7 +83,7 @@ def test_usage_today_counts_todays_calls_and_reads_only_new_lines(tmp_path, monk
 
 def test_worker_finishes_the_queue_on_close(monkeypatch):
     seen = []
-    monkeypatch.setattr(pipeline, "process_entry", lambda e, cfg, context=None: {"text": "", **e})
+    monkeypatch.setattr(pipeline, "process_entry", lambda e, cfg, hints=None: {"text": "", **e})
     w = pipeline.Worker({}, on_result=seen.append)
     for i in range(3):
         w.submit({"id": i})
