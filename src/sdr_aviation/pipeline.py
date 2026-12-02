@@ -60,8 +60,8 @@ class Worker:
                 row = process_entry(entry, self.cfg, hints=hints)
                 self.on_result(row)
                 if self.tracker and row["text"]:
-                    for rec in self.tracker.ingest(row):  # one record per message of the clip
-                        self.on_result(rec | {"_analysed": True})
+                    for record in self.tracker.ingest(row):  # one record per message of the clip
+                        self.on_result(record | {"_analysed": True})
             except Exception as err:  # keep the worker alive on API/network errors
                 self.on_error(entry, err)
 

@@ -48,10 +48,10 @@ class SimClock:
             if self.paused:  # resuming a running clock must not move it back to where it was last paused
                 self._t0, self.paused = self._real(), False
 
-    def jump_to(self, t: datetime) -> None:
+    def jump_to(self, moment: datetime) -> None:
         with self._lock:
-            if t > self._now():  # never go backwards
-                self._base, self._t0 = t, self._real()
+            if moment > self._now():  # never go backwards
+                self._base, self._t0 = moment, self._real()
 
 
 def load_records(cfg: dict, root: Path = ROOT, day: str | None = None, fresh: bool = False) -> list[dict]:
@@ -68,15 +68,15 @@ def load_records(cfg: dict, root: Path = ROOT, day: str | None = None, fresh: bo
 
 def from_local(records: list[dict], hhmm: str) -> list[dict]:
     """The records that start at or after hh:mm (local time) of the first record's day: replay from that moment on."""
-    h, m = map(int, hhmm.split(":"))
-    cutoff = datetime.fromisoformat(records[0]["ts_local"]).replace(hour=h, minute=m, second=0, microsecond=0)
+    hours, minutes = map(int, hhmm.split(":"))
+    cutoff = datetime.fromisoformat(records[0]["ts_local"]).replace(hour=hours, minute=minutes, second=0, microsecond=0)
     return [r for r in records if datetime.fromisoformat(r["ts_utc"]) >= cutoff]
 
 
 def until_local(records: list[dict], hhmm: str) -> list[dict]:
     """The records that have arrived by hh:mm (local time) of the first record's day: replay up to that moment and stop."""
-    h, m = map(int, hhmm.split(":"))
-    cutoff = datetime.fromisoformat(records[0]["ts_local"]).replace(hour=h, minute=m, second=0, microsecond=0)
+    hours, minutes = map(int, hhmm.split(":"))
+    cutoff = datetime.fromisoformat(records[0]["ts_local"]).replace(hour=hours, minute=minutes, second=0, microsecond=0)
     return [r for r in records if arrival(r) <= cutoff]
 
 
@@ -94,24 +94,24 @@ def retranscribing_apply(tracker, records: list[dict], cfg: dict, transcribe_fn,
     pool = ThreadPoolExecutor(workers)
     futures = {r["id"]: pool.submit(transcribe_fn, ROOT / r["audio"], cfg) for r in records}
 
-    def apply(rec: dict) -> dict | None:
+    def apply(record: dict) -> dict | None:
         try:
-            res = futures[rec["id"]].result()
+            res = futures[record["id"]].result()
             text, extra = res if isinstance(res, tuple) else (res, {})  # transcribe_clip: (text, extra)
         except Exception as err:  # a failed API call must not stop the replay
-            log(f"   transcription failed for {rec['audio']}: {err}")
+            log(f"   transcription failed for {record['audio']}: {err}")
             return None
         if text:
-            return tracker.ingest(rec | {"text": text} | extra)  # a list: one record per message
+            return tracker.ingest(record | {"text": text} | extra)  # a list: one record per message
         return None
 
     apply.pool = pool
     return apply
 
 
-def arrival(rec: dict) -> datetime:
+def arrival(record: dict) -> datetime:
     """When a call 'arrives' on screen: the end of the recording."""
-    return datetime.fromisoformat(rec["ts_utc"]) + timedelta(seconds=rec.get("duration_s") or 0)
+    return datetime.fromisoformat(record["ts_utc"]) + timedelta(seconds=record.get("duration_s") or 0)
 
 
 class Replay:
@@ -205,15 +205,15 @@ class Replay:
         with self._lock:
             self.clock.pause()
             self._preparing = [0, len(self.records)]
-        for i, rec in enumerate(self.records, 1):
+        for i, record in enumerate(self.records, 1):
             if self._stopped():
                 break
             try:
-                res = apply_fn(rec)
+                res = apply_fn(record)
             except Exception as err:  # one failed clip must not stop the replay
-                log(f"   analysis failed for {rec.get('id')}: {err}")
+                log(f"   analysis failed for {record.get('id')}: {err}")
                 res = None
-            self._cache[rec["id"]] = (
+            self._cache[record["id"]] = (
                 [res] if isinstance(res, dict) else res if isinstance(res, list) else []
             )  # failed/empty: apply nothing
             self._preparing[0] = i
@@ -223,16 +223,16 @@ class Replay:
             self._new_clock()
 
     # ---- playback ---------------------------------------------------------
-    def _play_one(self, rec: dict) -> None:
-        if rec["id"] in self._cache:
-            for r in self._cache[rec["id"]]:
-                self.tracker.apply(r)
+    def _play_one(self, record: dict) -> None:
+        if record["id"] in self._cache:
+            for message in self._cache[record["id"]]:
+                self.tracker.apply(message)
             return
         with self._lock:  # analysing a clip (transcription + LLM) takes real seconds: simulated time must
             self._busy = True  # stand still meanwhile, or the roster, ages and fading race ahead of the radio
             self.clock.pause()
         try:
-            result = self._apply_fn(rec)
+            result = self._apply_fn(record)
         finally:
             with self._lock:
                 self._busy = False
@@ -241,7 +241,7 @@ class Replay:
         if isinstance(result, dict):  # one record, or a list: one per message of a clip
             result = [result]
         if isinstance(result, list):
-            self._cache[rec["id"]] = result
+            self._cache[record["id"]] = result
 
     def _stopped(self) -> bool:
         return self._stop is not None and self._stop.is_set()
@@ -263,27 +263,27 @@ class Replay:
                     break
                 self._sleep(0.1)
                 continue
-            rec = self.records[self.index]
-            t = arrival(rec)
+            record = self.records[self.index]
+            at = arrival(record)
             while not (self._restart or self._stopped()):
                 if self._next:
                     break
                 if self.clock.paused:
                     self._sleep(0.05)
                     continue
-                wait = (t - self.clock.now()).total_seconds() / self.clock.speed
+                wait = (at - self.clock.now()).total_seconds() / self.clock.speed
                 if wait <= 0:
                     break
                 if wait > self.idle_cap_s:  # skip the idle part of a long quiet stretch
-                    self.clock.jump_to(t - timedelta(seconds=self.idle_cap_s * self.clock.speed))
+                    self.clock.jump_to(at - timedelta(seconds=self.idle_cap_s * self.clock.speed))
                     continue
                 self._sleep(min(0.05, wait))
             if self._restart or self._stopped():
                 continue
             with self._lock:
-                self.clock.jump_to(t)
+                self.clock.jump_to(at)
                 self._next = False
-            self._play_one(rec)
+            self._play_one(record)
             self.index += 1
         return self.index
 

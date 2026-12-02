@@ -13,9 +13,9 @@ import numpy as np
 from .config import Radio
 
 
-def center_hz(r: Radio) -> int:
+def center_hz(radio: Radio) -> int:
     """Where the dongle is tuned: tune_offset_hz below the target, so the channel sits away from the DC spike."""
-    return round(r.frequency_mhz * 1e6 - r.tune_offset_hz)
+    return round(radio.frequency_mhz * 1e6 - radio.tune_offset_hz)
 
 
 def require_exe(*names: str, install: str) -> str:
@@ -45,22 +45,22 @@ def spawned(cmd: list[str], stdout=subprocess.DEVNULL, popen=subprocess.Popen) -
             proc.wait()
 
 
-def rtl_sdr_cmd(r: Radio) -> list[str]:
+def rtl_sdr_cmd(radio: Radio) -> list[str]:
     """The rtl_sdr command line that writes raw 8-bit IQ to stdout."""
     exe = require_exe("rtl_sdr", install="brew install librtlsdr")
-    cmd = [exe, "-d", str(r.device), "-f", str(center_hz(r)), "-s", str(r.iq_rate), "-p", str(r.ppm)]
-    if r.gain:
-        cmd += ["-g", str(r.gain)]
+    cmd = [exe, "-d", str(radio.device), "-f", str(center_hz(radio)), "-s", str(radio.iq_rate), "-p", str(radio.ppm)]
+    if radio.gain:
+        cmd += ["-g", str(radio.gain)]
     return cmd + ["-"]
 
 
-def stream_demod(r: Radio, block_s: float = 0.1) -> Iterator[tuple[np.ndarray, float, bytes]]:
+def stream_demod(radio: Radio, block_s: float = 0.1) -> Iterator[tuple[np.ndarray, float, bytes]]:
     """Yield (audio block float32 at r.sample_rate, RF channel power dBFS, the raw IQ bytes) until stopped."""
     from .iq import AmDemod
 
-    cmd = rtl_sdr_cmd(r)
-    demod = AmDemod(r.iq_rate, r.sample_rate, r.channel_hz, shift_hz=r.tune_offset_hz)
-    n = int(r.iq_rate * block_s) * 2
+    cmd = rtl_sdr_cmd(radio)
+    demod = AmDemod(radio.iq_rate, radio.sample_rate, radio.channel_hz, shift_hz=radio.tune_offset_hz)
+    n = int(radio.iq_rate * block_s) * 2
     with spawned(cmd, stdout=subprocess.PIPE) as proc:
         while True:
             raw = proc.stdout.read(n)

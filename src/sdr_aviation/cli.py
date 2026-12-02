@@ -11,6 +11,7 @@ from . import config, radio, storage
 from .iq import DEMOD_DEFAULTS as DEMOD
 
 app = typer.Typer(help="RTL-SDR aviation monitor (LLHZ 125.6).", no_args_is_help=True)
+CLEAR_CARRIER_DB = 20  # iq-info: only carriers at least this strong count for the suggested ppm
 
 
 @app.callback()
@@ -35,15 +36,15 @@ def calibrate(seconds: int = typer.Option(60, help="How long to run")) -> None:
             break
 
 
-def _echo_traffic(rec: dict) -> None:
+def _echo_traffic(burst: dict) -> None:
     from . import transponder
 
-    if rec.get("error"):
-        typer.echo(f"   transponder burst failed: {rec['error']}", err=True)
+    if burst.get("error"):
+        typer.echo(f"   transponder burst failed: {burst['error']}", err=True)
     else:
         typer.echo(
-            f"   1090 MHz: {len(rec['aircraft'])} aircraft"
-            + ("  " + "; ".join(transponder.describe(a) for a in rec["aircraft"][:5]) if rec["aircraft"] else "")
+            f"   1090 MHz: {len(burst['aircraft'])} aircraft"
+            + ("  " + "; ".join(transponder.describe(a) for a in burst["aircraft"][:5]) if burst["aircraft"] else "")
         )
 
 
@@ -56,10 +57,10 @@ def xpdr_scan(seconds: float = typer.Option(0, help="Dwell on 1090 MHz (0 = [tra
     if seconds:
         cfg["transponder"]["dwell_s"] = seconds
     typer.echo(f"Listening on 1090 MHz for {cfg['transponder']['dwell_s']}s (gain {cfg['transponder']['gain']})...")
-    rec = transponder.scan(cfg)
+    burst = transponder.scan(cfg)
     reg = transponder.load_registry()
-    typer.echo(f"{len(rec['aircraft'])} relevant aircraft ({len(reg)} 4X registrations known)")
-    for a in rec["aircraft"]:
+    typer.echo(f"{len(burst['aircraft'])} relevant aircraft ({len(reg)} 4X registrations known)")
+    for a in burst["aircraft"]:
         typer.echo(
             f"  {a['hex']}  {transponder.describe(a)}  [{a.get('msgs', '?')} msgs, rssi {a.get('rssi', '?')}]"
             + (f"  reg {a['reg']}" if a.get("reg") else "")
@@ -161,13 +162,13 @@ def _clip(arg: str):
     return wav, wav.with_suffix(".cu8")
 
 
-def _rf(e: dict) -> str:
-    rf = e.get("rf") or {}
+def _rf(entry: dict) -> str:
+    rf = entry.get("rf") or {}
     if "carrier_offset_hz" not in rf:
         return ""
     return (
         f"   rf: carrier {rf['carrier_offset_hz']:+.0f} Hz (+{rf['carrier_db']:.0f} dB)  mod {rf['mod_depth_rms']:.2f}  "
-        f"adc {rf['adc_rms_lsb']:.1f} lsb  clip {rf['adc_clip_pct']:.2f}%  wav {e['audio_rms_db']:.0f} dB"
+        f"adc {rf['adc_rms_lsb']:.1f} lsb  clip {rf['adc_clip_pct']:.2f}%  wav {entry['audio_rms_db']:.0f} dB"
     )
 
 
@@ -187,24 +188,24 @@ def iq_info(
     if clips:
         paths = [_clip(c)[1] for c in clips]
     else:
-        d = day or datetime.now(UTC).strftime("%Y-%m-%d")
-        paths = sorted((config.ROOT / cfg["storage"]["audio_dir"] / d).glob("*.cu8"))
+        utc_day = day or datetime.now(UTC).strftime("%Y-%m-%d")
+        paths = sorted((config.ROOT / cfg["storage"]["audio_dir"] / utc_day).glob("*.cu8"))
     ppms = []
     typer.echo(f"{'clip':10} {'dur':>5} {'carrier Hz':>10} {'dB':>4} {'ppm':>6} {'mod':>5} {'adc lsb':>7} {'clip%':>6}")
-    for p in paths:
-        if not p.exists():
-            typer.echo(f"{p.stem:10} no IQ saved")
+    for path in paths:
+        if not path.exists():
+            typer.echo(f"{path.stem:10} no IQ saved")
             continue
-        meta = sidecar(p)
-        raw = p.read_bytes()
-        m = analyze(raw, meta)
-        if "carrier_offset_hz" not in m:
+        meta = sidecar(path)
+        raw = path.read_bytes()
+        metrics = analyze(raw, meta)
+        if "carrier_offset_hz" not in metrics:
             continue
-        if m["carrier_db"] >= 20:  # only trust clearly visible carriers for the ppm estimate
-            ppms.append(m["ppm_suggest"])
+        if metrics["carrier_db"] >= CLEAR_CARRIER_DB:  # only trust clearly visible carriers for the ppm estimate
+            ppms.append(metrics["ppm_suggest"])
         typer.echo(
-            f"{p.stem:10} {len(raw) / 2 / meta['rate']:5.1f} {m['carrier_offset_hz']:+10.0f} {m['carrier_db']:4.0f} "
-            f"{m['ppm_suggest']:6.1f} {m['mod_depth_rms']:5.2f} {m['adc_rms_lsb']:7.1f} {m['adc_clip_pct']:6.2f}"
+            f"{path.stem:10} {len(raw) / 2 / meta['rate']:5.1f} {metrics['carrier_offset_hz']:+10.0f} {metrics['carrier_db']:4.0f} "
+            f"{metrics['ppm_suggest']:6.1f} {metrics['mod_depth_rms']:5.2f} {metrics['adc_rms_lsb']:7.1f} {metrics['adc_clip_pct']:6.2f}"
         )
     if ppms:
         typer.echo(
@@ -252,7 +253,7 @@ def redemod(
         or "baseline"
     )
     dest = Path(out) if out else wav.with_name(f"{wav.stem}.{tag}.wav")
-    x = demod_clip(
+    samples = demod_clip(
         cu8.read_bytes(),
         sidecar(cu8),
         16_000,
@@ -262,7 +263,7 @@ def redemod(
         voice_band=band,
         carrier_tau_s=agc_tau,
     )
-    write_wav(dest, x, 16_000)
+    write_wav(dest, samples, 16_000)
     typer.echo(f"Wrote {dest}")
     if play:
         for f in (wav, dest):
@@ -286,29 +287,29 @@ def transcribe_log() -> None:
     cfg = config.load()
     todo = pending(cfg)
     typer.echo(f"{len(todo)} transmission(s) to transcribe")
-    for e in todo:
-        row = process_entry(e, cfg)
+    for entry in todo:
+        row = process_entry(entry, cfg)
         typer.echo(f"{row['ts_local'][11:19]}  {row['text']}")
 
 
-def _fmt(rec: dict) -> str:
+def _fmt(record: dict) -> str:
     """One analysed message for the terminal: who, the English summary, and the state updates it carried."""
-    who = rec["speaker"] + (f" {rec['callsign']}" if rec.get("callsign") else "")
+    who = record["speaker"] + (f" {record['callsign']}" if record.get("callsign") else "")
     states = [
         f"{u['callsign']} -> {u['state']}" + (f" ({u['clearance']})" if u.get("clearance") else "")
-        for u in rec.get("updates") or []
+        for u in record.get("updates") or []
     ]
     return (
-        f"   [{who}] {rec['summary_en']}"
+        f"   [{who}] {record['summary_en']}"
         + (f"  [{'; '.join(states)}]" if states else "")
-        + (f"  [RWY IN USE {rec['runway_in_use']}]" if rec.get("runway_in_use") else "")
+        + (f"  [RWY IN USE {record['runway_in_use']}]" if record.get("runway_in_use") else "")
     )
 
 
-def _echo_entry(e: dict) -> None:
+def _echo_entry(entry: dict) -> None:
     typer.echo(
-        f"{e['ts_local']}  {e['duration_s']:5.1f}s  +{e['peak_db'] - e['floor_db']:.0f} dB  {e['audio']}"
-        + ("\n" + _rf(e) if _rf(e) else "")
+        f"{entry['ts_local']}  {entry['duration_s']:5.1f}s  +{entry['peak_db'] - entry['floor_db']:.0f} dB  {entry['audio']}"
+        + ("\n" + _rf(entry) if _rf(entry) else "")
     )
 
 
@@ -331,8 +332,8 @@ def analyze_log(
     tracker = Tracker(cfg)
     for row in todo:
         typer.echo(f"{row['ts_local'][11:19]}  {row['text']}")
-        for r in tracker.ingest(row):
-            typer.echo(_fmt(r))
+        for record in tracker.ingest(row):
+            typer.echo(_fmt(record))
 
 
 @app.command("state-check")
@@ -350,8 +351,10 @@ def state_check(
     ups = schema.state_updates(docs)
     bad = aircraft.check_updates(ups)
     typer.echo(f"{len(docs)} clip(s), {len(ups)} state update(s), {len(bad)} impossible transition(s)")
-    for b in bad:
-        typer.echo(f"  {datetime.fromtimestamp(b['ts'], UTC):%Y-%m-%d %H:%M:%S}  {b['callsign']}: {b['why']}")
+    for problem in bad:
+        typer.echo(
+            f"  {datetime.fromtimestamp(problem['ts'], UTC):%Y-%m-%d %H:%M:%S}  {problem['callsign']}: {problem['why']}"
+        )
 
 
 def _server(tracker, host: str, port: int, replay=None):
@@ -448,8 +451,8 @@ def run(
     cfg = config.load()
     tracker = Tracker(cfg) if analyse else None
 
-    def on_result(rec: dict) -> None:
-        typer.echo(_fmt(rec) if rec.get("_analysed") else f"   {rec['ts_local'][11:19]}  {rec['text']}")
+    def on_result(record: dict) -> None:
+        typer.echo(_fmt(record) if record.get("_analysed") else f"   {record['ts_local'][11:19]}  {record['text']}")
 
     worker = (
         Worker(

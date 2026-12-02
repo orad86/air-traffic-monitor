@@ -30,6 +30,8 @@ REGISTRY_PATH = ROOT / "data/reference/4x_aircraft.json"
 DB_URL = "https://raw.githubusercontent.com/wiedehopf/tar1090-db/csv/aircraft.csv.gz"
 IL_BLOCK = (0x738000, 0x73FFFF)  # ICAO 24-bit addresses allocated to Israel (4X-)
 GROUND_ALT_FT = 250  # at or below this and not climbing/descending: on the ground
+EARTH_RADIUS_NM = 3440.065
+REGISTRY_TIMEOUT_S = 120  # downloading the aircraft database
 _REG = re.compile(r"^4X-([A-Z]{3})$")
 _FLIGHT = re.compile(r"^4X([A-Z]{3})$")
 _AIRLINE_CALL = re.compile(r"^[A-Z]{3}\d")  # ELY221, ISR047: commercial flight, not LLHZ traffic
@@ -58,9 +60,9 @@ def update_registry(path: Path = REGISTRY_PATH, fetch=None) -> int:
         import httpx
 
         def fetch() -> bytes:
-            r = httpx.get(DB_URL, timeout=120, follow_redirects=True)
-            r.raise_for_status()
-            return r.content
+            response = httpx.get(DB_URL, timeout=REGISTRY_TIMEOUT_S, follow_redirects=True)
+            response.raise_for_status()
+            return response.content
 
     new = build_registry(fetch())
     manual = {h: v for h, v in _read_registry(path).items() if v.get("manual")}
@@ -86,32 +88,32 @@ def load_registry(path: Path = REGISTRY_PATH) -> dict[str, dict]:
 # ---- one burst on 1090 MHz ---------------------------------------------------
 def dump1090_cmd(cfg: dict, out_dir: str) -> list[str]:
     exe = require_exe("dump1090", "dump1090-fa", install="brew install dump1090-fa")
-    t, r, ap = cfg["transponder"], cfg["radio"], cfg["airport"]
+    settings, radio, airport = cfg["transponder"], cfg["radio"], cfg["airport"]
     cmd = [
         exe,
         "--device",
-        str(r["device"]),
+        str(radio["device"]),
         "--lat",
-        str(ap["lat"]),
+        str(airport["lat"]),
         "--lon",
-        str(ap["lon"]),
+        str(airport["lon"]),
         "--quiet",
         "--write-json",
         out_dir,
         "--write-json-every",
         "1",
     ]
-    if t["gain"]:
-        cmd += ["--gain", str(t["gain"])]
-    if r["ppm"]:
-        cmd += ["--ppm", str(r["ppm"])]
+    if settings["gain"]:
+        cmd += ["--gain", str(settings["gain"])]
+    if radio["ppm"]:
+        cmd += ["--ppm", str(radio["ppm"])]
     return cmd
 
 
 def burst(cfg: dict, popen=subprocess.Popen, sleep=time.sleep) -> dict:
     """Run dump1090 for dwell_s on 1090 MHz and return its aircraft.json. The dongle must not be in use."""
-    with tempfile.TemporaryDirectory() as d:
-        with spawned(dump1090_cmd(cfg, d), popen=popen) as proc:
+    with tempfile.TemporaryDirectory() as out_dir:
+        with spawned(dump1090_cmd(cfg, out_dir), popen=popen) as proc:
             deadline, step = cfg["transponder"]["dwell_s"], 0.25
             waited = 0.0
             while waited < deadline:
@@ -119,69 +121,69 @@ def burst(cfg: dict, popen=subprocess.Popen, sleep=time.sleep) -> dict:
                 waited += step
                 if proc.poll() is not None:
                     raise RuntimeError("dump1090 stopped (is the dongle busy or unplugged?)")
-        f = Path(d) / "aircraft.json"
-        if not f.exists():
+        json_path = Path(out_dir) / "aircraft.json"
+        if not json_path.exists():
             raise RuntimeError("dump1090 wrote no aircraft.json (dwell too short?)")
-        return storage.read_json(f)
+        return storage.read_json(json_path)
 
 
 # ---- parsing (pure) -------------------------------------------------------------
 def dist_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     p1, p2 = math.radians(lat1), math.radians(lat2)
     a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
-    return 2 * 3440.065 * math.asin(math.sqrt(a))
+    return 2 * EARTH_RADIUS_NM * math.asin(math.sqrt(a))
 
 
 def callsign_for(hex_: str, flight: str, registry: dict) -> tuple[str | None, str | None]:
     """(3-letter callsign, registration). A broadcast flight ID 4XABC wins; otherwise the registry maps the address."""
     reg = (registry.get(hex_) or {}).get("reg")
-    m = _FLIGHT.match(flight.upper()) or (_REG.match(reg) if reg else None)
-    return (m.group(1) if m else None), reg
+    match = _FLIGHT.match(flight.upper()) or (_REG.match(reg) if reg else None)
+    return (match.group(1) if match else None), reg
 
 
 def parse(doc: dict, registry: dict, cfg: dict) -> list[dict]:
     """Relevant aircraft of one aircraft.json: Israeli addresses (4X) below max_alt_ft, plus ADS-B visitors within
     radius_nm and below max_alt_ft; airliners (airline flight IDs, airliner types) are dropped. 4X aircraft first,
     most messages first."""
-    t, ap = cfg["transponder"], cfg["airport"]
+    settings, airport = cfg["transponder"], cfg["airport"]
     out = []
-    for a in doc.get("aircraft", []):
-        h = str(a.get("hex", "")).lower().lstrip("~")
-        if not re.fullmatch(r"[0-9a-f]{6}", h):
+    for raw in doc.get("aircraft", []):
+        hex_ = str(raw.get("hex", "")).lower().lstrip("~")
+        if not re.fullmatch(r"[0-9a-f]{6}", hex_):
             continue
-        alt = a.get("alt_baro")
+        alt = raw.get("alt_baro")
         ground = alt == "ground"
         alt_ft = None if ground or not isinstance(alt, (int, float)) else int(alt)
-        flight = (a.get("flight") or "").strip()
-        callsign, reg = callsign_for(h, flight, registry)
-        if _AIRLINE_CALL.match(flight.upper()) or _AIRLINER.match((registry.get(h) or {}).get("type") or ""):
+        flight = (raw.get("flight") or "").strip()
+        callsign, reg = callsign_for(hex_, flight, registry)
+        if _AIRLINE_CALL.match(flight.upper()) or _AIRLINER.match((registry.get(hex_) or {}).get("type") or ""):
             continue  # airliners at Ben Gurion are Mode S too, and have no position to tell them apart
-        lat, lon = a.get("lat"), a.get("lon")
-        d = dist_nm(ap["lat"], ap["lon"], lat, lon) if lat is not None and lon is not None else None
-        israeli = IL_BLOCK[0] <= int(h, 16) <= IL_BLOCK[1]
-        low = alt_ft is None or alt_ft <= t["max_alt_ft"]
-        if not (low and (israeli or (d is not None and d <= t["radius_nm"] and not ground))):
+        lat, lon = raw.get("lat"), raw.get("lon")
+        distance = dist_nm(airport["lat"], airport["lon"], lat, lon) if lat is not None and lon is not None else None
+        israeli = IL_BLOCK[0] <= int(hex_, 16) <= IL_BLOCK[1]
+        low = alt_ft is None or alt_ft <= settings["max_alt_ft"]
+        if not (low and (israeli or (distance is not None and distance <= settings["radius_nm"] and not ground))):
             continue
-        vrate = a.get("baro_rate", a.get("geom_rate"))
+        vrate = raw.get("baro_rate", raw.get("geom_rate"))
         out.append(
             {
                 k: v
                 for k, v in {
-                    "hex": h,
+                    "hex": hex_,
                     "callsign": callsign,
                     "reg": reg,
-                    "type": (registry.get(h) or {}).get("type"),
+                    "type": (registry.get(hex_) or {}).get("type"),
                     "flight": flight or None,
                     "alt_ft": alt_ft,
                     "on_ground": True if ground else None,
                     "vrate": vrate,
-                    "squawk": a.get("squawk"),
+                    "squawk": raw.get("squawk"),
                     "lat": lat,
                     "lon": lon,
-                    "dist_nm": None if d is None else round(d, 1),
-                    "msgs": a.get("messages"),
-                    "rssi": a.get("rssi"),
-                    "seen_s": a.get("seen"),
+                    "dist_nm": None if distance is None else round(distance, 1),
+                    "msgs": raw.get("messages"),
+                    "rssi": raw.get("rssi"),
+                    "seen_s": raw.get("seen"),
                     "ga": israeli,
                 }.items()
                 if v is not None
@@ -198,22 +200,22 @@ def scan(cfg: dict, registry: dict | None = None, now: datetime | None = None, *
 
 
 # ---- log + lookup ------------------------------------------------------------------
-def log_burst(rec: dict, cfg: dict, root: Path = ROOT) -> None:
-    storage.append_jsonl(storage.day_file(cfg, rec["ts"][:10], storage.XPDR, root), rec)
+def log_burst(burst: dict, cfg: dict, root: Path = ROOT) -> None:
+    storage.append_jsonl(storage.day_file(cfg, burst["ts"][:10], storage.XPDR, root), burst)
 
 
 _cache: dict[Path, tuple[float, int, list[dict]]] = {}
 
 
-def _read(p: Path) -> list[dict]:
-    if not p.exists():
+def _read(path: Path) -> list[dict]:
+    if not path.exists():
         return []
-    st = p.stat()
-    hit = _cache.get(p)
-    if hit and hit[0] == st.st_mtime and hit[1] == st.st_size:
+    stat = path.stat()
+    hit = _cache.get(path)
+    if hit and hit[0] == stat.st_mtime and hit[1] == stat.st_size:
         return hit[2]
-    rows = storage.read_jsonl(p)
-    _cache[p] = (st.st_mtime, st.st_size, rows)
+    rows = storage.read_jsonl(path)
+    _cache[path] = (stat.st_mtime, stat.st_size, rows)
     return rows
 
 
@@ -237,34 +239,34 @@ def _trend(series: list[tuple[datetime, int]], vrate) -> str | None:
     return None
 
 
-def status(a: dict, climb: str | None = None) -> str | None:
+def status(sighting: dict, climb: str | None = None) -> str | None:
     """'ground' / 'airborne' / None (unknown) from a Mode S sighting. GA has no squat switch: the flag is rarely set, so an
     altitude at field level also means on the ground, unless the aircraft is climbing/descending *right now* (`climb`, from
     the instantaneous vertical rate). The altitude trend over minutes must not be used: it still says "descending" for
     minutes after touchdown."""
-    if a.get("on_ground"):
+    if sighting.get("on_ground"):
         return "ground"
-    alt = a.get("alt_ft")
+    alt = sighting.get("alt_ft")
     if alt is None:
         return None
     return "ground" if alt <= GROUND_ALT_FT and climb is None else "airborne"
 
 
-def sighting_status(x: dict | None) -> str | None:
+def sighting_status(sighting: dict | None) -> str | None:
     """The air/ground status of a sighting: the one stored with it, else derived from its fields (see status)."""
-    if not x:
+    if not sighting:
         return None
-    return x.get("status") or status(x)
+    return sighting.get("status") or status(sighting)
 
 
 def _bursts(ts: datetime, window: timedelta, cfg: dict, root: Path) -> list[tuple[datetime, dict]]:
     days = {(ts - window).date().isoformat(), ts.date().isoformat()}
     out = []
     for day in sorted(days):
-        for b in _read(storage.day_file(cfg, day, storage.XPDR, root)):
-            bt = datetime.fromisoformat(b["ts"])
-            if ts - window <= bt <= ts:
-                out.append((bt, b))
+        for logged in _read(storage.day_file(cfg, day, storage.XPDR, root)):
+            burst_ts = datetime.fromisoformat(logged["ts"])
+            if ts - window <= burst_ts <= ts:
+                out.append((burst_ts, logged))
     return sorted(out, key=lambda x: x[0])
 
 
@@ -279,20 +281,24 @@ def traffic_at(ts: datetime | str, cfg: dict, root: Path = ROOT, window_s: float
     ts = datetime.fromisoformat(ts) if isinstance(ts, str) else ts
     latest: dict[str, tuple[datetime, dict]] = {}
     series: dict[str, list[tuple[datetime, int]]] = {}
-    for bt, b in _bursts(ts, _window(cfg, window_s), cfg, root):
-        for a in b["aircraft"]:
-            latest[a["hex"]] = (bt, a)
-            if a.get("alt_ft") is not None:
-                series.setdefault(a["hex"], []).append((bt, a["alt_ft"]))
+    for burst_ts, logged in _bursts(ts, _window(cfg, window_s), cfg, root):
+        for sighting in logged["aircraft"]:
+            latest[sighting["hex"]] = (burst_ts, sighting)
+            if sighting.get("alt_ft") is not None:
+                series.setdefault(sighting["hex"], []).append((burst_ts, sighting["alt_ft"]))
     fresh_s = cfg["transponder"]["fresh_s"]
     out = []
-    for h, (bt, a) in latest.items():
-        v = a.get("vrate")
-        age = int((ts - bt).total_seconds())
-        e = a | {"age_s": age, "trend": _trend(series.get(h, []), v), "status": status(a, _climb(v))}
+    for hex_, (burst_ts, sighting) in latest.items():
+        vrate = sighting.get("vrate")
+        age = int((ts - burst_ts).total_seconds())
+        entry = sighting | {
+            "age_s": age,
+            "trend": _trend(series.get(hex_, []), vrate),
+            "status": status(sighting, _climb(vrate)),
+        }
         if age > fresh_s:  # an old sighting still says WHO is around, but no longer where it is or how high
-            e |= {"status": None, "trend": None, "stale": True}
-        out.append(e)
+            entry |= {"status": None, "trend": None, "stale": True}
+        out.append(entry)
     return sorted(out, key=lambda e: (not e.get("ga"), e["age_s"], -(e.get("msgs") or 0)))
 
 
@@ -314,28 +320,28 @@ def roster_at(
 def callsigns(traffic: list[dict]) -> list[str]:
     """3-letter callsigns of the traffic, 4X aircraft first (order kept)."""
     seen: list[str] = []
-    for a in traffic:
-        if a.get("callsign") and a["callsign"] not in seen:
-            seen.append(a["callsign"])
+    for sighting in traffic:
+        if sighting.get("callsign") and sighting["callsign"] not in seen:
+            seen.append(sighting["callsign"])
     return seen
 
 
-def describe(a: dict) -> str:
+def describe(sighting: dict) -> str:
     """One compact line, e.g. 'CWC (C152), airborne, 550 ft climbing, 12s ago'."""
-    who = a.get("callsign") or a.get("flight") or a["hex"].upper()
-    parts = [who + (f" ({a['type']})" if a.get("type") else "")]
-    alt, st = a.get("alt_ft"), a.get("status")
-    if a.get("on_ground"):
+    who = sighting.get("callsign") or sighting.get("flight") or sighting["hex"].upper()
+    parts = [who + (f" ({sighting['type']})" if sighting.get("type") else "")]
+    alt, air_ground = sighting.get("alt_ft"), sighting.get("status")
+    if sighting.get("on_ground"):
         parts.append("on the ground (transponder flag)")
     elif alt is not None:
-        word = {"ground": "on the ground (at field level)", "airborne": "airborne"}.get(st)
-        parts += [p for p in (word, f"{alt} ft" + (f" {a['trend']}" if a.get("trend") else "")) if p]
+        word = {"ground": "on the ground (at field level)", "airborne": "airborne"}.get(air_ground)
+        parts += [p for p in (word, f"{alt} ft" + (f" {sighting['trend']}" if sighting.get("trend") else "")) if p]
     else:
         parts.append("altitude unknown")
-    if a.get("dist_nm") is not None:
-        parts.append(f"{a['dist_nm']} nm from LLHZ (ADS-B)")
-    if "age_s" in a:
-        parts.append(f"{a['age_s']}s ago")
+    if sighting.get("dist_nm") is not None:
+        parts.append(f"{sighting['dist_nm']} nm from LLHZ (ADS-B)")
+    if "age_s" in sighting:
+        parts.append(f"{sighting['age_s']}s ago")
     return ", ".join(parts)
 
 

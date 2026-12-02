@@ -16,6 +16,8 @@ from .phonetic import LETTER_WORD, callsign_words
 from .storage import append_jsonl
 
 OPENAI_TIMEOUT_S = 60  # one stuck request must not hold the single worker thread for the SDK's 10-minute default
+MAX_PARALLEL_CALLS = 4  # calls of one clip sent to the speech model at once
+MIN_REAL_CALL_S = 0.5  # a call with this much speech is never one word: an empty or one-word answer is retried
 USAGE_LOG = ROOT / "data" / "log" / "usage.jsonl"  # one row per paid API call (tests point this elsewhere)
 
 
@@ -99,34 +101,34 @@ def transcribe_clip(wav: Path, cfg: dict, api=None, callsigns: list[str] | None 
 
     from . import audio
 
-    t = cfg["transcribe"]
+    settings = cfg["transcribe"]
     one = one or (lambda p: transcribe(p, cfg, api, callsigns))
     try:
-        x, sr = audio.read_wav(wav)
+        samples, sr = audio.read_wav(wav)
     except (
         EOFError,
         ValueError,
         wave.Error,
     ):  # not a readable 16-bit mono WAV: nothing to cut, transcribe the file as it is
         return one(wav).strip(), {}
-    if t["split_calls"]:
-        pieces = audio.split_calls(x, sr, t["split_gap_s"])
+    if settings["split_calls"]:
+        calls = audio.split_calls(samples, sr, settings["split_gap_s"])
     else:
-        pieces = [audio.Call(x, len(x) / sr, 0.0)]
-    retries = int(t["piece_retries"])
-    wps = float(t["max_words_per_s"])
+        calls = [audio.Call(samples, len(samples) / sr, 0.0)]
+    retries = int(settings["piece_retries"])
+    wps = float(settings["max_words_per_s"])
 
     def run(call: audio.Call) -> tuple[str, int, str | None]:
-        piece, speech = call.audio, call.speech_s
-        single = len(pieces) == 1  # the whole clip: its speech estimate is unreliable, no plausibility check
+        call_audio, speech = call.audio, call.speech_s
+        single = len(calls) == 1  # the whole clip: its speech estimate is unreliable, no plausibility check
         ok = (lambda s: True) if single else (lambda s: plausible(s, speech, wps))
-        path = wav if single else audio.write_tmp(piece, sr)
+        path = wav if single else audio.write_tmp(call_audio, sr)
         try:
             first, tries = one(path), 1
             rejected = None if ok(first) else first  # more words than the speech can hold: an invented call
             text = first if ok(first) else ""
             while (
-                len(text.split()) <= 1 and (speech >= 0.5 or rejected)
+                len(text.split()) <= 1 and (speech >= MIN_REAL_CALL_S or rejected)
             ) and tries <= retries:  # a call this long is never one word
                 again, tries = one(path), tries + 1
                 if not ok(again):
@@ -138,17 +140,22 @@ def transcribe_clip(wav: Path, cfg: dict, api=None, callsigns: list[str] | None 
             if path != wav:
                 path.unlink(missing_ok=True)
 
-    with ThreadPoolExecutor(min(4, len(pieces))) as ex:
-        done = list(ex.map(run, pieces))
+    with ThreadPoolExecutor(min(MAX_PARALLEL_CALLS, len(calls))) as pool:
+        done = list(pool.map(run, calls))
     text = "\n".join(tx for tx, _, _ in done if tx)
-    if len(pieces) == 1 and done[0][1] == 1:
+    if len(calls) == 1 and done[0][1] == 1:
         return text, {}
     out = []
-    for call, (tx, a, rej) in zip(pieces, done):
-        p = {"start_s": round(call.start_s, 2), "speech_s": round(call.speech_s, 2), "text": tx, "attempts": a}
-        if rej:
-            p["rejected"] = rej
-        out.append(p)
+    for call, (tx, attempts, dropped) in zip(calls, done):
+        piece = {
+            "start_s": round(call.start_s, 2),
+            "speech_s": round(call.speech_s, 2),
+            "text": tx,
+            "attempts": attempts,
+        }
+        if dropped:
+            piece["rejected"] = dropped
+        out.append(piece)
     return text, {
         "pieces": out,
         "incomplete": sum(1 for tx, _, rej in done if not tx and not rej),
@@ -168,7 +175,7 @@ def transcribe(wav: Path, cfg: dict, api=None, callsigns: list[str] | None = Non
     api = api or client()
     model = config.model("transcribe")
     with open(wav, "rb") as f:
-        r = api.audio.transcriptions.create(
+        response = api.audio.transcriptions.create(
             model=model,
             file=f,
             language=cfg["transcribe"]["language"],
@@ -176,4 +183,4 @@ def transcribe(wav: Path, cfg: dict, api=None, callsigns: list[str] | None = Non
             response_format="json",
         )
     log_usage("transcribe", model, audio=str(wav))
-    return r.text.strip()
+    return response.text.strip()

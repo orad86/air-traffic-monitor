@@ -49,18 +49,18 @@ _FORMS = {s: letter for letter, forms in ALPHABET.items() for s in forms}
 
 
 def letter_for(token: str, cutoff: float = 0.8) -> str | None:
-    t = strip_token(token)
-    if len(t) < 3:
+    word = strip_token(token)
+    if len(word) < 3:
         return None
-    if t in _FORMS:
-        return _FORMS[t]
-    m = difflib.get_close_matches(t, _FORMS, n=1, cutoff=cutoff)
-    return _FORMS[m[0]] if m else None
+    if word in _FORMS:
+        return _FORMS[word]
+    matches = difflib.get_close_matches(word, _FORMS, n=1, cutoff=cutoff)
+    return _FORMS[matches[0]] if matches else None
 
 
 def _garbled_charlie(token: str) -> bool:
-    t = strip_token(token)
-    return len(t) >= 3 and t[0] in "צש" and difflib.SequenceMatcher(None, t, "צרלי").ratio() >= 0.5
+    word = strip_token(token)
+    return len(word) >= 3 and word[0] in "צש" and difflib.SequenceMatcher(None, word, "צרלי").ratio() >= 0.5
 
 
 @dataclass
@@ -73,8 +73,8 @@ class Candidate:
 def candidates(text: str) -> list[Candidate]:
     """Callsign-like runs of phonetic words in a transcript (3 letters, or the 2-letter short form)."""
     out: list[Candidate] = []
-    for m in re.finditer(r"4\s*X\s*-?\s*([A-Za-z]{2,3})", text, re.I):
-        out.append(Candidate(m.group(1).upper(), m.start() < 12, len(text) - m.end() < 12))
+    for match in re.finditer(r"4\s*X\s*-?\s*([A-Za-z]{2,3})", text, re.I):
+        out.append(Candidate(match.group(1).upper(), match.start() < 12, len(text) - match.end() < 12))
     toks = text.replace("\n", " ").split()
     n = len(toks)
     i = 0
@@ -103,21 +103,23 @@ def candidates(text: str) -> list[Candidate]:
 def resolve(cands: list[Candidate], known: dict[str, int]) -> list[tuple[str, str]]:
     """Map candidates to known callsigns where possible. Returns (callsign, how) pairs, best first."""
     res: list[tuple[str, str]] = []
-    for c in cands:
-        s = c.letters
-        if len(s) == 3 and s in known:
-            res.append((s, "known"))
-        elif len(s) == 2:
-            m = [k for k in known if k.endswith(s)]
+    for cand in cands:
+        letters = cand.letters
+        if len(letters) == 3 and letters in known:
+            res.append((letters, "known"))
+        elif len(letters) == 2:
+            matches = [k for k in known if k.endswith(letters)]
             res.append(
-                (m[0], "short form of known") if len(m) == 1 else (s, "short form, ambiguous" if m else "short form")
+                (matches[0], "short form of known")
+                if len(matches) == 1
+                else (letters, "short form, ambiguous" if matches else "short form")
             )
-        elif len(s) == 3:
-            near = [k for k in known if hamming(k, s) == 1]
+        elif len(letters) == 3:
+            near = [k for k in known if hamming(k, letters) == 1]
             res.append(
-                (near[0], f"close to known (heard {s})")
+                (near[0], f"close to known (heard {letters})")
                 if len(near) == 1
-                else (s, "new" if s[0] in CALLSIGN_FIRST else "new, unusual first letter")
+                else (letters, "new" if letters[0] in CALLSIGN_FIRST else "new, unusual first letter")
             )
     return res
 
@@ -125,26 +127,26 @@ def resolve(cands: list[Candidate], known: dict[str, int]) -> list[tuple[str, st
 def hints(text: str, known: dict[str, int]) -> str:
     """One line for the LLM prompt, or '' when nothing was detected."""
     parts = []
-    for c, (call, how) in zip(candidates(text), resolve(candidates(text), known)):
+    for cand, (call, how) in zip(candidates(text), resolve(candidates(text), known)):
         pos = (
             "end of call (usually the pilot answering)"
-            if c.at_end and not c.at_start
+            if cand.at_end and not cand.at_start
             else "start of call"
-            if c.at_start
+            if cand.at_start
             else "middle of call"
         )
         parts.append(f"{call} ({how}; {pos})")
     return "; ".join(parts)
 
 
-def norm_callsign(s) -> str | None:
+def norm_callsign(text) -> str | None:
     """'4X-CSN', 'csn' -> 'CSN' (registration prefix and punctuation dropped); None for nothing."""
-    if not s:
+    if not text:
         return None
-    t = re.sub(r"[^A-Z0-9]", "", str(s).upper())
-    if t.startswith("4X") and len(t) > 2:
-        t = t[2:]
-    return t or None
+    cleaned = re.sub(r"[^A-Z0-9]", "", str(text).upper())
+    if cleaned.startswith("4X") and len(cleaned) > 2:
+        cleaned = cleaned[2:]
+    return cleaned or None
 
 
 def validate(callsign: str | None, text: str, known: dict[str, int]) -> str | None:
@@ -152,14 +154,14 @@ def validate(callsign: str | None, text: str, known: dict[str, int]) -> str | No
 
     Known aircraft are always accepted. Otherwise the letters must have been heard: equal to a detected run,
     or its short form. If the model added letters that were not heard, fall back to what was heard."""
-    cs = norm_callsign(callsign)
-    if not cs:
+    normed = norm_callsign(callsign)
+    if not normed:
         return None
-    if cs in known:
-        return cs
+    if normed in known:
+        return normed
     heard = [c.letters for c in candidates(text)]
-    if any(cs == h or cs.endswith(h) for h in heard):
-        return cs
+    if any(normed == h or normed.endswith(h) for h in heard):
+        return normed
     return heard[0] if heard else None
 
 
@@ -216,20 +218,20 @@ def closest(callsign: str, roster, max_diff: int = 1) -> str | None:
     nothing is close, None. One letter, not two: most callsigns start with C, so sharing the first letter proves nothing.
     The roster is the set of aircraft really around, so a callsign outside it is a mis-hearing."""
     scored = []
-    for r in roster:
-        if len(callsign) == 3 and len(r) == 3:
-            scored.append((hamming(callsign, r), r))
-        elif len(callsign) == 2 and len(r) == 3:
-            scored.append((hamming(callsign, r[1:]) * 3, r))  # one wrong letter of two is too weak
+    for sighting in roster:
+        if len(callsign) == 3 and len(sighting) == 3:
+            scored.append((hamming(callsign, sighting), sighting))
+        elif len(callsign) == 2 and len(sighting) == 3:
+            scored.append((hamming(callsign, sighting[1:]) * 3, sighting))  # one wrong letter of two is too weak
     scored.sort()
     if scored and scored[0][0] <= max_diff and (len(scored) == 1 or scored[1][0] > scored[0][0]):
         return scored[0][1]
     return None
 
 
-def _in_order(h: str, callsign: str) -> bool:
+def _in_order(heard: str, callsign: str) -> bool:
     it = iter(callsign)
-    return all(ch in it for ch in h)
+    return all(ch in it for ch in heard)
 
 
 def spelled(text: str) -> list[str]:
@@ -242,9 +244,9 @@ def supported(callsign: str, text: str) -> bool:
     (last 2-3 letters), has its letters in order (the speech model dropped one: "Charlie Alpha" for CHA), or differs
     from it in exactly one letter. Used before applying a call to a known aircraft: the transponder (or the context)
     says who is around, the words must still say who is calling."""
-    for h in spelled(text):
-        if callsign == h or callsign.endswith(h) or (len(h) < len(callsign) and _in_order(h, callsign)):
+    for heard in spelled(text):
+        if callsign == heard or callsign.endswith(heard) or (len(heard) < len(callsign) and _in_order(heard, callsign)):
             return True
-        if len(h) == 3 and len(callsign) == 3 and hamming(h, callsign) == 1:
+        if len(heard) == 3 and len(callsign) == 3 and hamming(heard, callsign) == 1:
             return True
     return False

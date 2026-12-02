@@ -89,8 +89,8 @@ class Tracker:
     def _load(self) -> None:
         """Replay the transcript documents, oldest first."""
         for doc in storage.read_days(self.cfg, storage.TRANSCRIPT, self.root):
-            for rec in schema.flat_records(doc):
-                self.apply(rec)
+            for record in schema.flat_records(doc):
+                self.apply(record)
 
     # ---- state update (pure, no LLM) ------------------------------------
     FEED_KEYS = (
@@ -109,100 +109,108 @@ class Tracker:
         "confidence",
     )
 
-    def _feed_entry(self, rec: dict, cs: str | None) -> dict:
+    def _feed_entry(self, record: dict, callsign: str | None) -> dict:
         """A line of the log: one message. `aircraft` lists who it concerns (sender/addressee) so an aircraft's thread holds
         exactly its own messages, even when one burst was addressed to several aircraft."""
         who = [
             {"callsign": norm_callsign(a["callsign"]), "role": a["role"]}
-            for a in rec.get("aircraft") or []
+            for a in record.get("aircraft") or []
             if a.get("callsign") and a.get("role") in ("sender", "addressee")
         ]
-        return {k: rec.get(k) for k in self.FEED_KEYS} | {
-            "callsign": cs,
-            "aircraft": who or ([{"callsign": cs, "role": "sender"}] if cs else []),
+        return {k: record.get(k) for k in self.FEED_KEYS} | {
+            "callsign": callsign,
+            "aircraft": who or ([{"callsign": callsign, "role": "sender"}] if callsign else []),
         }
 
-    def apply(self, rec: dict) -> None:
+    def apply(self, record: dict) -> None:
         """Apply one message: airport facts, then its facts to every aircraft it is from or to, then the aircraft state
-        updates it carries. `rec` is a flat record (schema.flat_records)."""
+        updates it carries. `record` is a flat record (schema.flat_records)."""
         with self.lock:
-            ts = rec["ts_utc"]
-            cs = norm_callsign(rec.get("callsign"))
-            if rec.get("confidence") == "low":
+            ts = record["ts_utc"]
+            callsign = norm_callsign(record.get("callsign"))
+            if record.get("confidence") == "low":
                 # Unreliable transcript: keep it in the feed but let it change nothing in the picture.
-                self.feed.append(self._feed_entry(rec, cs if cs in self.aircraft else None))
+                self.feed.append(self._feed_entry(record, callsign if callsign in self.aircraft else None))
                 self.version += 1
                 return
-            rid = self.ap.norm_runway(rec.get("runway_in_use"))
-            if rid:
-                self.airport["runway_in_use"], self.airport["runway_ts"] = rid, ts
-            for k in ("wind", "qnh"):
-                if rec.get(k):
-                    self.airport[k] = rec[k]
-            if rec.get("airport_ops"):
-                note = {"ts": ts, "id": rec["id"], "text": rec["airport_ops"]}
+            runway = self.ap.norm_runway(record.get("runway_in_use"))
+            if runway:
+                self.airport["runway_in_use"], self.airport["runway_ts"] = runway, ts
+            for key in ("wind", "qnh"):
+                if record.get(key):
+                    self.airport[key] = record[key]
+            if record.get("airport_ops"):
+                note = {"ts": ts, "id": record["id"], "text": record["airport_ops"]}
                 self.airport["ops"] = (self.airport["ops"] + [note])[-OPS_MAX:]
 
             targets: list[tuple[str, dict | None]] = []
-            for a in rec.get("aircraft") or []:
-                c = norm_callsign(a.get("callsign"))
-                if c and a.get("role") in ("sender", "addressee") and c not in [t[0] for t in targets]:
-                    targets.append((c, a.get("xpdr")))
-            for c, x in targets:
-                self._update_aircraft(c, rec, x, ts, rid)
+            for mention in record.get("aircraft") or []:
+                target = norm_callsign(mention.get("callsign"))
+                if target and mention.get("role") in ("sender", "addressee") and target not in [t[0] for t in targets]:
+                    targets.append((target, mention.get("xpdr")))
+            for target, sighting in targets:
+                self._update_aircraft(target, record, sighting, ts, runway)
             changes = []
-            for u in rec.get("updates") or []:  # state proposals
-                if c := norm_callsign(u.get("callsign")):
-                    self._apply_state(c, u, rec, ts, rid)
-                    ac = self.aircraft[c]
+            for update in record.get("updates") or []:  # state proposals
+                if target := norm_callsign(update.get("callsign")):
+                    self._apply_state(target, update, record, ts, runway)
+                    plane = self.aircraft[target]
                     changes.append(
                         {
-                            "callsign": c,
-                            "state": ac["state"],
-                            "confidence": ac["state_conf"],
-                            "flag": (ac.get("flags") or [None])[0],
+                            "callsign": target,
+                            "state": plane["state"],
+                            "confidence": plane["state_conf"],
+                            "flag": (plane.get("flags") or [None])[0],
                         }
                     )
 
-            entry = self._feed_entry(rec, cs)
+            entry = self._feed_entry(record, callsign)
             if changes:
                 entry["states"] = changes  # the state change this message caused: shown under it in the radio log
             self.feed.append(entry)
             self.version += 1
 
-    def _apply_state(self, cs: str, u: dict, rec: dict, ts: str, rid: str | None) -> None:
+    def _apply_state(self, callsign: str, update: dict, record: dict, ts: str, runway: str | None) -> None:
         """Apply one state proposal: check it against the aircraft's previous state and the transponder, accept it (with low
         confidence and a flag when it is impossible), then place the aircraft. Replaying the log gives the same result."""
-        ac = self.aircraft.setdefault(cs, {"callsign": cs, "history": []})
-        state = u["state"]
-        x = next(
-            (a["xpdr"] for a in rec.get("aircraft") or [] if norm_callsign(a.get("callsign")) == cs and a.get("xpdr")),
+        plane = self.aircraft.setdefault(callsign, {"callsign": callsign, "history": []})
+        state = update["state"]
+        sighting = next(
+            (
+                a["xpdr"]
+                for a in record.get("aircraft") or []
+                if norm_callsign(a.get("callsign")) == callsign and a.get("xpdr")
+            ),
             None,
         )
-        status = transponder.sighting_status(x)
-        prev, prev_ts = ac.get("state"), ac.get("state_ts")
+        status = transponder.sighting_status(sighting)
+        prev, prev_ts = plane.get("state"), plane.get("state_ts")
         age = age_s(prev_ts, parse_time(ts)) if prev_ts else None
         if state in ("descending", "level") and prev in acft.CIRCUIT and age is not None and age < acft.STALE_S:
             kept, _ = acft.project(prev, age)
             if kept in acft.CIRCUIT:
                 # "continue approach" came back as descending, drawn 4 nm out on the extended final (CSN, 2026-12-01):
                 # a descent in the circuit is a height change, the aircraft is still on its leg
-                u = {**u, "state": kept, "reason": f"{state} in the circuit: still {kept}; {u.get('reason') or ''}"}
+                update = {
+                    **update,
+                    "state": kept,
+                    "reason": f"{state} in the circuit: still {kept}; {update.get('reason') or ''}",
+                }
                 state = kept
         ok, why = acft.validate(prev, age, state, status)
-        conf = u.get("confidence") or "medium"
+        conf = update.get("confidence") or "medium"
         if not ok:
             conf = "low"  # the history or the proposal is wrong; nothing silently jumps: keep it, say so
-        ac["flags"] = [why] if why else []
+        plane["flags"] = [why] if why else []
         if not (
             state == prev and conf == "low" and prev_ts
         ):  # a vague "still final" is no new evidence: the state keeps aging
-            ac["state_ts"] = ts
-        if state != prev or not ac.get("leg_ts"):
-            ac["leg_ts"] = ts  # when it entered this leg: a repeat does not restart the leg
-        ac["state"], ac["state_conf"], ac["state_reason"] = state, conf, u.get("reason")
-        ac["transitions"] = (
-            ac.get("transitions", [])
+            plane["state_ts"] = ts
+        if state != prev or not plane.get("leg_ts"):
+            plane["leg_ts"] = ts  # when it entered this leg: a repeat does not restart the leg
+        plane["state"], plane["state_conf"], plane["state_reason"] = state, conf, update.get("reason")
+        plane["transitions"] = (
+            plane.get("transitions", [])
             + [
                 {
                     "ts": ts,
@@ -211,32 +219,32 @@ class Tracker:
                     "confidence": conf,
                     "valid": ok,
                     "why": why,
-                    "evidence": rec["id"],
+                    "evidence": record["id"],
                 }
             ]
         )[-TRANSITIONS_MAX:]
-        ac["phase"], zone = state, acft.STATE_ZONE.get(state)  # the dashboard reads phase / zone
-        ac["zone"] = zone
+        plane["phase"], zone = state, acft.STATE_ZONE.get(state)  # the dashboard reads phase / zone
+        plane["zone"] = zone
         if zone is None:
-            ac.pop("zone")
-        ac["on_ground"] = acft.on_ground(state)
+            plane.pop("zone")
+        plane["on_ground"] = acft.on_ground(state)
         # a clearance lives while it fits the state (takeoff: until airborne; landing: until rollout; "number two": until it
         # lands), a new one replaces it; the model often copies the old one from the prompt, so it is checked as well
-        new_clr = u.get("clearance")
+        new_clr = update.get("clearance")
         if new_clr and acft.clearance_fits(new_clr, state):
-            ac["clearance"] = new_clr
-        elif not acft.clearance_fits(ac.get("clearance"), state):
-            ac.pop("clearance", None)
+            plane["clearance"] = new_clr
+        elif not acft.clearance_fits(plane.get("clearance"), state):
+            plane.pop("clearance", None)
         n = acft.sequence_number(new_clr) if new_clr and acft.clearance_fits(new_clr, state) else None
         if n:  # "number two": its place in the landing sequence and the aircraft it follows
-            ahead = view.ahead(self.aircraft, cs, parse_time(ts))
-            ac["seq"], ac["seq_ts"] = n, ts
-            ac["follows"] = (
+            ahead = view.ahead(self.aircraft, callsign, parse_time(ts))
+            plane["seq"], plane["seq_ts"] = n, ts
+            plane["follows"] = (
                 (ahead[n - 2] if len(ahead) >= n - 1 else None) if n > 1 else None
             )  # unknown aircraft ahead: no link
         elif not acft.clearance_fits("number", state):
-            for k in ("seq", "seq_ts", "follows"):
-                ac.pop(k, None)  # it landed or left the circuit: no longer in the sequence
+            for key in ("seq", "seq_ts", "follows"):
+                plane.pop(key, None)  # it landed or left the circuit: no longer in the sequence
         for k_src, k_dst in (
             ("origin", "origin"),
             ("destination", "destination"),
@@ -244,67 +252,74 @@ class Tracker:
             ("position_note", "position_note"),
             ("circuit_side", "circuit_side"),
         ):
-            if u.get(k_src) is not None:
-                ac[k_dst] = u[k_src]
-        ac["runway"] = self.ap.norm_runway(u.get("runway")) or ac.get("runway") or rid
-        if u.get("altitude_ft") is not None:
-            ac["altitude_ft"] = u["altitude_ft"]
-        elif ac["on_ground"]:
-            ac.pop("altitude_ft", None)
-        pt = POINTS.get(u.get("position_point") or rec.get("position_point") or "")
-        if pt:
-            ac["lat"], ac["lon"], ac["pos_ts"], ac["position_label"] = pt["lat"], pt["lon"], ts, pt["en"]
-            ac["point"] = u.get("position_point") or rec.get("position_point")
+            if update.get(k_src) is not None:
+                plane[k_dst] = update[k_src]
+        plane["runway"] = self.ap.norm_runway(update.get("runway")) or plane.get("runway") or runway
+        if update.get("altitude_ft") is not None:
+            plane["altitude_ft"] = update["altitude_ft"]
+        elif plane["on_ground"]:
+            plane.pop("altitude_ft", None)
+        point = POINTS.get(update.get("position_point") or record.get("position_point") or "")
+        if point:
+            plane["lat"], plane["lon"], plane["pos_ts"], plane["position_label"] = (
+                point["lat"],
+                point["lon"],
+                ts,
+                point["en"],
+            )
+            plane["point"] = update.get("position_point") or record.get("position_point")
         elif zone:
-            ac.pop("point", None)
-            nm = u.get("distance_nm")
-            pos = self._locate(ac, zone, nm, 0.0 if zone in acft.CIRCUIT and not nm else None)
+            plane.pop("point", None)
+            nm = update.get("distance_nm")
+            pos = self._locate(plane, zone, nm, 0.0 if zone in acft.CIRCUIT and not nm else None)
             if pos:
-                ac["lat"], ac["lon"], ac["pos_ts"] = pos[0], pos[1], ts
-                ac.pop("position_label", None)
-        if x:  # measured facts last: altitude, ADS-B position, air/ground
-            self._apply_xpdr(ac, x, u.get("altitude_ft"), ts)
+                plane["lat"], plane["lon"], plane["pos_ts"] = pos[0], pos[1], ts
+                plane.pop("position_label", None)
+        if sighting:  # measured facts last: altitude, ADS-B position, air/ground
+            self._apply_xpdr(plane, sighting, update.get("altitude_ft"), ts)
 
-    def _locate(self, ac: dict, zone: str, nm: float | None = None, frac: float | None = None):
+    def _locate(self, plane: dict, zone: str, nm: float | None = None, frac: float | None = None):
         """(lat, lon) of an aircraft in a zone, on its runway (else the one in use) and circuit side; see Airport.locate."""
-        return self.ap.locate(zone, ac.get("runway") or self.airport["runway_in_use"], ac.get("circuit_side"), nm, frac)
+        return self.ap.locate(
+            zone, plane.get("runway") or self.airport["runway_in_use"], plane.get("circuit_side"), nm, frac
+        )
 
-    def _apply_xpdr(self, ac: dict, x: dict, said_alt, ts: str) -> None:
+    def _apply_xpdr(self, plane: dict, sighting: dict, said_alt, ts: str) -> None:
         """Measured transponder facts over the words: air/ground, altitude, ADS-B position."""
-        ac["xpdr"] = x
-        st = transponder.sighting_status(x)
-        if st:
-            ac["on_ground"] = st == "ground"
-        if st == "ground":
-            ac.pop("altitude_ft", None)
-        elif st == "airborne" and said_alt is None and x.get("alt_ft") is not None:
-            ac["altitude_ft"] = x["alt_ft"]
-        if x.get("lat") is not None:  # ADS-B aircraft: a real position
-            ac["lat"], ac["lon"], ac["pos_ts"], ac["pos_src"] = x["lat"], x["lon"], ts, "adsb"
-            ac.pop("position_label", None)
+        plane["xpdr"] = sighting
+        status = transponder.sighting_status(sighting)
+        if status:
+            plane["on_ground"] = status == "ground"
+        if status == "ground":
+            plane.pop("altitude_ft", None)
+        elif status == "airborne" and said_alt is None and sighting.get("alt_ft") is not None:
+            plane["altitude_ft"] = sighting["alt_ft"]
+        if sighting.get("lat") is not None:  # ADS-B aircraft: a real position
+            plane["lat"], plane["lon"], plane["pos_ts"], plane["pos_src"] = sighting["lat"], sighting["lon"], ts, "adsb"
+            plane.pop("position_label", None)
 
-    def _update_aircraft(self, cs: str, rec: dict, x: dict | None, ts: str, rid: str | None) -> None:
+    def _update_aircraft(self, callsign: str, record: dict, sighting: dict | None, ts: str, runway: str | None) -> None:
         """An aircraft was heard (sender or addressee): its history, and the facts the words give without the model (a
         spelled reporting point, one standard altitude; see `_finish`). The state comes from `_apply_state`."""
-        ac = self.aircraft.setdefault(cs, {"callsign": cs, "history": []})
-        ac["last_seen"] = ts
-        ac["intent"] = rec.get("intent")
-        ac["history"] = (ac["history"] + [rec["id"]])[-HISTORY_MAX:]
-        if rec.get("position_point"):
-            ac["point"] = rec["position_point"]
-        if rec.get("altitude_ft") is not None:
-            ac["altitude_ft"] = rec["altitude_ft"]
-        if rid:
-            ac["runway"] = rid
-        pt = POINTS.get(rec.get("position_point") or "")
-        if pt:
-            ac["lat"], ac["lon"], ac["pos_ts"] = pt["lat"], pt["lon"], ts
-            ac["position_label"] = pt["en"]
-        ac["on_ground"] = acft.on_ground(ac.get("state"))
-        if ac["on_ground"] and rec.get("altitude_ft") is None:
-            ac.pop("altitude_ft", None)  # a stale airborne altitude must not stick to a parked/taxiing aircraft
-        if x:  # the transponder is the baseline: measured facts beat words, applied last
-            self._apply_xpdr(ac, x, rec.get("altitude_ft"), ts)
+        plane = self.aircraft.setdefault(callsign, {"callsign": callsign, "history": []})
+        plane["last_seen"] = ts
+        plane["intent"] = record.get("intent")
+        plane["history"] = (plane["history"] + [record["id"]])[-HISTORY_MAX:]
+        if record.get("position_point"):
+            plane["point"] = record["position_point"]
+        if record.get("altitude_ft") is not None:
+            plane["altitude_ft"] = record["altitude_ft"]
+        if runway:
+            plane["runway"] = runway
+        point = POINTS.get(record.get("position_point") or "")
+        if point:
+            plane["lat"], plane["lon"], plane["pos_ts"] = point["lat"], point["lon"], ts
+            plane["position_label"] = point["en"]
+        plane["on_ground"] = acft.on_ground(plane.get("state"))
+        if plane["on_ground"] and record.get("altitude_ft") is None:
+            plane.pop("altitude_ft", None)  # a stale airborne altitude must not stick to a parked/taxiing aircraft
+        if sighting:  # the transponder is the baseline: measured facts beat words, applied last
+            self._apply_xpdr(plane, sighting, record.get("altitude_ft"), ts)
 
     # ---- LLM -------------------------------------------------------------
     def _context(self, row: dict, pieces: list[dict]) -> str:
@@ -330,7 +345,7 @@ class Tracker:
         """One LLM call: the clip analysis as a dict (strict JSON schema)."""
         api = api or client()
         model = config.model("extract")
-        r = api.chat.completions.create(
+        response = api.chat.completions.create(
             model=model,
             messages=[{"role": "system", "content": prompt.SYSTEM}, {"role": "user", "content": context}],
             response_format={
@@ -338,9 +353,9 @@ class Tracker:
                 "json_schema": {"name": "clip", "strict": True, "schema": prompt.SCHEMA},
             },
         )
-        u = getattr(r, "usage", None)
-        log_usage("picture", model, tokens=getattr(u, "total_tokens", None))
-        return json.loads(r.choices[0].message.content)
+        usage = getattr(response, "usage", None)
+        log_usage("picture", model, tokens=getattr(usage, "total_tokens", None))
+        return json.loads(response.choices[0].message.content)
 
     def ingest(self, row: dict, api=None) -> list[dict]:
         """Analyse one transcribed clip: split it into transmissions and messages, update the picture, log the transcript
@@ -381,8 +396,8 @@ class Tracker:
         }
         storage.append_jsonl(storage.day_file(self.cfg, row["id"][:10], storage.TRANSCRIPT, self.root), doc)
         flat = schema.flat_records(doc)
-        for rec in flat:
-            self.apply(rec)
+        for record in flat:
+            self.apply(record)
         return flat
 
     def aircraft_view(self, now: datetime) -> list[dict]:

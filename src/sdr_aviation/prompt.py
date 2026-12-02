@@ -13,13 +13,15 @@ from .airport import load_points
 from .view import age_s, parse_time, rank
 
 POINTS = load_points()
+RECENT_OPS = 5  # airport operations notes shown in AIRPORT STATE
+RECENT_PER_AIRCRAFT = 3  # last messages and last states shown per active aircraft
 
 
-def _nullable(t, enum=None):
-    d = {"type": [t, "null"]}
+def _nullable(json_type, enum=None):
+    field = {"type": [json_type, "null"]}
     if enum:
-        d["enum"] = enum + [None]
-    return d
+        field["enum"] = enum + [None]
+    return field
 
 
 def _obj(props: dict) -> dict:
@@ -209,71 +211,75 @@ Answer only with the JSON object."""
 )
 
 
-def label(rid: str) -> str:
+def label(runway: str) -> str:
     """Short id of a message in the prompt: 094451 for a clip, 094451.1.2 for message 2 of transmission 1."""
-    clip, _, rest = rid.partition(".")
+    clip, _, rest = runway.partition(".")
     return clip[-7:-1] + (f".{rest}" if rest else "")
 
 
-def state_view(ac: dict, now: datetime, aircraft: dict[str, dict], feed) -> dict:
+def state_view(plane: dict, now: datetime, aircraft: dict[str, dict], feed) -> dict:
     """What the model needs to decide an aircraft's next state: its current state and how old it is, the last transitions
     and what was said to or by it recently."""
-    if not ac.get("state"):
+    if not plane.get("state"):
         return {}
-    cs = ac["callsign"]
-    recent = [f for f in feed if any(a.get("callsign") == cs for a in f.get("aircraft") or [])][-3:]
-    age = age_s(ac["state_ts"], now)
-    projected, _ = acft.project(ac["state"], age)
+    callsign = plane["callsign"]
+    recent = [f for f in feed if any(a.get("callsign") == callsign for a in f.get("aircraft") or [])][
+        -RECENT_PER_AIRCRAFT:
+    ]
+    age = age_s(plane["state_ts"], now)
+    projected, _ = acft.project(plane["state"], age)
     view = {
-        "state": ac["state"],
+        "state": plane["state"],
         "state_s_ago": int(age),
-        "probably_now": projected if projected != ac["state"] else None,
-        "state_confidence": ac.get("state_conf"),
-        "clearance": ac.get("clearance"),
-        "runway": ac.get("runway"),
-        "sequence": sequence_view(ac, now, aircraft),
-        "last_states": [f"{t['to']} ({int(age_s(t['ts'], now))} s ago)" for t in ac.get("transitions", [])[-3:]],
+        "probably_now": projected if projected != plane["state"] else None,
+        "state_confidence": plane.get("state_conf"),
+        "clearance": plane.get("clearance"),
+        "runway": plane.get("runway"),
+        "sequence": sequence_view(plane, now, aircraft),
+        "last_states": [
+            f"{t['to']} ({int(age_s(t['ts'], now))} s ago)" for t in plane.get("transitions", [])[-RECENT_PER_AIRCRAFT:]
+        ],
         "last_messages": [f"{f['speaker']}: {f['text'][:70]}" for f in recent],
     }
     return {k: v for k, v in view.items() if v is not None and v != []}
 
 
-def sequence_view(ac: dict, now: datetime, aircraft: dict[str, dict]) -> str | None:
+def sequence_view(plane: dict, now: datetime, aircraft: dict[str, dict]) -> str | None:
     """The aircraft's place in the landing sequence for the prompt ("number 2 behind CWC"), None when it has none."""
-    if not ac.get("seq"):
+    if not plane.get("seq"):
         return None
-    lead = aircraft.get(ac.get("follows") or "")
+    lead = aircraft.get(plane.get("follows") or "")
     if lead is None:
-        return f"number {ac['seq']}"
+        return f"number {plane['seq']}"
     if rank(lead, now) is not None:
-        return f"number {ac['seq']} behind {lead['callsign']}"
-    return f"number {max(1, ac['seq'] - 1)} ({lead['callsign']}, which was ahead, has landed)"
+        return f"number {plane['seq']} behind {lead['callsign']}"
+    return f"number {max(1, plane['seq'] - 1)} ({lead['callsign']}, which was ahead, has landed)"
 
 
-def active_entry(r: dict, now: datetime, aircraft: dict[str, dict], feed) -> dict:
+def active_entry(record: dict, now: datetime, aircraft: dict[str, dict], feed) -> dict:
     """One roster aircraft for the prompt: transponder facts, plus its state and what was said on the radio if it was heard."""
-    ac = aircraft.get(r["callsign"]) or {}
-    d = {
-        "callsign": r["callsign"],
-        "type": r.get("type"),
-        "status": r.get("status"),
-        "altitude_ft": r.get("alt_ft"),
-        "trend": r.get("trend"),
-        "transponder_s_ago": r["age_s"],
+    plane = aircraft.get(record["callsign"]) or {}
+    entry = {
+        "callsign": record["callsign"],
+        "type": record.get("type"),
+        "status": record.get("status"),
+        "altitude_ft": record.get("alt_ft"),
+        "trend": record.get("trend"),
+        "transponder_s_ago": record["age_s"],
     }
-    if ac.get("last_seen"):
-        d |= {
-            "radio_seen_s_ago": int(age_s(ac["last_seen"], now)),
-            "phase": ac.get("phase"),
-            "zone": ac.get("zone"),
-            "point": ac.get("point"),
-            "runway": ac.get("runway"),
-            "from": ac.get("origin"),
-            "to": ac.get("destination"),
-            "last_intent": ac.get("intent"),
+    if plane.get("last_seen"):
+        entry |= {
+            "radio_seen_s_ago": int(age_s(plane["last_seen"], now)),
+            "phase": plane.get("phase"),
+            "zone": plane.get("zone"),
+            "point": plane.get("point"),
+            "runway": plane.get("runway"),
+            "from": plane.get("origin"),
+            "to": plane.get("destination"),
+            "last_intent": plane.get("intent"),
         }
-        d |= state_view(ac, now, aircraft, feed)
-    return {k: v for k, v in d.items() if v is not None and v != [] and v != {}}
+        entry |= state_view(plane, now, aircraft, feed)
+    return {k: v for k, v in entry.items() if v is not None and v != [] and v != {}}
 
 
 def build_context(
@@ -293,73 +299,74 @@ def build_context(
     with its state), the recent transmissions, the new clip's pieces and the rule-based hints. `traffic` is used only
     when the roster is empty (the roster entries already carry the transponder facts)."""
     now = parse_time(row["ts_utc"])
-    pc = cfg["picture"]
-    horizon = now - timedelta(minutes=pc["active_min"])
+    picture_cfg = cfg["picture"]
+    horizon = now - timedelta(minutes=picture_cfg["active_min"])
     active = [active_entry(r, now, aircraft, feed) for r in roster]
     on_roster = {r["callsign"] for r in roster}
-    for ac in aircraft.values():
-        if ac["callsign"] not in on_roster and ac.get("last_seen") and parse_time(ac["last_seen"]) >= horizon:
-            age = int(age_s(ac["last_seen"], now))
+    for plane in aircraft.values():
+        if plane["callsign"] not in on_roster and plane.get("last_seen") and parse_time(plane["last_seen"]) >= horizon:
+            age = int(age_s(plane["last_seen"], now))
             active.append(
                 {
                     k: v
                     for k, v in {
-                        "callsign": ac["callsign"],
+                        "callsign": plane["callsign"],
                         "transponder": "not seen yet" if covered else None,
                         "radio_seen_s_ago": age,
-                        "phase": ac.get("phase"),
-                        "zone": ac.get("zone"),
-                        "point": ac.get("point"),
-                        "runway": ac.get("runway"),
-                        "altitude_ft": ac.get("altitude_ft"),
-                        "from": ac.get("origin"),
-                        "to": ac.get("destination"),
-                        "type": ac.get("aircraft_type"),
-                        "last_intent": ac.get("intent"),
+                        "phase": plane.get("phase"),
+                        "zone": plane.get("zone"),
+                        "point": plane.get("point"),
+                        "runway": plane.get("runway"),
+                        "altitude_ft": plane.get("altitude_ft"),
+                        "from": plane.get("origin"),
+                        "to": plane.get("destination"),
+                        "type": plane.get("aircraft_type"),
+                        "last_intent": plane.get("intent"),
                     }.items()
                     if v is not None
                 }
-                | state_view(ac, now, aircraft, feed)
+                | state_view(plane, now, aircraft, feed)
             )
-    a = airport
-    airport = {
+    airport_state = {
         k: v
         for k, v in {
-            "runway_in_use": a["runway_in_use"],
-            "wind": a["wind"],
-            "qnh": a["qnh"],
-            "recent_ops": [o["text"] for o in a["ops"][-5:]],
+            "runway_in_use": airport["runway_in_use"],
+            "wind": airport["wind"],
+            "qnh": airport["qnh"],
+            "recent_ops": [o["text"] for o in airport["ops"][-RECENT_OPS:]],
         }.items()
         if v
     }
-    recent = list(feed)[-pc["recent_tx"] :]
+    recent = list(feed)[-picture_cfg["recent_tx"] :]
     lines, prev = [], None
-    for f in recent:
-        t = parse_time(f["ts_utc"]).astimezone()
-        gap = f"+{int((parse_time(f['ts_utc']) - prev).total_seconds())}s" if prev else ""
-        prev = parse_time(f["ts_utc"])
-        names = "/".join(a["callsign"] for a in f.get("aircraft") or [] if a.get("callsign")) or f.get("callsign")
-        who = f["speaker"] + (f" {names}" if names else "")
-        lines.append(f"[{label(f['id'])}] {t:%H:%M:%S} {gap} {who}: {f['text']}")
+    for entry in recent:
+        at = parse_time(entry["ts_utc"])
+        gap = f"+{int((at - prev).total_seconds())}s" if prev else ""
+        prev = at
+        names = "/".join(a["callsign"] for a in entry.get("aircraft") or [] if a.get("callsign")) or entry.get(
+            "callsign"
+        )
+        who = entry["speaker"] + (f" {names}" if names else "")
+        lines.append(f"[{label(entry['id'])}] {at.astimezone():%H:%M:%S} {gap} {who}: {entry['text']}")
     gap_new = f" ({int((now - prev).total_seconds())}s after previous)" if prev else ""
     t_new = now.astimezone()
-    xp = "" if roster else transponder.prompt_line(traffic)
+    transponder_line = "" if roster else transponder.prompt_line(traffic)
     text = " ".join(p["text"] for p in pieces)
     hint = phonetic.hints(text, known)
-    wp = waypoints.hints(text)
+    point_hints = waypoints.hints(text)
     alts = sorted(set(hebrew_numbers.altitudes(text)))
     listing = "\n".join(
         (f"[p{i}  {p['start_s']:.1f}-{p['end_s']:.1f} s] " if "start_s" in p else f"[p{i}] ") + p["text"]
         for i, p in enumerate(pieces, 1)
     )
     return (
-        f"AIRPORT STATE: {json.dumps(airport, ensure_ascii=False)}\n"
+        f"AIRPORT STATE: {json.dumps(airport_state, ensure_ascii=False)}\n"
         f"ACTIVE AIRCRAFT: {json.dumps(active, ensure_ascii=False)}\n"
-        + (xp + "\n" if xp else "")
+        + (transponder_line + "\n" if transponder_line else "")
         + "RECENT TRANSMISSIONS (oldest first):\n"
         + ("\n".join(lines) or "(none)")
         + f"\n\nNEW CLIP [{label(row['id'])}] {t_new:%H:%M:%S}{gap_new}; PIECES in time order:\n{listing}"
         + (f"\nRULE HINTS (callsign candidates): {hint}" if hint else "")
-        + (f"\nRULE HINTS (reporting points mentioned): {wp}" if wp else "")
+        + (f"\nRULE HINTS (reporting points mentioned): {point_hints}" if point_hints else "")
         + (f"\nRULE HINTS (standard altitudes mentioned, in feet): {', '.join(map(str, alts))}" if alts else "")
     )
