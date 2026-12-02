@@ -1,4 +1,4 @@
-# sdr-aviation
+# Air Traffic Monitor
 
 A live air picture of Herzliya airport (LLHZ, Israel) built only from its radio frequency.
 
