@@ -1,6 +1,57 @@
-# Experiments that were measured and removed
+# Experiments and measurements
 
-Kept so the same ideas are not retried without new evidence. Numbers are from the dates given; the code paths no longer exist.
+The measurements behind the current choices, and the approaches that were measured and removed, so the same ideas
+are not retried without new evidence. Numbers are from the dates given; removed code paths no longer exist.
+
+## Transcription models (Nov 2026)
+
+7 labelled clips, mean word error; noise about +-5-8 points.
+
+| Model | Error | Notes |
+|---|---|---|
+| `gpt-4o-transcribe` + domain prompt (**used**) | ~70-73% | first call of a clip usually right, later calls often lost (fixed since by cutting clips into calls) |
+| `gpt-transcribe` (Jul 2026) | 92-96% | needs `languages=[...]`, optional `keywords`, and a context-style prompt in Hebrew (the old `language` + task-style prompt gave empty text). Found 2 of 9 callsigns vs 4 of 9, though it captures more of long multi-call clips |
+| `gpt-4o-mini-transcribe` (also the 2025-12-15 version) | 340-400% | repeats the prompt back on weak audio |
+| `gpt-4o-transcribe-diarize` | not scored | no prompt allowed, guessed English without a language hint |
+| `gpt-audio-1.5` (audio chat model, long instruction) | 94-224% | best structure on multi-call clips but often refuses, returns nothing or invents words |
+| local ivrit.ai Whisper turbo | much worse | frequent "תודה רבה" hallucinations (see below) |
+
+Without the domain prompt the same model scores 95-100%. `uv run sdr-aviation eval` reproduces the comparison.
+
+## Analysis model and prompt (Dec 2026)
+
+The reference set: the 91 clips of 2026-12-01 from 11:30, analysed on a fresh Tracker, one run each.
+
+**Model** (before 0.0.28, with the code corrections on):
+
+| | gpt-5.4-mini | gpt-5.4 | gpt-6.2-sol |
+|---|---|---|---|
+| impossible state changes | 7 | **3** | 6 |
+| "number two" read as a position | 4 | **0** | 1 |
+| circuit side invented | 13 | **0** | 0 |
+| clearance does not fit the state | 2 | **2** | 9 |
+
+gpt-5.4 is the best of the three for the air picture, at about 3 cents per clip (about 6k tokens), and is the
+default since 0.0.28.
+
+**Prompt rules instead of code** (0.0.28, issue #56, gpt-5.4): the analysis prompt was rewritten in titled sections
+with the airport facts from `config.toml`, and two rules moved from code into it.
+
+| | old prompt + corrections | new prompt, no corrections |
+|---|---|---|
+| impossible transitions (`state-check` / as applied) | 4 / 3 | **3 / 2** |
+| circuit sides proposed (not said, wrong for the runway) | 44 (43 not said) | **3 (all said, 0 wrong unsaid)** |
+| descent-on-a-leg correction needed | 0 | **0** |
+| "number N, traffic ahead on <leg>" read as the aircraft's own leg | 0 | 2 |
+| clearance does not fit the state | 7 | 6 |
+| word-check fallbacks | 0 | 0 |
+
+**First state-machine run** (91 clips 09:23-09:55 UTC, `gpt-5.4-mini`): 89 passed the word check (2 fell back), 51
+state proposals gave 46 state changes, 3 impossible (6.5%, against 22% impossible changes with the old per-message
+facts over a whole day; not exactly comparable). The model proposed `unknown` in 9 of 46 when it could not decide.
+
+**Transponder confirms instead of gating** (issue #41, same clips, full pipeline): exact callsign matches 17 -> 49,
+messages with no aircraft 72 -> 40, snaps to another aircraft 20 -> 7.
 
 ## Local (offline) backends (removed in 0.0.25)
 

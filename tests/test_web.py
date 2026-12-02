@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from sdr_aviation import config
 from sdr_aviation.picture import Tracker
 from sdr_aviation.web.app import create_app
+from tests.fakes import message
 
 
 def test_state_and_page(tmp_path):
@@ -45,11 +46,10 @@ def test_audio_serves_only_wav_recordings(tmp_path):
 
 def test_replay_control_needs_a_json_body(tmp_path):
     from sdr_aviation.replay import Replay
-    from tests.test_replay import rec
 
     cfg = config.load() | {"storage": {"audio_dir": "a", "log_dir": "l"}}
     t = Tracker(cfg, root=tmp_path)
-    client = TestClient(create_app(t, root=tmp_path, replay=Replay(t, [rec(0)], speed=10)))
+    client = TestClient(create_app(t, root=tmp_path, replay=Replay(t, [message(0)], speed=10)))
     form = client.post("/api/replay", content='{"action": "pause"}', headers={"content-type": "text/plain"})
     assert form.status_code == 415
     assert client.post("/api/replay", json={"action": "speed", "speed": "fast"}).status_code == 422

@@ -2,18 +2,9 @@ import numpy as np
 
 from sdr_aviation import iq as iqmod
 from sdr_aviation.iq import AmDemod
+from tests.fakes import am_iq
 
 FS = 240_000
-
-
-def am_iq(seconds, carrier_amp, tone=1000, depth=0.6, offset=2500, noise=0.002, seed=0):
-    rng = np.random.default_rng(seed)
-    t = np.arange(int(FS * seconds)) / FS
-    env = carrier_amp * (1 + depth * np.sin(2 * np.pi * tone * t))
-    x = env * np.exp(2j * np.pi * offset * t) + noise * (rng.standard_normal(len(t)) + 1j * rng.standard_normal(len(t)))
-    u = np.empty(2 * len(t))
-    u[0::2], u[1::2] = x.real, x.imag
-    return np.clip(u * 127.5 + 127.5, 0, 255).astype(np.uint8).tobytes()
 
 
 def run(raw):

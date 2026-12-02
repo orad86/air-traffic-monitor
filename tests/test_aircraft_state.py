@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from sdr_aviation import aircraft as ac
 from sdr_aviation import config, prompt, resolve, schema
 from sdr_aviation.picture import Tracker
-from tests.test_picture import FakeAPI, make, xpdr_log
+from tests.fakes import FakeChat, make, xpdr_log
 
 CWC_W = "Charlie Whiskey Charlie"
 T0 = datetime(2026, 11, 30, 6, 0, 0, tzinfo=UTC)
@@ -70,7 +70,7 @@ def answer(text, updates, cs="CWC", speaker="aircraft", role="sender"):
 
 
 def feed(t, at_s, text, updates, **kw):
-    return t.ingest(clip(at_s, text), FakeAPI(answer(text, updates, **kw)))
+    return t.ingest(clip(at_s, text), FakeChat(answer(text, updates, **kw)))
 
 
 def test_a_possible_sequence_is_applied_without_flags(tmp_path):
@@ -229,7 +229,7 @@ def test_an_update_rides_on_the_last_evidence_message_and_replays_identically(tm
             upd("CWC", "final", messages=(1,), runway="28", clearance="cleared to land 28"),
         ],
     }
-    t.ingest(clip(0, f"{text1} {text2}"), FakeAPI(ans))
+    t.ingest(clip(0, f"{text1} {text2}"), FakeChat(ans))
     doc = json.loads(next((tmp_path / "l").glob("*.transcript.jsonl")).read_text())
     recs = schema.flat_records(doc)
     assert [u["callsign"] for u in recs[0]["updates"]] == ["CWC"] and [u["callsign"] for u in recs[1]["updates"]] == [
@@ -283,8 +283,8 @@ def test_uncertainty_ring_grows_with_the_time_since_evidence(tmp_path):
 
 def test_prompt_carries_each_aircrafts_state_history_and_last_messages(tmp_path):
     t, _ = make(tmp_path)
-    t.ingest(clip(0, f"{CWC_W} downwind"), FakeAPI(answer(f"{CWC_W} downwind", [upd(state="downwind")])))
-    api = FakeAPI(answer(f"{CWC_W} base", [upd(state="base")]))
+    t.ingest(clip(0, f"{CWC_W} downwind"), FakeChat(answer(f"{CWC_W} downwind", [upd(state="downwind")])))
+    api = FakeChat(answer(f"{CWC_W} base", [upd(state="base")]))
     t.ingest(clip(40, f"{CWC_W} base"), api)
     p = api.prompts[0]
     assert '"state": "downwind"' in p and '"state_s_ago"' in p and "downwind (" in p and f"{CWC_W} downwind" in p
@@ -335,7 +335,7 @@ def test_an_unheard_aircraft_the_transponder_saw_stays_listed_without_position(t
 def test_the_prompt_says_where_an_unheard_aircraft_probably_is(tmp_path):
     t, _ = make(tmp_path)
     feed(t, 0, f"{CWC_W} downwind", [upd(state="downwind")])
-    api = FakeAPI(answer(f"{CWC_W} final", [upd(state="final")]))
+    api = FakeChat(answer(f"{CWC_W} final", [upd(state="final")]))
     t.ingest(clip(170, f"{CWC_W} final"), api)
     assert '"probably_now": "final"' in api.prompts[0]  # downwind 170 s ago: base (120) then final (45)
 
@@ -484,7 +484,7 @@ def two(t, at, text, updates):
         "transmissions": [{"speaker": "tower", "confidence": "high", "airport": {}, "messages": msgs}],
         "aircraft_updates": updates,
     }
-    return t.ingest(clip(at, " ".join(text)), FakeAPI(ans))
+    return t.ingest(clip(at, " ".join(text)), FakeChat(ans))
 
 
 def test_number_two_follows_the_aircraft_ahead_and_moves_up_when_it_lands(tmp_path):
@@ -511,7 +511,7 @@ def test_number_two_follows_the_aircraft_ahead_and_moves_up_when_it_lands(tmp_pa
     t.clock = lambda: T0 + timedelta(seconds=100)  # CWC has landed (projected rollout)
     csn = next(a for a in t.snapshot()["aircraft"] if a["callsign"] == "CSN")
     assert csn["sequence"] == "number 1"
-    api = FakeAPI(answer(f"{CWC_W} x", [upd(state="taxiing")]))
+    api = FakeChat(answer(f"{CWC_W} x", [upd(state="taxiing")]))
     t.ingest(clip(100, f"{CWC_W} x"), api)
     assert "CWC, which was ahead, has landed" in api.prompts[0] or "number 1" in api.prompts[0]
 
@@ -560,7 +560,7 @@ def test_a_bug_in_the_prompt_is_not_hidden_as_the_fallback(tmp_path, monkeypatch
     t, _ = make(tmp_path)
     monkeypatch.setattr(t, "_context", lambda row, pieces: 1 / 0)
     with pytest.raises(ZeroDivisionError):
-        t.ingest(clip(0, f"{CWC_W} final"), FakeAPI())
+        t.ingest(clip(0, f"{CWC_W} final"), FakeChat())
 
 
 def test_times_with_different_offsets_compare_as_times(tmp_path, monkeypatch):
@@ -612,7 +612,7 @@ def test_prompt_clock_times_are_airport_local_whatever_the_machine_zone(tmp_path
     time.tzset()
     try:
         t, _ = make(tmp_path)
-        api = FakeAPI(answer(f"{CWC_W} downwind", [upd()]))
+        api = FakeChat(answer(f"{CWC_W} downwind", [upd()]))
         t.ingest(clip(0, f"{CWC_W} downwind"), api)
         assert "] 08:00:00" in api.prompts[0]  # 06:00 UTC is 08:00 in Israel in November
     finally:

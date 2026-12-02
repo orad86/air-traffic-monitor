@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 from sdr_aviation import config, picture
 from sdr_aviation.replay import Replay, SimClock, load_records, run_replay
+from tests.fakes import message
 
 T0 = datetime(2026, 11, 30, 6, 0, tzinfo=UTC)
 CFG = config.load() | {"storage": {"audio_dir": "a", "log_dir": "l"}}
@@ -19,30 +20,6 @@ class FakeReal:
 
     def sleep(self, s):
         self.t += s
-
-
-def rec(minute, cs="CSN", dur=3.0):
-    return {
-        "id": f"2026-11-30T06{minute:02d}00Z",
-        "ts_utc": (T0 + timedelta(minutes=minute)).isoformat(),
-        "ts_local": "",
-        "duration_s": dur,
-        "audio": f"data/audio/x/{minute}.wav",
-        "text": "x",
-        "speaker": "aircraft",
-        "callsign": cs,
-        "aircraft": [{"callsign": cs, "role": "sender"}],
-        "reply_to": None,
-        "intent": "i",
-        "summary_en": "s",
-        "position_point": "ARENA",
-        "altitude_ft": None,
-        "runway_in_use": None,
-        "wind": None,
-        "qnh": None,
-        "airport_ops": None,
-        "confidence": "high",
-    }
 
 
 def test_simclock_runs_fast_and_never_goes_backwards():
@@ -65,7 +42,7 @@ def test_replay_builds_the_picture_in_order_and_skips_idle_gaps(tmp_path):
         sleeps.append(s)
         real.sleep(s)
 
-    recs = [rec(0, "CSN"), rec(1, "CWK"), rec(120, "CSN")]  # a two-hour quiet gap before the last call
+    recs = [message(0, "CSN"), message(1, "CWK"), message(120, "CSN")]  # a two-hour quiet gap before the last call
     n = run_replay(t, recs, speed=10, idle_cap_s=4, sleep=sleep, real=real)
     assert n == 3 and sum(sleeps) < 15  # 2 h at 10x would be 12 min; capped to ~4 s
     s = t.snapshot()
@@ -78,7 +55,7 @@ def test_replay_builds_the_picture_in_order_and_skips_idle_gaps(tmp_path):
 
 def test_load_records_sorted_and_filtered(tmp_path):
     def doc(minute, day="2026-11-30"):
-        r = rec(minute)
+        r = message(minute)
         return {
             "clip": r["id"],
             "ts_utc": r["ts_utc"].replace("2026-11-30", day),
@@ -109,7 +86,7 @@ def test_retranscribing_apply_uses_new_text_in_order_and_survives_errors(tmp_pat
         def ingest(self, row):
             self.rows.append(row)
 
-    recs = [rec(m) | {"audio": f"a/{m}.wav"} for m in (0, 1, 2)]
+    recs = [message(m) | {"audio": f"a/{m}.wav"} for m in (0, 1, 2)]
 
     def fake_transcribe(path, cfg):
         if path.name == "1.wav":
@@ -145,7 +122,7 @@ def test_replay_pause_step_and_resume(tmp_path):
     t = picture.Tracker(CFG, root=tmp_path)
     real = FakeReal()
     applied, steps = [], []
-    recs = [rec(0), rec(1, "CWK"), rec(2, "CAB")]
+    recs = [message(0), message(1, "CWK"), message(2, "CAB")]
 
     def apply(r):
         applied.append(r["id"][-7:-1])
@@ -175,7 +152,7 @@ def test_replay_restart_resets_state_and_reuses_cached_analyses(tmp_path):
     t = picture.Tracker(CFG, root=tmp_path)
     real = FakeReal()
     calls, stop, seen_done = [], threading.Event(), []
-    recs = [rec(0), rec(1, "CWK")]
+    recs = [message(0), message(1, "CWK")]
 
     def apply(r):
         calls.append(r["id"])
@@ -201,7 +178,7 @@ def test_replay_control_endpoint(tmp_path):
     from sdr_aviation.web.app import create_app
 
     t = picture.Tracker(CFG, root=tmp_path)
-    ctl = Replay(t, [rec(0), rec(1)], speed=10)
+    ctl = Replay(t, [message(0), message(1)], speed=10)
     c = TestClient(create_app(t, root=tmp_path, replay=ctl))
     assert c.post("/api/replay", json={"action": "pause"}).json()["paused"] is True
     assert c.post("/api/replay", json={"action": "speed", "speed": 5}).json()["speed"] == 5
@@ -258,8 +235,8 @@ def test_simulated_time_stands_still_while_a_clip_is_analysed(tmp_path):
         real.t += 100  # 100 real seconds = 1000 simulated at 10x
         seen.append(rp.clock.now())
 
-    rp = Replay(t, [rec(0)], speed=10, apply=slow, sleep=real.sleep, real=real)
-    rp._play_one(rec(0))
+    rp = Replay(t, [message(0)], speed=10, apply=slow, sleep=real.sleep, real=real)
+    rp._play_one(message(0))  # one clip, not the whole replay (run() pauses the clock at the end)
     assert seen[0] == seen[1] and not rp.clock.paused and not rp.status()["paused"]
     real.t += 1
     assert rp.clock.now() == seen[0] + timedelta(seconds=10)  # and it runs again afterwards
@@ -273,8 +250,8 @@ def test_a_pause_pressed_during_analysis_is_kept(tmp_path):
         rp.control("pause")
         real.t += 100
 
-    rp = Replay(t, [rec(0)], speed=10, apply=apply, sleep=real.sleep, real=real)
-    rp._play_one(rec(0))
+    rp = Replay(t, [message(0)], speed=10, apply=apply, sleep=real.sleep, real=real)
+    rp._play_one(message(0))  # one clip, not the whole replay (run() pauses the clock at the end)
     assert rp.status()["paused"] and rp.clock.paused  # not resumed behind the user's back
     now = rp.clock.now()
     real.t += 50
@@ -294,15 +271,15 @@ def test_play_pressed_during_analysis_resumes_afterwards(tmp_path):
         assert rp.clock.paused  # still held until the analysis ends
         real.t += 100
 
-    rp = Replay(t, [rec(0)], speed=10, apply=apply, sleep=real.sleep, real=real)
-    rp._play_one(rec(0))
+    rp = Replay(t, [message(0)], speed=10, apply=apply, sleep=real.sleep, real=real)
+    rp._play_one(message(0))  # one clip, not the whole replay (run() pauses the clock at the end)
     assert not rp.clock.paused and not rp.status()["paused"]
 
 
 def test_prepare_analyses_everything_up_front_then_plays_from_the_cache(tmp_path):
     t = picture.Tracker(CFG, root=tmp_path)
     real = FakeReal()
-    recs = [rec(0, "CSN"), rec(1, "CWK"), rec(2, "CGB")]
+    recs = [message(0, "CSN"), message(1, "CWK"), message(2, "CGB")]
     calls, progress, running = [], [], []
 
     def analyse(r):
@@ -330,7 +307,7 @@ def test_prepare_analyses_everything_up_front_then_plays_from_the_cache(tmp_path
 def test_status_reports_whether_the_clock_runs(tmp_path):
     t = picture.Tracker(CFG, root=tmp_path)
     real = FakeReal()
-    rp = Replay(t, [rec(0)], speed=10, sleep=real.sleep, real=real)
+    rp = Replay(t, [message(0)], speed=10, sleep=real.sleep, real=real)
     assert rp.status()["running"] is True and rp.status()["preparing"] is None
     rp.control("pause")
     assert rp.status()["running"] is False and rp.status()["paused"] is True
@@ -367,7 +344,7 @@ def test_play_on_a_running_clock_does_not_move_it_back():
 def test_controls_are_ignored_while_preparing(tmp_path):
     t = picture.Tracker(CFG, root=tmp_path)
     real = FakeReal()
-    rp = Replay(t, [rec(0), rec(1)], speed=10, sleep=real.sleep, real=real)
+    rp = Replay(t, [message(0), message(1)], speed=10, sleep=real.sleep, real=real)
 
     def analyse(r):
         rp.control("toggle")  # space pressed while PREPARING
@@ -380,7 +357,7 @@ def test_controls_are_ignored_while_preparing(tmp_path):
 def test_control_rejects_bad_input_with_a_clear_message(tmp_path):
     import pytest
 
-    rp = Replay(picture.Tracker(CFG, root=tmp_path), [rec(0)], speed=10)
+    rp = Replay(picture.Tracker(CFG, root=tmp_path), [message(0)], speed=10)
     with pytest.raises(ValueError, match="unknown replay action"):
         rp.control("jump")
     for bad in (None, 0, 500, "5"):
@@ -415,7 +392,19 @@ def test_select_records_explains_why_nothing_is_left(tmp_path):
 def test_build_plays_stored_records_on_an_empty_tracker(tmp_path):
     from sdr_aviation.replay import build
 
-    tracker, ctrl, play = build(CFG, [rec(0)], speed=1000, idle_cap_s=1, temp_root=tmp_path)
+    tracker, ctrl, play = build(CFG, [message(0)], speed=1000, idle_cap_s=1, temp_root=tmp_path)
     assert tracker.root == tmp_path / "live" and ctrl.tracker is tracker
     ctrl.run()
     assert [e["callsign"] for e in tracker.snapshot()["feed"]] == ["CSN"]
+
+
+def test_load_captures_has_every_recording_in_time_order(tmp_path):
+    from sdr_aviation import storage
+    from sdr_aviation.replay import load_captures
+
+    for day, hhmmss in (("2026-12-01", "091500"), ("2026-11-30", "080000"), ("2026-12-01", "090000")):
+        ts = f"{day}T{hhmmss[:2]}:{hhmmss[2:4]}:{hhmmss[4:]}+00:00"
+        row = {"id": f"{day}T{hhmmss}Z", "ts_utc": ts, "audio": f"a/{day}/{hhmmss}.wav"}  # never transcribed
+        storage.append_jsonl(storage.day_file(CFG, day, storage.CAPTURE, tmp_path), row)
+    assert [r["id"][11:17] for r in load_captures(CFG, tmp_path)] == ["080000", "090000", "091500"]
+    assert [r["id"][11:17] for r in load_captures(CFG, tmp_path, day="2026-12-01")] == ["090000", "091500"]

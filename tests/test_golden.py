@@ -11,29 +11,14 @@ import json
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
 
 from sdr_aviation import config, schema, transponder
 from sdr_aviation.picture import Tracker
+from tests.fakes import FakeChat
 
 GOLDEN = Path(__file__).parent / "golden" / "session.json"
 T0 = datetime(2026, 12, 1, 9, 0, 0, tzinfo=UTC)
 CFG = config.load() | {"storage": {"audio_dir": "a", "log_dir": "l"}}
-
-
-class FakeLLM:
-    """Hands out queued answers and records the user prompts."""
-
-    def __init__(self):
-        self.answers, self.prompts = [], []
-        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
-
-    def _create(self, **kw):
-        self.prompts.append(kw["messages"][1]["content"])
-        content = json.dumps(self.answers.pop(0))
-        return SimpleNamespace(
-            choices=[SimpleNamespace(message=SimpleNamespace(content=content))], usage=SimpleNamespace(total_tokens=1)
-        )
 
 
 def msg(text, *aircraft, intent="x"):
@@ -247,7 +232,7 @@ def run_session(root: Path) -> dict:
     for at, aircraft in BURSTS:
         transponder.log_burst({"ts": (T0 + timedelta(seconds=at)).isoformat(), "aircraft": aircraft}, CFG, root)
     t = Tracker(CFG, root=root)
-    llm = FakeLLM()
+    llm = FakeChat()
     records = []
     for at, text, pieces, answers in SESSION:
         t.clock = lambda at=at: T0 + timedelta(seconds=at)
