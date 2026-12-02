@@ -2,24 +2,25 @@
 
 Pure logic (no I/O) so it can be tested on synthetic signals.
 """
+
 from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 
 
 @dataclass
 class Segment:
-    audio: np.ndarray        # float32 mono
+    audio: np.ndarray  # float32 mono
     sample_rate: int
-    start: datetime          # UTC, start of audio (including pre-roll)
+    start: datetime  # UTC, start of audio (including pre-roll)
     peak_db: float
     avg_db: float
     floor_db: float
-    raw: bytes | None = None # raw IQ for exactly the same span (when the radio provides it)
+    raw: bytes | None = None  # raw IQ for exactly the same span (when the radio provides it)
 
     @property
     def duration_s(self) -> float:
@@ -32,8 +33,7 @@ def block_db(block: np.ndarray) -> float:
 
 
 class Squelch:
-    def __init__(self, cfg: dict, sample_rate: int, block_s: float = 0.1,
-                 clock=lambda: datetime.now(timezone.utc)):
+    def __init__(self, cfg: dict, sample_rate: int, block_s: float = 0.1, clock=lambda: datetime.now(UTC)):
         self.sr, self.block_s, self.clock = sample_rate, block_s, clock
         self.open_db = cfg["open_db"]
         self.close_db = cfg["open_db"] - cfg.get("close_margin_db", 3.0)
@@ -42,10 +42,12 @@ class Squelch:
         self.max_blocks = round(cfg.get("max_duration_s", 60.0) / block_s)
         self.warmup = round(cfg.get("warmup_s", 3.0) / block_s)
         self.levels: deque[float] = deque(maxlen=round(cfg["noise_window_s"] / block_s))
-        self.preroll: deque[tuple[np.ndarray, bytes | None]] = deque(maxlen=max(1, round(cfg.get("preroll_s", 0.5) / block_s)))
+        self.preroll: deque[tuple[np.ndarray, bytes | None]] = deque(
+            maxlen=max(1, round(cfg.get("preroll_s", 0.5) / block_s))
+        )
         self.tail_blocks = round(cfg.get("tail_s", 0.3) / block_s)
         self.n = 0
-        self.idle_blocks = 0          # consecutive idle blocks (carrier absent, past warm-up)
+        self.idle_blocks = 0  # consecutive idle blocks (carrier absent, past warm-up)
         self.floor = float("nan")
         self._reset()
 
@@ -114,11 +116,17 @@ class Squelch:
         voiced = len(self.dbs) - self.quiet
         seg = None
         if voiced >= self.min_blocks:
-            keep = voiced + self.tail_blocks               # trim the silent hang, keep a short tail
+            keep = voiced + self.tail_blocks  # trim the silent hang, keep a short tail
             raws = self.raws[:keep]
-            seg = Segment(np.concatenate(self.blocks[:keep]).astype(np.float32), self.sr, self.start,
-                          max(self.dbs), float(np.mean(self.dbs[:voiced])), self.floor_at_open,
-                          b"".join(raws) if raws and all(r is not None for r in raws) else None)
+            seg = Segment(
+                np.concatenate(self.blocks[:keep]).astype(np.float32),
+                self.sr,
+                self.start,
+                max(self.dbs),
+                float(np.mean(self.dbs[:voiced])),
+                self.floor_at_open,
+                b"".join(raws) if raws and all(r is not None for r in raws) else None,
+            )
         self.preroll.clear()
         self._reset()
         return seg

@@ -1,5 +1,6 @@
 import numpy as np
 
+from sdr_aviation import iq as iqmod
 from sdr_aviation.iq import AmDemod
 
 FS = 240_000
@@ -19,14 +20,14 @@ def run(raw):
     d, outs, rfs = AmDemod(), [], []
     step = 48000
     for i in range(0, len(raw) - step + 1, step):
-        a, rf = d.process(raw[i:i + step])
+        a, rf = d.process(raw[i : i + step])
         outs.append(a), rfs.append(rf)
     return np.concatenate(outs), np.array(rfs)
 
 
 def test_recovers_the_tone_despite_carrier_offset():
     a, _ = run(am_iq(2.0, 0.3))
-    a = a[16000:]                                   # skip AGC settling
+    a = a[16000:]  # skip AGC settling
     f = np.fft.rfftfreq(len(a), 1 / 16000)
     assert abs(f[np.argmax(np.abs(np.fft.rfft(a)))] - 1000) < 30
 
@@ -45,8 +46,6 @@ def test_rf_level_tracks_signal_for_squelch():
 
 # ---- offset tuning, sync detector, saved-clip tools --------------------------------------------------
 
-from sdr_aviation import iq as iqmod
-
 
 def tone_freq(a, sr=16000):
     f = np.fft.rfftfreq(len(a), 1 / sr)
@@ -55,10 +54,10 @@ def tone_freq(a, sr=16000):
 
 def test_offset_tuning_shifts_channel_to_dc_and_ignores_dc_spike():
     raw = np.frombuffer(am_iq(2.0, 0.3, offset=40_000 + 300), np.uint8).copy()
-    raw[0::2] = np.clip(raw[0::2].astype(int) + 20, 0, 255)         # big DC spike at 0 Hz
+    raw[0::2] = np.clip(raw[0::2].astype(int) + 20, 0, 255)  # big DC spike at 0 Hz
     d, outs = AmDemod(shift_hz=40_000), []
     for i in range(0, len(raw) - 48000 + 1, 48000):
-        outs.append(d.process(raw[i:i + 48000].tobytes())[0])
+        outs.append(d.process(raw[i : i + 48000].tobytes())[0])
     a = np.concatenate(outs)[16000:]
     assert abs(tone_freq(a) - 1000) < 30
 
@@ -71,7 +70,7 @@ def test_find_carrier_and_ppm_suggestion():
     assert abs(m["carrier_offset_hz"] - 251.2) < 2
     assert abs(m["ppm_suggest"] - (-251.2 / 125.6)) < 0.05
     assert m["carrier_db"] > 30 and m["adc_clip_pct"] == 0
-    assert 0.3 < m["mod_depth_rms"] < 0.55                          # 0.6 sine depth -> rms ~0.42
+    assert 0.3 < m["mod_depth_rms"] < 0.55  # 0.6 sine depth -> rms ~0.42
 
 
 def test_clipping_is_reported():
@@ -93,7 +92,7 @@ def test_sync_beats_envelope_on_a_weak_signal():
 
     def snr(a):
         a = a[8000:48000]
-        k = np.dot(a, ref) / np.dot(ref, ref)                       # clean-tone part, rest is noise/distortion
+        k = np.dot(a, ref) / np.dot(ref, ref)  # clean-tone part, rest is noise/distortion
         return 10 * np.log10(np.sum((k * ref) ** 2) / np.sum((a - k * ref) ** 2))
 
     env = snr(iqmod.demod_clip(raw, META, afc=True))

@@ -4,6 +4,7 @@ Bazra (בצרה) is the entry/exit point of the Herzliya CTR and is used constan
 it ("בצהריים" = "at noon" is a likely mis-hearing). Detection is a *hint* for the analysis; only unambiguous
 exact spellings are used to fill a missing position_point.
 """
+
 from __future__ import annotations
 
 import difflib
@@ -22,8 +23,8 @@ ALIASES: dict[str, list[str]] = {
     "DEROR": ["בני דרור"],
     "VINGT": ["וינגייט", "וינגיט"],
 }
-LIKELY_MISHEARD = {"BAZRA": ["בצהריים", "בצהרים"]}      # real Hebrew words that pilots hardly say on this frequency
-PREFIXES = "מלבהוש"                                      # from / to / at / the / and / that
+LIKELY_MISHEARD = {"BAZRA": ["בצהריים", "בצהרים"]}  # real Hebrew words that pilots hardly say on this frequency
+PREFIXES = "מלבהוש"  # from / to / at / the / and / that
 _STRIP = re.compile(r"[\"'’׳״,.;:!?()\[\]\-]")
 
 
@@ -32,7 +33,7 @@ class Mention:
     id: str
     en: str
     heard: str
-    exact: bool          # an accepted spelling (not a fuzzy or mis-hearing match)
+    exact: bool  # an accepted spelling (not a fuzzy or mis-hearing match)
 
 
 def _forms() -> list[tuple[str, str, str]]:
@@ -60,16 +61,21 @@ def detect(text: str, cutoff: float = 0.82) -> list[Mention]:
         if pid not in found or (ex and not found[pid].exact):
             found[pid] = Mention(pid, en, heard, ex)
 
-    for n in (2, 1):                                     # two-word names first ("גני עם")
+    for n in (2, 1):  # two-word names first ("גני עם")
         for i in range(len(toks) - n + 1):
-            chunk = " ".join(toks[i:i + n])
+            chunk = " ".join(toks[i : i + n])
             for cand in {chunk, chunk[1:] if len(chunk) > 4 and chunk[0] in PREFIXES else chunk}:
                 if cand in exact:
                     add(*exact[cand], chunk, True)
                 elif cand in mis:
                     add(mis[cand], names[mis[cand]], chunk, False)
                 elif len(cand) >= 4:
-                    m = difflib.get_close_matches(cand, [f for _, _, f in forms if " " in f] if n == 2 else [f for _, _, f in forms if " " not in f], n=1, cutoff=cutoff)
+                    m = difflib.get_close_matches(
+                        cand,
+                        [f for _, _, f in forms if " " in f] if n == 2 else [f for _, _, f in forms if " " not in f],
+                        n=1,
+                        cutoff=cutoff,
+                    )
                     if m:
                         add(*exact[m[0]], chunk, False)
     return list(found.values())

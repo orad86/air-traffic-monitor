@@ -12,50 +12,136 @@ overwrite facts: it proposes a state, and the proposal is checked against the pr
 An impossible proposal is not thrown away (the model or the callsign may be right and the history wrong): it is accepted
 with low confidence and flagged, so nothing silently jumps. Pure functions, no I/O.
 """
+
 from __future__ import annotations
 
 import heapq
 import re
 
-STATES = ("unknown", "parked", "taxiing", "holding", "lined_up", "taking_off", "rollout",
-          "climbing", "level", "descending", "inbound", "outbound", "overhead",
-          "crosswind", "downwind", "base", "final", "landing")
+STATES = (
+    "unknown",
+    "parked",
+    "taxiing",
+    "holding",
+    "lined_up",
+    "taking_off",
+    "rollout",
+    "climbing",
+    "level",
+    "descending",
+    "inbound",
+    "outbound",
+    "overhead",
+    "crosswind",
+    "downwind",
+    "base",
+    "final",
+    "landing",
+)
 
-GROUND_ONLY = {"parked", "taxiing", "holding", "lined_up", "rollout"}        # cannot be airborne
-AIR_ONLY = {"climbing", "level", "descending", "inbound", "outbound", "overhead", "crosswind", "downwind", "base", "final"}
+GROUND_ONLY = {"parked", "taxiing", "holding", "lined_up", "rollout"}  # cannot be airborne
+AIR_ONLY = {
+    "climbing",
+    "level",
+    "descending",
+    "inbound",
+    "outbound",
+    "overhead",
+    "crosswind",
+    "downwind",
+    "base",
+    "final",
+}
 # taking_off and landing straddle the runway: compatible with either transponder status
 
-STALE_S = 300           # no evidence for this long: the previous state says nothing any more
+STALE_S = 300  # no evidence for this long: the previous state says nothing any more
 
 # state -> airport zone (the geometry in airport.py places an aircraft by zone)
-STATE_ZONE = {"parked": "apron", "taxiing": "taxiway", "holding": "holding_point", "lined_up": "runway", "taking_off": "runway",
-              "rollout": "runway", "climbing": "departure", "outbound": "outbound", "inbound": "inbound", "overhead": "overhead",
-              "descending": "inbound", "crosswind": "crosswind", "downwind": "downwind", "base": "base", "final": "final",
-              "landing": "final"}
+STATE_ZONE = {
+    "parked": "apron",
+    "taxiing": "taxiway",
+    "holding": "holding_point",
+    "lined_up": "runway",
+    "taking_off": "runway",
+    "rollout": "runway",
+    "climbing": "departure",
+    "outbound": "outbound",
+    "inbound": "inbound",
+    "overhead": "overhead",
+    "descending": "inbound",
+    "crosswind": "crosswind",
+    "downwind": "downwind",
+    "base": "base",
+    "final": "final",
+    "landing": "final",
+}
 
 # directed edges with the minimum plausible seconds to get from one state to the next
 _EDGES: dict[str, dict[str, int]] = {
-    "parked":     {"taxiing": 5},
-    "taxiing":    {"parked": 10, "holding": 5, "lined_up": 10, "taking_off": 20},
-    "holding":    {"taxiing": 5, "lined_up": 10, "taking_off": 15, "parked": 15},
-    "lined_up":   {"taking_off": 5, "holding": 5, "taxiing": 10},
+    "parked": {"taxiing": 5},
+    "taxiing": {"parked": 10, "holding": 5, "lined_up": 10, "taking_off": 20},
+    "holding": {"taxiing": 5, "lined_up": 10, "taking_off": 15, "parked": 15},
+    "lined_up": {"taking_off": 5, "holding": 5, "taxiing": 10},
     "taking_off": {"climbing": 10, "rollout": 10},
-    "rollout":    {"taxiing": 10, "parked": 20, "taking_off": 10, "holding": 15, "lined_up": 15},
+    "rollout": {"taxiing": 10, "parked": 20, "taking_off": 10, "holding": 15, "lined_up": 15},
     # measured 2026-12-01: "number two, traffic on base" 84 s and "downwind" 104 s after the takeoff clearance (tight circuits)
-    "climbing":   {"level": 90, "outbound": 45, "crosswind": 40, "downwind": 60, "overhead": 90, "inbound": 120, "descending": 120},
-    "level":      {"climbing": 5, "descending": 5, "outbound": 10, "inbound": 10, "overhead": 15, "crosswind": 45, "downwind": 90,
-                   "base": 90, "final": 90},
-    "outbound":   {"level": 30, "climbing": 5, "descending": 60, "inbound": 60},
-    "inbound":    {"level": 5, "descending": 5, "overhead": 30, "crosswind": 40, "downwind": 40, "base": 40, "final": 40,
-                   "outbound": 20, "climbing": 5},
-    "descending": {"level": 5, "inbound": 5, "overhead": 20, "downwind": 40, "base": 60, "final": 60, "climbing": 5, "outbound": 10},
-    "overhead":   {"crosswind": 20, "downwind": 25, "base": 40, "level": 10, "outbound": 20, "descending": 10, "inbound": 10,
-                   "climbing": 5},
-    "crosswind":  {"downwind": 20, "level": 30, "outbound": 15, "climbing": 5, "descending": 40},
-    "downwind":   {"base": 45, "final": 60, "level": 10, "outbound": 20, "overhead": 20, "descending": 20, "climbing": 5},
-    "base":       {"final": 15, "climbing": 5},                      # a go-around climbs first: no way back to the circuit in seconds
-    "final":      {"landing": 20, "climbing": 5},
-    "landing":    {"rollout": 5, "climbing": 10},
+    "climbing": {
+        "level": 90,
+        "outbound": 45,
+        "crosswind": 40,
+        "downwind": 60,
+        "overhead": 90,
+        "inbound": 120,
+        "descending": 120,
+    },
+    "level": {
+        "climbing": 5,
+        "descending": 5,
+        "outbound": 10,
+        "inbound": 10,
+        "overhead": 15,
+        "crosswind": 45,
+        "downwind": 90,
+        "base": 90,
+        "final": 90,
+    },
+    "outbound": {"level": 30, "climbing": 5, "descending": 60, "inbound": 60},
+    "inbound": {
+        "level": 5,
+        "descending": 5,
+        "overhead": 30,
+        "crosswind": 40,
+        "downwind": 40,
+        "base": 40,
+        "final": 40,
+        "outbound": 20,
+        "climbing": 5,
+    },
+    "descending": {
+        "level": 5,
+        "inbound": 5,
+        "overhead": 20,
+        "downwind": 40,
+        "base": 60,
+        "final": 60,
+        "climbing": 5,
+        "outbound": 10,
+    },
+    "overhead": {
+        "crosswind": 20,
+        "downwind": 25,
+        "base": 40,
+        "level": 10,
+        "outbound": 20,
+        "descending": 10,
+        "inbound": 10,
+        "climbing": 5,
+    },
+    "crosswind": {"downwind": 20, "level": 30, "outbound": 15, "climbing": 5, "descending": 40},
+    "downwind": {"base": 45, "final": 60, "level": 10, "outbound": 20, "overhead": 20, "descending": 20, "climbing": 5},
+    "base": {"final": 15, "climbing": 5},  # a go-around climbs first: no way back to the circuit in seconds
+    "final": {"landing": 20, "climbing": 5},
+    "landing": {"rollout": 5, "climbing": 10},
 }
 
 
@@ -77,8 +163,9 @@ def min_seconds(a: str, b: str) -> float | None:
     return None
 
 
-def validate(prev: str | None, prev_age_s: float | None, new: str, status: str | None = None,
-             stale_s: float = STALE_S) -> tuple[bool, str | None]:
+def validate(
+    prev: str | None, prev_age_s: float | None, new: str, status: str | None = None, stale_s: float = STALE_S
+) -> tuple[bool, str | None]:
     """Is it possible that an aircraft in state `prev`, last evidenced `prev_age_s` seconds ago, is now in state `new`?
     `status` is what the transponder says now ("ground" / "airborne" / None). Returns (ok, why not)."""
     if new not in STATES:
@@ -110,11 +197,30 @@ def uncertainty_m(state: str | None, age_s: float) -> float:
 
 def from_legacy(phase: str | None, zone: str | None) -> str | None:
     """A state from the old per-message facts (phase + zone), for rows written before aircraft states existed."""
-    by_zone = {"apron": "parked", "taxiway": "taxiing", "holding_point": "holding", "runway": "lined_up", "departure": "climbing",
-               "crosswind": "crosswind", "downwind": "downwind", "base": "base", "final": "final", "inbound": "inbound",
-               "outbound": "outbound", "overhead": "overhead"}
-    by_phase = {"parked": "parked", "taxiing": "taxiing", "holding": "holding", "takeoff": "taking_off", "departing": "climbing",
-                "inbound": "inbound", "landing": "landing", "airborne": "level"}
+    by_zone = {
+        "apron": "parked",
+        "taxiway": "taxiing",
+        "holding_point": "holding",
+        "runway": "lined_up",
+        "departure": "climbing",
+        "crosswind": "crosswind",
+        "downwind": "downwind",
+        "base": "base",
+        "final": "final",
+        "inbound": "inbound",
+        "outbound": "outbound",
+        "overhead": "overhead",
+    }
+    by_phase = {
+        "parked": "parked",
+        "taxiing": "taxiing",
+        "holding": "holding",
+        "takeoff": "taking_off",
+        "departing": "climbing",
+        "inbound": "inbound",
+        "landing": "landing",
+        "airborne": "level",
+    }
     if phase == "circuit":
         return by_zone.get(zone or "") if (zone or "") in ("crosswind", "downwind", "base", "final") else "overhead"
     if phase == "landing" and zone == "final":
@@ -138,9 +244,16 @@ def infer(state: str | None, status: str | None, trend: str | None) -> tuple[str
 
 
 # where a state usually leads when nothing more is heard, and after how many seconds (pilots report only some legs)
-_NEXT = {"taking_off": ("climbing", 45), "crosswind": ("downwind", 45), "downwind": ("base", 120), "base": ("final", 45),
-         "final": ("landing", 60), "landing": ("rollout", 20), "rollout": ("taxiing", 60)}
-_KEEPS = {"parked"}                 # a parked aircraft stays parked
+_NEXT = {
+    "taking_off": ("climbing", 45),
+    "crosswind": ("downwind", 45),
+    "downwind": ("base", 120),
+    "base": ("final", 45),
+    "final": ("landing", 60),
+    "landing": ("rollout", 20),
+    "rollout": ("taxiing", 60),
+}
+_KEEPS = {"parked"}  # a parked aircraft stays parked
 
 
 def advance(state: str | None, age_s: float | None) -> tuple[str | None, float]:
@@ -169,8 +282,13 @@ def project(state: str | None, age_s: float | None, stale_s: float = STALE_S) ->
 
 # how long an aircraft takes to fly a leg: its drawn position moves along the leg over this time instead of standing on
 # one point (climbing is not in _NEXT: it has no single next state, but it still moves away from the runway)
-LEG_S = {"climbing": 60, "crosswind": _NEXT["crosswind"][1], "downwind": _NEXT["downwind"][1], "base": _NEXT["base"][1],
-         "final": _NEXT["final"][1]}
+LEG_S = {
+    "climbing": 60,
+    "crosswind": _NEXT["crosswind"][1],
+    "downwind": _NEXT["downwind"][1],
+    "base": _NEXT["base"][1],
+    "final": _NEXT["final"][1],
+}
 
 
 def leg_progress(state: str | None, age_s: float | None) -> tuple[str | None, float | None]:
@@ -208,13 +326,13 @@ _BEHIND = {"final": "base", "base": "downwind", "downwind": "downwind"}
 
 
 def sequenced_behind(text: str) -> str | None:
-    """"number two, traffic ahead of you on final" ("מספר שתיים, לפניך בפיינל"): the leg the TRAFFIC AHEAD is on, else None.
+    """ "number two, traffic ahead of you on final" ("מספר שתיים, לפניך בפיינל"): the leg the TRAFFIC AHEAD is on, else None.
     The addressee is behind it; the model keeps putting the addressee on that leg (CSN 'final', CDK 'base', 2026-12-01)."""
     t = (text or "").lower()
     if not (re.search(_NUMBER, t) and re.search(_AHEAD, t)):
         return None
     hits = [(m.start(), leg) for leg, pat in _LEG_WORDS for m in re.finditer(pat, t)]
-    return max(hits)[1] if hits else None          # the leg named last is where the traffic is
+    return max(hits)[1] if hits else None  # the leg named last is where the traffic is
 
 
 _CIRCUIT_ORDER = ("downwind", "base", "final", "landing")
@@ -249,12 +367,27 @@ def from_rank(r: float) -> tuple[str, float]:
     return CIRCUIT[int(r)], r - int(r)
 
 
-_SEQ_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "first": 1, "second": 2, "third": 3, "אחד": 1, "אחת": 1,
-              "שתיים": 2, "שניים": 2, "שלוש": 3, "ארבע": 4, "חמש": 5}
+_SEQ_WORDS = {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "first": 1,
+    "second": 2,
+    "third": 3,
+    "אחד": 1,
+    "אחת": 1,
+    "שתיים": 2,
+    "שניים": 2,
+    "שלוש": 3,
+    "ארבע": 4,
+    "חמש": 5,
+}
 
 
 def sequence_number(clearance: str | None) -> int | None:
-    """"number two" / "number 3" / "מספר שתיים" -> 2 / 3: the place in the landing sequence, else None."""
+    """ "number two" / "number 3" / "מספר שתיים" -> 2 / 3: the place in the landing sequence, else None."""
     m = re.search(r"(?:number|no\.?|מספר)\s*(\d|[a-zא-ת]+)", (clearance or "").lower())
     if not m:
         return None
@@ -280,8 +413,18 @@ def check_updates(updates: list[dict], stale_s: float = STALE_S) -> list[dict]:
     bad = []
     for u in sorted(updates, key=lambda u: u["ts"]):
         prev = last.get(u["callsign"])
-        ok, why = validate(prev[0] if prev else None, (u["ts"] - prev[1]) if prev else None, u["state"], u.get("status"), stale_s)
+        ok, why = validate(
+            prev[0] if prev else None, (u["ts"] - prev[1]) if prev else None, u["state"], u.get("status"), stale_s
+        )
         if not ok:
-            bad.append({"callsign": u["callsign"], "ts": u["ts"], "prev": prev[0] if prev else None, "new": u["state"], "why": why})
+            bad.append(
+                {
+                    "callsign": u["callsign"],
+                    "ts": u["ts"],
+                    "prev": prev[0] if prev else None,
+                    "new": u["state"],
+                    "why": why,
+                }
+            )
         last[u["callsign"]] = (u["state"], u["ts"])
     return bad

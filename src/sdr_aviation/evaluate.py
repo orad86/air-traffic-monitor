@@ -1,4 +1,5 @@
 """Measure transcription quality against hand-typed labels (word error rate)."""
+
 from __future__ import annotations
 
 import io
@@ -6,32 +7,31 @@ import json
 import os
 import re
 import wave
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
 
-from .config import ROOT
 from . import audio
+from .config import ROOT
+from .hebrew_numbers import numbers as _numbers
 from .phonetic import letter_for
 from .transcribe import build_prompt, client
 
 LABELS = ROOT / "data/eval/labels.jsonl"
 
 
-from .hebrew_numbers import numbers as _numbers
-
-
 def words(text: str) -> list[str]:
     """Lower-case words. Phonetic-alphabet runs become letters ("Charlie Sierra November" -> "csn"); spoken numbers become digits."""
-    text = text.lower().replace("'", "").replace("\u2019", "").replace("\u05f3", "")   # keep צ'רלי in one piece
+    text = text.lower().replace("'", "").replace("\u2019", "").replace("\u05f3", "")  # keep צ'רלי in one piece
     toks = re.sub(r"[^\w\s]", " ", text.replace("-", " ")).split()
-    out: list[tuple[str, bool]] = []                    # (word, is_letter_run)
+    out: list[tuple[str, bool]] = []  # (word, is_letter_run)
     for t in _numbers(toks):
-        L = letter_for(t) if not t.isdigit() else None
-        if L and out and out[-1][1]:
-            out[-1] = (out[-1][0] + L.lower(), True)
-        elif L:
-            out.append((L.lower(), True))
+        letter = letter_for(t) if not t.isdigit() else None
+        if letter and out and out[-1][1]:
+            out[-1] = (out[-1][0] + letter.lower(), True)
+        elif letter:
+            out.append((letter.lower(), True))
         else:
             out.append((t, False))
     return [w for w, _ in out]
@@ -88,17 +88,17 @@ def _norm_level(x: np.ndarray, sr: int) -> np.ndarray:
 
 
 def _prep(x: np.ndarray, sr: int) -> np.ndarray:
-    X = np.fft.rfft(x)
+    spectrum = np.fft.rfft(x)
     f = np.fft.rfftfreq(len(x), 1 / sr)
-    X[(f < 300) | (f > 3400)] = 0
-    y = np.fft.irfft(X, len(x))
+    spectrum[(f < 300) | (f > 3400)] = 0
+    y = np.fft.irfft(spectrum, len(x))
     return np.clip(y / (np.percentile(np.abs(y), 99.5) + 1e-9) * 0.7, -1, 1)
 
 
 def _wav_file(path: Path, prep):
     if not prep:
         return open(path, "rb")
-    if isinstance(prep, str) and prep != "level":                  # a step string like "denoise+slow:1.25"
+    if isinstance(prep, str) and prep != "level":  # a step string like "denoise+slow:1.25"
         x, sr = audio.read_wav(path)
         buf = audio.to_wav_bytes(audio.apply_steps(x, sr, prep), sr)
         return buf
@@ -119,23 +119,23 @@ def to_tmp(x, sr) -> Path:
 
 
 VARIANTS = {
-    "current":        dict(model=None, language="he", prompt=True, prep=False),
-    "no-prompt":      dict(model=None, language="he", prompt=False, prep=False),
-    "auto-language":  dict(model=None, language=None, prompt=True, prep=False),
-    "filtered":       dict(model=None, language="he", prompt=True, prep=True),
-    "split-0.5s":     dict(model=None, language="he", prompt=True, prep=False, split=0.5),
-    "split-0.3s":     dict(model=None, language="he", prompt=True, prep=False, split=0.3),
-    "slow-0.8x":      dict(model=None, language="he", prompt=True, prep="slow:1.25"),
-    "slow-0.65x":     dict(model=None, language="he", prompt=True, prep="slow:1.5"),
-    "denoise":        dict(model=None, language="he", prompt=True, prep="denoise"),
+    "current": dict(model=None, language="he", prompt=True, prep=False),
+    "no-prompt": dict(model=None, language="he", prompt=False, prep=False),
+    "auto-language": dict(model=None, language=None, prompt=True, prep=False),
+    "filtered": dict(model=None, language="he", prompt=True, prep=True),
+    "split-0.5s": dict(model=None, language="he", prompt=True, prep=False, split=0.5),
+    "split-0.3s": dict(model=None, language="he", prompt=True, prep=False, split=0.3),
+    "slow-0.8x": dict(model=None, language="he", prompt=True, prep="slow:1.25"),
+    "slow-0.65x": dict(model=None, language="he", prompt=True, prep="slow:1.5"),
+    "denoise": dict(model=None, language="he", prompt=True, prep="denoise"),
     "denoise+slow-0.8x": dict(model=None, language="he", prompt=True, prep="denoise+slow:1.25"),
-    "fuse-gpt-5.4":   dict(fuse="gpt-5.4"),
-    "calls-0.6s":     dict(calls=0.6),          # transcribe_clip: cut at pauses >= gap, one request per call, empty pieces retried
-    "calls-0.4s":     dict(calls=0.4),
-    "calls-0.3s":     dict(calls=0.3),
-    "calls-0.2s":     dict(calls=0.2),
-    "loudness-only":  dict(model=None, language="he", prompt=True, prep="level"),
-    "mini":           dict(model="gpt-4o-mini-transcribe", language="he", prompt=True, prep=False),
+    "fuse-gpt-5.4": dict(fuse="gpt-5.4"),
+    "calls-0.6s": dict(calls=0.6),  # transcribe_clip: cut at pauses >= gap, one request per call, empty pieces retried
+    "calls-0.4s": dict(calls=0.4),
+    "calls-0.3s": dict(calls=0.3),
+    "calls-0.2s": dict(calls=0.2),
+    "loudness-only": dict(model=None, language="he", prompt=True, prep="level"),
+    "mini": dict(model="gpt-4o-mini-transcribe", language="he", prompt=True, prep=False),
 }
 
 
@@ -143,14 +143,14 @@ VARIANTS = {
 # Only clips captured with save_iq have IQ; `iq-baseline` is the live demodulator, so compare against that.
 _T = dict(model=None, language="he", prompt=True, prep=False)
 DEMOD_VARIANTS = {
-    "iq-baseline":     dict(_T, demod={}),
-    "afc":             dict(_T, demod=dict(afc=True)),
-    "afc+sync":        dict(_T, demod=dict(afc=True, detector="sync")),
-    "afc+sync-4k":     dict(_T, demod=dict(afc=True, detector="sync", channel_hz=4_000)),
-    "chan-4k":         dict(_T, demod=dict(channel_hz=4_000)),
-    "chan-9k":         dict(_T, demod=dict(channel_hz=9_000)),
-    "band-300-2800":   dict(_T, demod=dict(voice_band=(300, 2_800))),
-    "agc-fast":        dict(_T, demod=dict(carrier_tau_s=0.1)),
+    "iq-baseline": dict(_T, demod={}),
+    "afc": dict(_T, demod=dict(afc=True)),
+    "afc+sync": dict(_T, demod=dict(afc=True, detector="sync")),
+    "afc+sync-4k": dict(_T, demod=dict(afc=True, detector="sync", channel_hz=4_000)),
+    "chan-4k": dict(_T, demod=dict(channel_hz=4_000)),
+    "chan-9k": dict(_T, demod=dict(channel_hz=9_000)),
+    "band-300-2800": dict(_T, demod=dict(voice_band=(300, 2_800))),
+    "agc-fast": dict(_T, demod=dict(carrier_tau_s=0.1)),
 }
 
 
@@ -158,10 +158,10 @@ DEMOD_VARIANTS = {
 # (only those with traffic logged). `stt_hints` also names the nearby callsigns in the speech prompt (config flag).
 _X = dict(only_with_traffic=True)
 XPDR_VARIANTS = {
-    "current":            dict(_T, **_X),
-    "stt-hints":          dict(_T, xpdr=True, stt_hints=True, **_X),
-    "fuse":               dict(fuse="gpt-5.4", **_X),
-    "fuse+traffic":       dict(fuse="gpt-5.4", xpdr=True, **_X),
+    "current": dict(_T, **_X),
+    "stt-hints": dict(_T, xpdr=True, stt_hints=True, **_X),
+    "fuse": dict(fuse="gpt-5.4", **_X),
+    "fuse+traffic": dict(fuse="gpt-5.4", xpdr=True, **_X),
     "fuse+traffic+hints": dict(fuse="gpt-5.4", xpdr=True, stt_hints=True, **_X),
 }
 
@@ -174,11 +174,9 @@ def redemod_wav(path: Path, params: dict, sr: int = 16_000) -> Path:
     return audio.write_tmp(demod_clip(cu8.read_bytes(), sidecar(cu8), sr, **params), sr)
 
 
-def clip_ts(path: Path):
+def clip_ts(path: Path) -> datetime:
     """UTC time of a clip from its path (data/audio/2026-11-30/064339.wav -> 2026-11-30 06:43:39Z)."""
-    from datetime import datetime, timezone
-
-    return datetime.strptime(f"{path.parent.name} {path.stem[:6]}", "%Y-%m-%d %H%M%S").replace(tzinfo=timezone.utc)
+    return datetime.strptime(f"{path.parent.name} {path.stem[:6]}", "%Y-%m-%d %H%M%S").replace(tzinfo=UTC)
 
 
 def clip_traffic(path: Path, root: Path = ROOT) -> list[dict]:
@@ -196,14 +194,15 @@ def run_variant(path: Path, v: dict, api=None, root: Path = ROOT) -> str:
             return run_variant(tmp, {k: x for k, x in v.items() if k != "demod"}, api, root)
         finally:
             tmp.unlink(missing_ok=True)
-    if v.get("calls") is not None:                       # every call of the clip transcribed on its own (the live default)
-        from . import config, transcribe as tr
+    if v.get("calls") is not None:  # every call of the clip transcribed on its own (the live default)
+        from . import config
+        from . import transcribe as tr
 
         cfg = config.load()
         cfg = {**cfg, "transcribe": {**cfg["transcribe"], "split_calls": True, "split_gap_s": v["calls"]}}
         return tr.transcribe_clip(path, cfg, api)[0]
-    traffic = clip_traffic(path, root) if v.get("xpdr") else None      # transponder-aware variant
-    if v.get("fuse"):                                     # intermediate correction step: several hypotheses fused by an LLM
+    traffic = clip_traffic(path, root) if v.get("xpdr") else None  # transponder-aware variant
+    if v.get("fuse"):  # intermediate correction step: several hypotheses fused by an LLM
         from . import config, correct, transponder
 
         near = transponder.callsigns(traffic) if traffic else None
@@ -224,15 +223,18 @@ def run_variant(path: Path, v: dict, api=None, root: Path = ROOT) -> str:
     kw = {"model": v["model"] or os.environ.get("TRANSCRIBE_MODEL", "gpt-4o-transcribe")}
     if v.get("language"):
         kw["language"] = v["language"]
-    if v.get("languages"):                  # gpt-transcribe: list of expected languages instead of `language`
+    if v.get("languages"):  # gpt-transcribe: list of expected languages instead of `language`
         kw["languages"] = v["languages"]
-    if v.get("keywords"):                   # gpt-transcribe: literal terms that may appear
+    if v.get("keywords"):  # gpt-transcribe: literal terms that may appear
         kw["keywords"] = v["keywords"]
     if v.get("prompt"):
         from . import transponder
 
-        kw["prompt"] = v["prompt"] if isinstance(v["prompt"], str) else build_prompt(
-            transponder.callsigns(traffic) if traffic and v.get("stt_hints") else None)
+        kw["prompt"] = (
+            v["prompt"]
+            if isinstance(v["prompt"], str)
+            else build_prompt(transponder.callsigns(traffic) if traffic and v.get("stt_hints") else None)
+        )
     with _wav_file(path, v["prep"]) as f:
         return api.audio.transcriptions.create(file=f, **kw).text.strip()
 
@@ -251,11 +253,15 @@ def evaluate_detail(root: Path = ROOT, variants: dict | None = None, api=None) -
     labels = load_labels(root / "data/eval/labels.jsonl")
     out = {}
     for name, v in (variants or VARIANTS).items():
-        todo = [l for l in labels.values() if _scorable(v, l, root)]
-        hyps = [run_variant(root / l["audio"], v, api, root) for l in todo]
-        w = [wer(l["text"], h) for l, h in zip(todo, hyps)]
-        c = [r for l, h in zip(todo, hyps) if (r := callsign_recall(l["text"], h)) is not None]
-        out[name] = {"wer": sum(w) / len(w) if w else float("nan"), "callsign": sum(c) / len(c) if c else float("nan"), "n": len(w)}
+        todo = [label for label in labels.values() if _scorable(v, label, root)]
+        hyps = [run_variant(root / label["audio"], v, api, root) for label in todo]
+        w = [wer(label["text"], h) for label, h in zip(todo, hyps)]
+        c = [r for label, h in zip(todo, hyps) if (r := callsign_recall(label["text"], h)) is not None]
+        out[name] = {
+            "wer": sum(w) / len(w) if w else float("nan"),
+            "callsign": sum(c) / len(c) if c else float("nan"),
+            "n": len(w),
+        }
     return out
 
 
@@ -265,4 +271,7 @@ def evaluate(root: Path = ROOT, variants: dict | None = None, api=None) -> dict[
 
 
 def labels_with_iq(root: Path = ROOT) -> int:
-    return sum((root / l["audio"]).with_suffix(".cu8").exists() for l in load_labels(root / "data/eval/labels.jsonl").values())
+    return sum(
+        (root / label["audio"]).with_suffix(".cu8").exists()
+        for label in load_labels(root / "data/eval/labels.jsonl").values()
+    )

@@ -1,4 +1,5 @@
 """Start/stop the local model servers (whisper.cpp and llama.cpp) used by the offline backends."""
+
 from __future__ import annotations
 
 import shutil
@@ -20,23 +21,56 @@ def commands(cfg: dict) -> list[tuple[str, list[str], str]]:
     t, p = cfg["transcribe"], cfg["picture"]
     if t.get("backend") == "whisper-server":
         u = urlparse(t["whisper_url"])
-        out.append(("whisper-server", [
-            _exe("whisper-server"), "-m", str(ROOT / t["whisper_model"]), "-l", t["language"],
-            "-t", str(t.get("whisper_threads", 4)), "--host", u.hostname, "--port", str(u.port),
-            "--no-timestamps"], t["whisper_url"]))
+        out.append(
+            (
+                "whisper-server",
+                [
+                    _exe("whisper-server"),
+                    "-m",
+                    str(ROOT / t["whisper_model"]),
+                    "-l",
+                    t["language"],
+                    "-t",
+                    str(t.get("whisper_threads", 4)),
+                    "--host",
+                    u.hostname,
+                    "--port",
+                    str(u.port),
+                    "--no-timestamps",
+                ],
+                t["whisper_url"],
+            )
+        )
     if p.get("backend") == "llama-server":
         u = urlparse(p["llama_url"])
-        out.append(("llama-server", [
-            _exe("llama-server"), "-m", str(ROOT / p["llama_model"]), "-c", str(p.get("llama_ctx", 4096)),
-            "--host", u.hostname, "--port", str(u.port), "--reasoning-budget", "0"],
-            f"{u.scheme}://{u.netloc}/health"))
+        out.append(
+            (
+                "llama-server",
+                [
+                    _exe("llama-server"),
+                    "-m",
+                    str(ROOT / p["llama_model"]),
+                    "-c",
+                    str(p.get("llama_ctx", 4096)),
+                    "--host",
+                    u.hostname,
+                    "--port",
+                    str(u.port),
+                    "--reasoning-budget",
+                    "0",
+                ],
+                f"{u.scheme}://{u.netloc}/health",
+            )
+        )
     return out
 
 
 def _exe(name: str) -> str:
     exe = shutil.which(name)
     if not exe:
-        raise RuntimeError(f"{name} not found. Install with: brew install {'whisper-cpp' if 'whisper' in name else 'llama.cpp'}")
+        raise RuntimeError(
+            f"{name} not found. Install with: brew install {'whisper-cpp' if 'whisper' in name else 'llama.cpp'}"
+        )
     return exe
 
 

@@ -18,3 +18,14 @@ data/log/
 
 # Local model weights
 models/
+
+# Tooling output
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Local agent settings and screenshots from the headless check
+.claude/settings.local.json
+/*.png

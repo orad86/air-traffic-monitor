@@ -8,6 +8,7 @@ roster, and the result is applied to the state per message. The transcript docum
 data/log/YYYY-MM-DD.transcript.jsonl so the state can be rebuilt by replaying them (no LLM needed); older
 YYYY-MM-DD.picture.jsonl files (one flat record per clip) are still read.
 """
+
 from __future__ import annotations
 
 import json
@@ -15,17 +16,27 @@ import os
 import re
 import threading
 from collections import deque
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from . import aircraft as acft
 from . import hebrew_numbers, phonetic, schema, transponder, waypoints
-from .airport import GROUND_ZONES, ZONES, Airport, load_points
+from .airport import GROUND_ZONES, Airport, load_points
 from .config import ROOT
 from .transcribe import llm_client, log_usage
 
-PHASES = ["parked", "taxiing", "holding", "takeoff", "departing", "circuit", "inbound",
-          "landing", "airborne", "unknown"]
+PHASES = [
+    "parked",
+    "taxiing",
+    "holding",
+    "takeoff",
+    "departing",
+    "circuit",
+    "inbound",
+    "landing",
+    "airborne",
+    "unknown",
+]
 
 
 POINTS = load_points()
@@ -42,43 +53,68 @@ def _obj(props: dict) -> dict:
     return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
-MESSAGE_SCHEMA = _obj({
-    "aircraft": {"type": "array", "items": _obj({
-        "callsign": _nullable("string"),
-        "role": {"type": "string", "enum": list(schema.ROLES)},
-        "heard": _nullable("string"),
-    })},
-    "text": {"type": "string"},
-    "reply_to": _nullable("string"),
-    "intent": {"type": "string"},
-    "summary_en": {"type": "string"},
-})
+MESSAGE_SCHEMA = _obj(
+    {
+        "aircraft": {
+            "type": "array",
+            "items": _obj(
+                {
+                    "callsign": _nullable("string"),
+                    "role": {"type": "string", "enum": list(schema.ROLES)},
+                    "heard": _nullable("string"),
+                }
+            ),
+        },
+        "text": {"type": "string"},
+        "reply_to": _nullable("string"),
+        "intent": {"type": "string"},
+        "summary_en": {"type": "string"},
+    }
+)
 
-UPDATE_SCHEMA = _obj({
-    "callsign": {"type": "string"},
-    "state": {"type": "string", "enum": list(acft.STATES)},
-    "messages": {"type": "array", "items": {"type": "integer"}},
-    "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
-    "reason": {"type": "string"},
-    "runway": _nullable("string"),
-    "clearance": _nullable("string"),
-    "altitude_ft": _nullable("number"),
-    "position_point": _nullable("string", list(POINTS)),
-    "distance_nm": _nullable("number"),
-    "circuit_side": _nullable("string", ["left", "right"]),
-    "origin": _nullable("string"),
-    "destination": _nullable("string"),
-    "aircraft_type": _nullable("string"),
-    "position_note": _nullable("string"),
-})
+UPDATE_SCHEMA = _obj(
+    {
+        "callsign": {"type": "string"},
+        "state": {"type": "string", "enum": list(acft.STATES)},
+        "messages": {"type": "array", "items": {"type": "integer"}},
+        "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
+        "reason": {"type": "string"},
+        "runway": _nullable("string"),
+        "clearance": _nullable("string"),
+        "altitude_ft": _nullable("number"),
+        "position_point": _nullable("string", list(POINTS)),
+        "distance_nm": _nullable("number"),
+        "circuit_side": _nullable("string", ["left", "right"]),
+        "origin": _nullable("string"),
+        "destination": _nullable("string"),
+        "aircraft_type": _nullable("string"),
+        "position_note": _nullable("string"),
+    }
+)
 
-SCHEMA = _obj({"transmissions": {"type": "array", "items": _obj({
-    "speaker": {"type": "string", "enum": list(schema.SPEAKERS)},
-    "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
-    "airport": _obj({"runway_in_use": _nullable("string"), "wind": _nullable("string"), "qnh": _nullable("string"),
-                     "airport_ops": _nullable("string")}),
-    "messages": {"type": "array", "items": MESSAGE_SCHEMA},
-})}, "aircraft_updates": {"type": "array", "items": UPDATE_SCHEMA}})
+SCHEMA = _obj(
+    {
+        "transmissions": {
+            "type": "array",
+            "items": _obj(
+                {
+                    "speaker": {"type": "string", "enum": list(schema.SPEAKERS)},
+                    "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
+                    "airport": _obj(
+                        {
+                            "runway_in_use": _nullable("string"),
+                            "wind": _nullable("string"),
+                            "qnh": _nullable("string"),
+                            "airport_ops": _nullable("string"),
+                        }
+                    ),
+                    "messages": {"type": "array", "items": MESSAGE_SCHEMA},
+                }
+            ),
+        },
+        "aircraft_updates": {"type": "array", "items": UPDATE_SCHEMA},
+    }
+)
 
 
 def _knowledge() -> str:
@@ -86,7 +122,9 @@ def _knowledge() -> str:
     return (
         "AIRPORT KNOWLEDGE (AIP Herzlia, Oct 2025): elevation 121 ft; runway 10/28 (903 m); the circuit is NORTH of the "
         "runway at 800 ft: left-hand for runway 10, right-hand for runway 28. Herzlia CTR is GND-2000 ft. "
-        "Entry/exit reporting points (Hebrew / English = code): " + pts + ". Coastal legs are flown at 800/1200/1600 ft. "
+        "Entry/exit reporting points (Hebrew / English = code): "
+        + pts
+        + ". Coastal legs are flown at 800/1200/1600 ft. "
         "Bazra (בצרה) is the entry/exit point of the Herzliya CTR and is used constantly: 'at/over Bazra', 'inbound from Bazra' "
         "(מבצרה), 'outbound to Bazra'; an ATC call containing 'בצהריים' (at noon) is probably בצרה mis-heard. "
         "Departures north of Shfayim and to Ganei Am / Ben Gurion need real-time controller approval ('Pluto West' coordination); "
@@ -96,7 +134,9 @@ def _knowledge() -> str:
     )
 
 
-SYSTEM = _knowledge() + """You maintain the live air picture for Herzliya airport (LLHZ, runway 10/28, Israel) from radio \
+SYSTEM = (
+    _knowledge()
+    + """You maintain the live air picture for Herzliya airport (LLHZ, runway 10/28, Israel) from radio \
 transcripts of its tower frequency. Transcripts are machine-made from noisy Hebrew speech with English \
 terms, so expect errors and fragments; use context to repair them.
 
@@ -193,6 +233,7 @@ short", "number two", ...; never copy the clearance shown in ACTIVE AIRCRAFT), a
 pilot may say "one thousand"), position_point (the reporting point code the aircraft is at, over, abeam or reports), distance_nm, \
 circuit_side, origin, destination, aircraft_type, position_note: only what the messages say about THIS aircraft; null otherwise.
 Answer only with the JSON object."""
+)
 
 
 def norm_callsign(s) -> str | None:
@@ -217,11 +258,11 @@ def _parse(ts: str) -> datetime:
 class Tracker:
     def __init__(self, cfg: dict, root: Path = ROOT, xpdr_root: Path | None = None):
         self.cfg, self.root = cfg, root
-        self.xpdr_root = xpdr_root or root          # where the transponder log lives (a replay's temp root has none)
+        self.xpdr_root = xpdr_root or root  # where the transponder log lives (a replay's temp root has none)
         self.ap = Airport(cfg["airport"])
         self.lock = threading.RLock()
         self.version = 0
-        self.clock = lambda: datetime.now(timezone.utc)      # replaced by a simulated clock in replay mode
+        self.clock = lambda: datetime.now(UTC)  # replaced by a simulated clock in replay mode
         self.replay: dict | None = None
         self.aircraft: dict[str, dict] = {}
         self.airport = {"runway_in_use": None, "runway_ts": None, "wind": None, "qnh": None, "ops": []}
@@ -253,7 +294,11 @@ class Tracker:
         roster: the transponder roster over memory_s (for matching callsigns)."""
         roster, covered = self.roster(now, memory=True)
         horizon = now - timedelta(minutes=self.cfg["picture"]["active_min"])
-        radio = {k: len(v["history"]) for k, v in self.aircraft.items() if v.get("last_seen") and _parse(v["last_seen"]) >= horizon}
+        radio = {
+            k: len(v["history"])
+            for k, v in self.aircraft.items()
+            if v.get("last_seen") and _parse(v["last_seen"]) >= horizon
+        }
         return radio, {c: 0 for c in transponder.callsigns(roster) if c not in radio}, roster, covered
 
     def correction_context(self, minutes: int = 30) -> dict:
@@ -261,7 +306,9 @@ class Tracker:
         transponder traffic, last few calls."""
         with self.lock:
             now = self.clock()
-            active = [a for a in self.aircraft.values() if (now - _parse(a["last_seen"])).total_seconds() < minutes * 60]
+            active = [
+                a for a in self.aircraft.values() if (now - _parse(a["last_seen"])).total_seconds() < minutes * 60
+            ]
             known = [a["callsign"] for a in sorted(active, key=lambda a: -len(a["history"]))][:6]
             recent = [f["text"] for f in self.feed if f.get("confidence") != "low" and f.get("text")][-4:]
         traffic = self.traffic(now)
@@ -277,7 +324,9 @@ class Tracker:
     def _load(self) -> None:
         """Replay the logs: per day the old flat picture rows first, then the transcript documents."""
         d = self._log_dir()
-        days = sorted({p.name[:10] for p in [*d.glob("????-??-??.picture.jsonl"), *d.glob("????-??-??.transcript.jsonl")]})
+        days = sorted(
+            {p.name[:10] for p in [*d.glob("????-??-??.picture.jsonl"), *d.glob("????-??-??.transcript.jsonl")]}
+        )
         for day in days:
             for rec in self.stored_records(day):
                 self._apply(rec)
@@ -287,23 +336,42 @@ class Tracker:
         out = []
         old, new = self._log_dir() / f"{day}.picture.jsonl", self._log_dir() / f"{day}.transcript.jsonl"
         if old.exists():
-            out += [json.loads(l) for l in old.read_text(encoding="utf-8").splitlines() if l]
+            out += [json.loads(line) for line in old.read_text(encoding="utf-8").splitlines() if line]
         if new.exists():
-            for l in new.read_text(encoding="utf-8").splitlines():
-                if l:
-                    out += schema.flat_records(json.loads(l))
+            for line in new.read_text(encoding="utf-8").splitlines():
+                if line:
+                    out += schema.flat_records(json.loads(line))
         return out
 
     # ---- state update (pure, no LLM) ------------------------------------
-    FEED_KEYS = ("id", "ts_utc", "ts_local", "duration_s", "audio", "audio_start_s", "audio_end_s", "text", "speaker",
-                 "reply_to", "intent", "summary_en", "confidence")
+    FEED_KEYS = (
+        "id",
+        "ts_utc",
+        "ts_local",
+        "duration_s",
+        "audio",
+        "audio_start_s",
+        "audio_end_s",
+        "text",
+        "speaker",
+        "reply_to",
+        "intent",
+        "summary_en",
+        "confidence",
+    )
 
     def _feed_entry(self, rec: dict, cs: str | None) -> dict:
         """A line of the log: one message. `aircraft` lists who it concerns (sender/addressee) so an aircraft's thread holds
         exactly its own messages, even when one burst was addressed to several aircraft."""
-        who = [{"callsign": norm_callsign(a["callsign"]), "role": a["role"]} for a in rec.get("aircraft") or []
-               if a.get("callsign") and a.get("role") in ("sender", "addressee")]
-        return {k: rec.get(k) for k in self.FEED_KEYS} | {"callsign": cs, "aircraft": who or ([{"callsign": cs, "role": "sender"}] if cs else [])}
+        who = [
+            {"callsign": norm_callsign(a["callsign"]), "role": a["role"]}
+            for a in rec.get("aircraft") or []
+            if a.get("callsign") and a.get("role") in ("sender", "addressee")
+        ]
+        return {k: rec.get(k) for k in self.FEED_KEYS} | {
+            "callsign": cs,
+            "aircraft": who or ([{"callsign": cs, "role": "sender"}] if cs else []),
+        }
 
     def _apply(self, rec: dict) -> None:
         """Apply one message: airport facts, then its facts to every aircraft it is from or to. `rec` is a flat record
@@ -323,27 +391,36 @@ class Tracker:
                 if rec.get(k):
                     self.airport[k] = rec[k]
             if rec.get("airport_ops"):
-                self.airport["ops"] = (self.airport["ops"] + [{"ts": ts, "id": rec["id"], "text": rec["airport_ops"]}])[-30:]
+                self.airport["ops"] = (self.airport["ops"] + [{"ts": ts, "id": rec["id"], "text": rec["airport_ops"]}])[
+                    -30:
+                ]
 
             targets: list[tuple[str, dict | None]] = []
             for a in rec.get("aircraft") or []:
                 c = norm_callsign(a.get("callsign"))
                 if c and a.get("role") in ("sender", "addressee") and c not in [t[0] for t in targets]:
                     targets.append((c, a.get("xpdr")))
-            if not rec.get("aircraft") and cs:                    # an old flat row: one aircraft
+            if not rec.get("aircraft") and cs:  # an old flat row: one aircraft
                 targets = [(cs, rec.get("xpdr"))]
             for c, x in targets:
                 self._update_aircraft(c, rec, x, ts, rid)
             changes = []
-            for u in rec.get("updates") or []:                  # state proposals (rows from before aircraft states have none)
-                if (c := norm_callsign(u.get("callsign"))):
+            for u in rec.get("updates") or []:  # state proposals (rows from before aircraft states have none)
+                if c := norm_callsign(u.get("callsign")):
                     self._apply_state(c, u, rec, ts, rid)
                     ac = self.aircraft[c]
-                    changes.append({"callsign": c, "state": ac["state"], "confidence": ac["state_conf"], "flag": (ac.get("flags") or [None])[0]})
+                    changes.append(
+                        {
+                            "callsign": c,
+                            "state": ac["state"],
+                            "confidence": ac["state_conf"],
+                            "flag": (ac.get("flags") or [None])[0],
+                        }
+                    )
 
             entry = self._feed_entry(rec, cs)
             if changes:
-                entry["states"] = changes                       # the state change this message caused: shown under it in the radio log
+                entry["states"] = changes  # the state change this message caused: shown under it in the radio log
             self.feed.append(entry)
             self.version += 1
 
@@ -352,8 +429,14 @@ class Tracker:
         confidence and a flag when it is impossible), then place the aircraft. Replaying the log gives the same result."""
         ac = self.aircraft.setdefault(cs, {"callsign": cs, "history": []})
         state = u["state"]
-        x = next((a.get("xpdr") for a in rec.get("aircraft") or [] if norm_callsign(a.get("callsign")) == cs and a.get("xpdr")),
-                 rec.get("xpdr") if rec.get("callsign") == cs else None)
+        x = next(
+            (
+                a.get("xpdr")
+                for a in rec.get("aircraft") or []
+                if norm_callsign(a.get("callsign")) == cs and a.get("xpdr")
+            ),
+            rec.get("xpdr") if rec.get("callsign") == cs else None,
+        )
         status = (x or {}).get("status") or (transponder.status(x) if x else None)
         prev, prev_ts = ac.get("state"), ac.get("state_ts")
         age = (_parse(ts) - _parse(prev_ts)).total_seconds() if prev_ts else None
@@ -367,16 +450,30 @@ class Tracker:
         ok, why = acft.validate(prev, age, state, status)
         conf = u.get("confidence") or "medium"
         if not ok:
-            conf = "low"                     # the history or the proposal is wrong; nothing silently jumps: keep it, say so
+            conf = "low"  # the history or the proposal is wrong; nothing silently jumps: keep it, say so
         ac["flags"] = [why] if why else []
-        if not (state == prev and conf == "low" and prev_ts):     # a vague "still final" is no new evidence: the state keeps aging
+        if not (
+            state == prev and conf == "low" and prev_ts
+        ):  # a vague "still final" is no new evidence: the state keeps aging
             ac["state_ts"] = ts
         if state != prev or not ac.get("leg_ts"):
-            ac["leg_ts"] = ts                                       # when it entered this leg: a repeat does not restart the leg
+            ac["leg_ts"] = ts  # when it entered this leg: a repeat does not restart the leg
         ac["state"], ac["state_conf"], ac["state_reason"] = state, conf, u.get("reason")
-        ac["transitions"] = (ac.get("transitions", []) + [{"ts": ts, "from": prev, "to": state, "confidence": conf, "valid": ok,
-                                                            "why": why, "evidence": rec["id"]}])[-30:]
-        ac["phase"], zone = state, acft.STATE_ZONE.get(state)             # the dashboard reads phase / zone
+        ac["transitions"] = (
+            ac.get("transitions", [])
+            + [
+                {
+                    "ts": ts,
+                    "from": prev,
+                    "to": state,
+                    "confidence": conf,
+                    "valid": ok,
+                    "why": why,
+                    "evidence": rec["id"],
+                }
+            ]
+        )[-30:]
+        ac["phase"], zone = state, acft.STATE_ZONE.get(state)  # the dashboard reads phase / zone
         ac["zone"] = zone
         if zone is None:
             ac.pop("zone")
@@ -389,15 +486,22 @@ class Tracker:
         elif not acft.clearance_fits(ac.get("clearance"), state):
             ac.pop("clearance", None)
         n = acft.sequence_number(new_clr) if new_clr and acft.clearance_fits(new_clr, state) else None
-        if n:                                  # "number two": its place in the landing sequence and the aircraft it follows
+        if n:  # "number two": its place in the landing sequence and the aircraft it follows
             ahead = self._ahead(cs, _parse(ts))
             ac["seq"], ac["seq_ts"] = n, ts
-            ac["follows"] = (ahead[n - 2] if len(ahead) >= n - 1 else None) if n > 1 else None   # unknown aircraft ahead: no link
+            ac["follows"] = (
+                (ahead[n - 2] if len(ahead) >= n - 1 else None) if n > 1 else None
+            )  # unknown aircraft ahead: no link
         elif not acft.clearance_fits("number", state):
             for k in ("seq", "seq_ts", "follows"):
-                ac.pop(k, None)                # it landed or left the circuit: no longer in the sequence
-        for k_src, k_dst in (("origin", "origin"), ("destination", "destination"),
-                             ("aircraft_type", "aircraft_type"), ("position_note", "position_note"), ("circuit_side", "circuit_side")):
+                ac.pop(k, None)  # it landed or left the circuit: no longer in the sequence
+        for k_src, k_dst in (
+            ("origin", "origin"),
+            ("destination", "destination"),
+            ("aircraft_type", "aircraft_type"),
+            ("position_note", "position_note"),
+            ("circuit_side", "circuit_side"),
+        ):
             if u.get(k_src) is not None:
                 ac[k_dst] = u[k_src]
         ac["runway"] = self.ap.norm_runway(u.get("runway")) or ac.get("runway") or rid
@@ -411,12 +515,17 @@ class Tracker:
             ac["point"] = u.get("position_point") or rec.get("position_point")
         elif zone:
             ac.pop("point", None)
-            pos = self.ap.locate(zone, ac.get("runway") or self.airport["runway_in_use"], ac.get("circuit_side"), u.get("distance_nm"),
-                                 0.0 if zone in ("crosswind", "downwind", "base", "final") and not u.get("distance_nm") else None)
+            pos = self.ap.locate(
+                zone,
+                ac.get("runway") or self.airport["runway_in_use"],
+                ac.get("circuit_side"),
+                u.get("distance_nm"),
+                0.0 if zone in ("crosswind", "downwind", "base", "final") and not u.get("distance_nm") else None,
+            )
             if pos:
                 ac["lat"], ac["lon"], ac["pos_ts"] = pos[0], pos[1], ts
                 ac.pop("position_label", None)
-        if x:                                 # measured facts last: altitude, ADS-B position, air/ground
+        if x:  # measured facts last: altitude, ADS-B position, air/ground
             self._apply_xpdr(ac, x, u.get("altitude_ft"), ts)
 
     def _apply_xpdr(self, ac: dict, x: dict, said_alt, ts: str) -> None:
@@ -424,7 +533,7 @@ class Tracker:
         st = x.get("status") or transponder.status(x)
         if st == "airborne" and said_alt is None and x.get("alt_ft") is not None:
             ac["altitude_ft"] = x["alt_ft"]
-        if x.get("lat") is not None:          # ADS-B aircraft: a real position
+        if x.get("lat") is not None:  # ADS-B aircraft: a real position
             ac["lat"], ac["lon"], ac["pos_ts"], ac["pos_src"] = x["lat"], x["lon"], ts, "adsb"
             ac.pop("position_label", None)
 
@@ -433,10 +542,17 @@ class Tracker:
         ac["last_seen"] = ts
         ac["intent"] = rec.get("intent")
         ac["history"] = (ac["history"] + [rec["id"]])[-60:]
-        for k_src, k_dst in (("phase", "phase"), ("zone", "zone"), ("position_point", "point"), ("altitude_ft", "altitude_ft"),
-                             ("origin", "origin"), ("destination", "destination"),
-                             ("aircraft_type", "aircraft_type"), ("position_note", "position_note"),
-                             ("circuit_side", "circuit_side")):
+        for k_src, k_dst in (
+            ("phase", "phase"),
+            ("zone", "zone"),
+            ("position_point", "point"),
+            ("altitude_ft", "altitude_ft"),
+            ("origin", "origin"),
+            ("destination", "destination"),
+            ("aircraft_type", "aircraft_type"),
+            ("position_note", "position_note"),
+            ("circuit_side", "circuit_side"),
+        ):
             if rec.get(k_src) is not None:
                 ac[k_dst] = rec[k_src]
         run = self.ap.norm_runway(rec.get("runway")) or rid
@@ -448,14 +564,20 @@ class Tracker:
             ac["position_label"] = pt["en"]
         elif rec.get("zone"):
             ac.pop("position_label", None)
-            pos = self.ap.locate(rec["zone"], ac.get("runway") or self.airport["runway_in_use"],
-                                 rec.get("circuit_side") or ac.get("circuit_side"), rec.get("distance_nm"))
+            pos = self.ap.locate(
+                rec["zone"],
+                ac.get("runway") or self.airport["runway_in_use"],
+                rec.get("circuit_side") or ac.get("circuit_side"),
+                rec.get("distance_nm"),
+            )
             if pos:
                 ac["lat"], ac["lon"], ac["pos_ts"] = pos[0], pos[1], ts
-        ac["on_ground"] = ac.get("zone") in GROUND_ZONES if ac.get("zone") else ac.get("phase") in ("parked", "taxiing", "holding")
+        ac["on_ground"] = (
+            ac.get("zone") in GROUND_ZONES if ac.get("zone") else ac.get("phase") in ("parked", "taxiing", "holding")
+        )
         if ac["on_ground"] and rec.get("altitude_ft") is None:
-            ac.pop("altitude_ft", None)   # a stale airborne altitude must not stick to a parked/taxiing aircraft
-        if x:                             # the transponder is the baseline: measured facts beat words, applied last
+            ac.pop("altitude_ft", None)  # a stale airborne altitude must not stick to a parked/taxiing aircraft
+        if x:  # the transponder is the baseline: measured facts beat words, applied last
             ac["xpdr"] = x
             st = x.get("status") or transponder.status(x)
             if st == "airborne" and rec.get("altitude_ft") is None and x.get("alt_ft") is not None:
@@ -464,7 +586,7 @@ class Tracker:
                 ac["on_ground"] = st == "ground"
                 if st == "ground":
                     ac.pop("altitude_ft", None)
-            if x.get("lat") is not None:          # ADS-B aircraft: a real position
+            if x.get("lat") is not None:  # ADS-B aircraft: a real position
                 ac["lat"], ac["lon"], ac["pos_ts"], ac["pos_src"] = x["lat"], x["lon"], ts, "adsb"
                 ac.pop("position_label", None)
 
@@ -478,11 +600,20 @@ class Tracker:
         recent = [f for f in self.feed if any(a.get("callsign") == cs for a in f.get("aircraft") or [])][-3:]
         age = (now - _parse(ac["state_ts"])).total_seconds()
         projected, _ = acft.project(ac["state"], age)
-        view = {"state": ac["state"], "state_s_ago": int(age), "probably_now": projected if projected != ac["state"] else None,
-                "state_confidence": ac.get("state_conf"), "clearance": ac.get("clearance"), "runway": ac.get("runway"),
-                "sequence": self._sequence_view(ac, now),
-                "last_states": [f'{t["to"]} ({int((now - _parse(t["ts"])).total_seconds())} s ago)' for t in ac.get("transitions", [])[-3:]],
-                "last_messages": [f'{f["speaker"]}: {f["text"][:70]}' for f in recent]}
+        view = {
+            "state": ac["state"],
+            "state_s_ago": int(age),
+            "probably_now": projected if projected != ac["state"] else None,
+            "state_confidence": ac.get("state_conf"),
+            "clearance": ac.get("clearance"),
+            "runway": ac.get("runway"),
+            "sequence": self._sequence_view(ac, now),
+            "last_states": [
+                f"{t['to']} ({int((now - _parse(t['ts'])).total_seconds())} s ago)"
+                for t in ac.get("transitions", [])[-3:]
+            ],
+            "last_messages": [f"{f['speaker']}: {f['text'][:70]}" for f in recent],
+        }
         return {k: v for k, v in view.items() if v is not None and v != []}
 
     def _sequence_view(self, ac: dict, now: datetime) -> str | None:
@@ -498,12 +629,25 @@ class Tracker:
     def _active_entry(self, r: dict, now: datetime) -> dict:
         """One roster aircraft for the prompt: transponder facts, plus its state and what was said on the radio if it was heard."""
         ac = self.aircraft.get(r["callsign"]) or {}
-        d = {"callsign": r["callsign"], "type": r.get("type"), "status": r.get("status"), "altitude_ft": r.get("alt_ft"),
-             "trend": r.get("trend"), "transponder_s_ago": r["age_s"]}
+        d = {
+            "callsign": r["callsign"],
+            "type": r.get("type"),
+            "status": r.get("status"),
+            "altitude_ft": r.get("alt_ft"),
+            "trend": r.get("trend"),
+            "transponder_s_ago": r["age_s"],
+        }
         if ac.get("last_seen"):
-            d |= {"radio_seen_s_ago": int((now - _parse(ac["last_seen"])).total_seconds()), "phase": ac.get("phase"),
-                  "zone": ac.get("zone"), "point": ac.get("point"), "runway": ac.get("runway"), "from": ac.get("origin"),
-                  "to": ac.get("destination"), "last_intent": ac.get("intent")}
+            d |= {
+                "radio_seen_s_ago": int((now - _parse(ac["last_seen"])).total_seconds()),
+                "phase": ac.get("phase"),
+                "zone": ac.get("zone"),
+                "point": ac.get("point"),
+                "runway": ac.get("runway"),
+                "from": ac.get("origin"),
+                "to": ac.get("destination"),
+                "last_intent": ac.get("intent"),
+            }
             d |= self._state_view(ac, now)
         return {k: v for k, v in d.items() if v is not None and v != [] and v != {}}
 
@@ -518,15 +662,39 @@ class Tracker:
             for ac in self.aircraft.values():
                 if ac["callsign"] not in on_roster and ac.get("last_seen") and _parse(ac["last_seen"]) >= horizon:
                     age = int((now - _parse(ac["last_seen"])).total_seconds())
-                    active.append({k: v for k, v in {
-                        "callsign": ac["callsign"], "transponder": "not seen yet" if covered else None, "radio_seen_s_ago": age,
-                        "phase": ac.get("phase"), "zone": ac.get("zone"), "point": ac.get("point"), "runway": ac.get("runway"),
-                        "altitude_ft": ac.get("altitude_ft"), "from": ac.get("origin"), "to": ac.get("destination"),
-                        "type": ac.get("aircraft_type"), "last_intent": ac.get("intent")}.items() if v is not None} | self._state_view(ac, now))
+                    active.append(
+                        {
+                            k: v
+                            for k, v in {
+                                "callsign": ac["callsign"],
+                                "transponder": "not seen yet" if covered else None,
+                                "radio_seen_s_ago": age,
+                                "phase": ac.get("phase"),
+                                "zone": ac.get("zone"),
+                                "point": ac.get("point"),
+                                "runway": ac.get("runway"),
+                                "altitude_ft": ac.get("altitude_ft"),
+                                "from": ac.get("origin"),
+                                "to": ac.get("destination"),
+                                "type": ac.get("aircraft_type"),
+                                "last_intent": ac.get("intent"),
+                            }.items()
+                            if v is not None
+                        }
+                        | self._state_view(ac, now)
+                    )
             a = self.airport
-            airport = {k: v for k, v in {"runway_in_use": a["runway_in_use"], "wind": a["wind"], "qnh": a["qnh"],
-                                         "recent_ops": [o["text"] for o in a["ops"][-5:]]}.items() if v}
-            recent = list(self.feed)[-pc["recent_tx"]:]
+            airport = {
+                k: v
+                for k, v in {
+                    "runway_in_use": a["runway_in_use"],
+                    "wind": a["wind"],
+                    "qnh": a["qnh"],
+                    "recent_ops": [o["text"] for o in a["ops"][-5:]],
+                }.items()
+                if v
+            }
+            recent = list(self.feed)[-pc["recent_tx"] :]
         lines, prev = [], None
         for f in recent:
             t = _parse(f["ts_utc"]).astimezone()
@@ -538,25 +706,36 @@ class Tracker:
         gap_new = f" ({int((now - prev).total_seconds())}s after previous)" if prev else ""
         t_new = now.astimezone()
         known = radio | near
-        xp = "" if roster else transponder.prompt_line(self.traffic(now))     # the roster entries already carry the transponder facts
+        xp = (
+            "" if roster else transponder.prompt_line(self.traffic(now))
+        )  # the roster entries already carry the transponder facts
         text = " ".join(p["text"] for p in pieces)
         hint = phonetic.hints(text, known)
         wp = waypoints.hints(text)
         alts = sorted(set(hebrew_numbers.altitudes(text)))
-        listing = "\n".join((f"[p{i}  {p['start_s']:.1f}-{p['end_s']:.1f} s] " if "start_s" in p else f"[p{i}] ") + p["text"]
-                            for i, p in enumerate(pieces, 1))
-        return (f"AIRPORT STATE: {json.dumps(airport, ensure_ascii=False)}\n"
-                f"ACTIVE AIRCRAFT: {json.dumps(active, ensure_ascii=False)}\n"
-                + (xp + "\n" if xp else "") +
-                f"RECENT TRANSMISSIONS (oldest first):\n" + ("\n".join(lines) or "(none)") +
-                f"\n\nNEW CLIP [{label(row['id'])}] {t_new:%H:%M:%S}{gap_new}; PIECES in time order:\n{listing}"
-                + (f"\nRULE HINTS (callsign candidates): {hint}" if hint else "")
-                + (f"\nRULE HINTS (reporting points mentioned): {wp}" if wp else "")
-                + (f"\nRULE HINTS (standard altitudes mentioned, in feet): {', '.join(map(str, alts))}" if alts else ""))
+        listing = "\n".join(
+            (f"[p{i}  {p['start_s']:.1f}-{p['end_s']:.1f} s] " if "start_s" in p else f"[p{i}] ") + p["text"]
+            for i, p in enumerate(pieces, 1)
+        )
+        return (
+            f"AIRPORT STATE: {json.dumps(airport, ensure_ascii=False)}\n"
+            f"ACTIVE AIRCRAFT: {json.dumps(active, ensure_ascii=False)}\n"
+            + (xp + "\n" if xp else "")
+            + "RECENT TRANSMISSIONS (oldest first):\n"
+            + ("\n".join(lines) or "(none)")
+            + f"\n\nNEW CLIP [{label(row['id'])}] {t_new:%H:%M:%S}{gap_new}; PIECES in time order:\n{listing}"
+            + (f"\nRULE HINTS (callsign candidates): {hint}" if hint else "")
+            + (f"\nRULE HINTS (reporting points mentioned): {wp}" if wp else "")
+            + (f"\nRULE HINTS (standard altitudes mentioned, in feet): {', '.join(map(str, alts))}" if alts else "")
+        )
 
     def extract(self, context: str, api=None) -> dict:
         api = api or llm_client(self.cfg)
-        model = "local" if self.cfg["picture"].get("backend") == "llama-server" else os.environ.get("EXTRACT_MODEL", "gpt-5.4-mini")
+        model = (
+            "local"
+            if self.cfg["picture"].get("backend") == "llama-server"
+            else os.environ.get("EXTRACT_MODEL", "gpt-5.4-mini")
+        )
         r = api.chat.completions.create(
             model=model,
             messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": context}],
@@ -566,7 +745,9 @@ class Tracker:
         log_usage("picture", model, tokens=getattr(u, "total_tokens", None))
         return json.loads(r.choices[0].message.content)
 
-    def _resolve_aircraft(self, a: dict, text: str, radio: dict, near: dict, roster: list[dict], covered: bool = False) -> dict:
+    def _resolve_aircraft(
+        self, a: dict, text: str, radio: dict, near: dict, roster: list[dict], covered: bool = False
+    ) -> dict:
         """One aircraft of a message, checked against what is known (heard on the radio, or seen by the transponder):
         - the callsign must be supported by the words (the model must not guess from context);
         - a CLEAN callsign (3 letters spelled in the words, starting with a local first letter) is kept as it is, even when
@@ -580,26 +761,31 @@ class Tracker:
         cs = raw
         spelled = phonetic.spelled(text)
         if cs and spelled and not phonetic.supported(cs, text):
-            cs = None          # the words spell a different callsign: the model is guessing from context ("Kilo November, cleared
-                               # for takeoff" is not the aircraft that happens to be at the holding point)
+            cs = None  # the words spell a different callsign: the model is guessing from context ("Kilo November, cleared
+            # for takeoff" is not the aircraft that happens to be at the holding point)
         elif cs in near and not phonetic.supported(cs, text):
-            cs = None          # on the roster but never heard on the radio, and the words do not support it: do not snap to it
+            cs = None  # on the roster but never heard on the radio, and the words do not support it: do not snap to it
         cs = phonetic.validate(cs, text, known)
         if cs is None and role != "mentioned":
             cs = phonetic.fallback(text, known)
         if cs and len(cs) == 3 and cs not in spelled:
-            near_runs = [h for h in spelled if len(h) == 3 and h[0] in phonetic.CALLSIGN_FIRST
-                         and sum(x != y for x, y in zip(h, cs)) == 1]
+            near_runs = [
+                h
+                for h in spelled
+                if len(h) == 3 and h[0] in phonetic.CALLSIGN_FIRST and sum(x != y for x, y in zip(h, cs)) == 1
+            ]
             if len(near_runs) == 1:
-                cs = near_runs[0]  # the words clearly spell "CDK": that is the aircraft, not the known CDJ one letter away
-        if cs and len(cs) < 3:                                 # a short form: expand it when exactly one known aircraft ends so
+                cs = near_runs[
+                    0
+                ]  # the words clearly spell "CDK": that is the aircraft, not the known CDJ one letter away
+        if cs and len(cs) < 3:  # a short form: expand it when exactly one known aircraft ends so
             ext = [k for k in known if k.endswith(cs)]
-            cs = ext[0] if len(ext) == 1 else (cs if len(cs) == 2 else None)       # a lone letter is not a callsign
+            cs = ext[0] if len(ext) == 1 else (cs if len(cs) == 2 else None)  # a lone letter is not a callsign
         heard, match = a.get("heard"), "exact"
         if cs and not spelled:
-            match = "context"      # no callsign in the words (a short reply): linked to the aircraft by context
+            match = "context"  # no callsign in the words (a short reply): linked to the aircraft by context
         elif cs and cs not in spelled and cs in known:
-            match = "snapped"      # one letter off what was said (a close call), e.g. spoken CYU -> CAU
+            match = "snapped"  # one letter off what was said (a close call), e.g. spoken CYU -> CAU
         clean = bool(cs) and len(cs) == 3 and cs[0] in phonetic.CALLSIGN_FIRST and cs in spelled
         if cs and cs not in known and not clean:
             heard = heard or cs
@@ -616,7 +802,11 @@ class Tracker:
         if cs:
             out["confirmed"] = bool(x)
         if x and role != "mentioned":
-            keys = ("age_s", "stale") if x.get("stale") else ("alt_ft", "trend", "on_ground", "status", "lat", "lon", "dist_nm", "age_s")
+            keys = (
+                ("age_s", "stale")
+                if x.get("stale")
+                else ("alt_ft", "trend", "on_ground", "status", "lat", "lon", "dist_nm", "age_s")
+            )
             out["xpdr"] = {k: x[k] for k in keys if x.get(k) is not None}
         return out
 
@@ -633,20 +823,37 @@ class Tracker:
                     if (r["callsign"], r["role"]) not in seen:
                         seen.add((r["callsign"], r["role"]))
                         ac.append(r)
-                if not ac and t.get("speaker") != "unknown":       # the model named nobody: one clearly spelled callsign still counts
+                if (
+                    not ac and t.get("speaker") != "unknown"
+                ):  # the model named nobody: one clearly spelled callsign still counts
                     cs = phonetic.fallback(m["text"], radio | near)
                     if cs:
                         role = "sender" if t.get("speaker") == "aircraft" else "addressee"
-                        ac.append(self._resolve_aircraft({"callsign": cs, "role": role}, m["text"], radio, near, roster, covered))
+                        ac.append(
+                            self._resolve_aircraft(
+                                {"callsign": cs, "role": role}, m["text"], radio, near, roster, covered
+                            )
+                        )
                 m["aircraft"] = ac
                 if not m.get("position_point"):
-                    m["position_point"] = waypoints.fallback(m["text"])        # an unambiguous spelled point the LLM left blank
+                    m["position_point"] = waypoints.fallback(
+                        m["text"]
+                    )  # an unambiguous spelled point the LLM left blank
                 if m.get("altitude_ft") is None:
                     alts = set(hebrew_numbers.altitudes(m["text"]))
-                    if len(alts) == 1:                                           # exactly one standard altitude was said
+                    if len(alts) == 1:  # exactly one standard altitude was said
                         m["altitude_ft"] = float(alts.pop())
-        timed = pieces if all("start_s" in p for p in pieces) else [
-            {"start_s": 0.0, "end_s": float(row.get("duration_s") or 0), "text": " ".join(p["text"] for p in pieces)}]
+        timed = (
+            pieces
+            if all("start_s" in p for p in pieces)
+            else [
+                {
+                    "start_s": 0.0,
+                    "end_s": float(row.get("duration_s") or 0),
+                    "text": " ".join(p["text"] for p in pieces),
+                }
+            ]
+        )
         schema.locate(timed, transmissions, float(row.get("duration_s") or 0))
 
     @staticmethod
@@ -654,8 +861,13 @@ class Tracker:
         """Keep the state proposals that belong to an aircraft this clip really concerns (sender or addressee after the callsign
         checks): a proposal for a callsign that did not survive them is a mis-hearing: moved to the nearest concerned aircraft
         (one letter off) or dropped. One update per aircraft, the last one wins."""
-        concerned = {a["callsign"] for t in transmissions for m in t["messages"] for a in m["aircraft"]
-                     if a["callsign"] and a["role"] in ("sender", "addressee")}
+        concerned = {
+            a["callsign"]
+            for t in transmissions
+            for m in t["messages"]
+            for a in m["aircraft"]
+            if a["callsign"] and a["role"] in ("sender", "addressee")
+        }
         msgs = [m for t in transmissions for m in t["messages"]]
         n_msgs = len(msgs)
         out: dict[str, dict] = {}
@@ -666,13 +878,19 @@ class Tracker:
             if not cs or u.get("state") not in acft.STATES:
                 continue
             u = {**u, "callsign": cs, "messages": [k for k in u.get("messages") or [] if 1 <= k <= n_msgs]}
-            texts = [msgs[k - 1]["text"] for k in u["messages"]] or [m["text"] for m in msgs if any(a["callsign"] == cs for a in m["aircraft"])]
+            texts = [msgs[k - 1]["text"] for k in u["messages"]] or [
+                m["text"] for m in msgs if any(a["callsign"] == cs for a in m["aircraft"])
+            ]
             ahead = next((leg for tx in texts if (leg := acft.sequenced_behind(tx))), None)
             if ahead and (fix := acft.behind(ahead, u["state"])):
                 # "number two, traffic ahead of you on final": the traffic is on final, this aircraft one leg behind it
-                u = {**u, "state": fix, "reason": f"sequenced behind traffic on {ahead} (model said {u['state']}); {u.get('reason') or ''}"}
+                u = {
+                    **u,
+                    "state": fix,
+                    "reason": f"sequenced behind traffic on {ahead} (model said {u['state']}); {u.get('reason') or ''}",
+                }
             if u.get("circuit_side") and not acft.side_said(u["circuit_side"], texts):
-                u = {**u, "circuit_side": None}                     # not said: the airport's default side
+                u = {**u, "circuit_side": None}  # not said: the airport's default side
             out[cs] = u
         return list(out.values())
 
@@ -680,9 +898,22 @@ class Tracker:
     def _fallback(pieces: list[dict]) -> list[dict]:
         """The model's answer did not match the transcript (or failed): keep every piece as its own message, no aircraft,
         low confidence (shown in the log, changes nothing in the picture). Words are never lost."""
-        return [{"speaker": "unknown", "confidence": "low", "airport": {}, "messages": [
-            {"aircraft": [], "text": p["text"], "intent": "unclear", "summary_en": "Raw transcript (not analysed)"}]}
-            for p in pieces]
+        return [
+            {
+                "speaker": "unknown",
+                "confidence": "low",
+                "airport": {},
+                "messages": [
+                    {
+                        "aircraft": [],
+                        "text": p["text"],
+                        "intent": "unclear",
+                        "summary_en": "Raw transcript (not analysed)",
+                    }
+                ],
+            }
+            for p in pieces
+        ]
 
     def ingest(self, row: dict, api=None) -> list[dict]:
         """Analyse one transcribed clip: split it into transmissions and messages, update the picture, log the transcript
@@ -693,11 +924,11 @@ class Tracker:
         texts = [p["text"] for p in pieces]
         ctx = self._known(_parse(row["ts_utc"]))
         trs, structure, out_updates = None, "llm", []
-        for _ in range(2):                                         # the model must reproduce the words exactly; one retry
+        for _ in range(2):  # the model must reproduce the words exactly; one retry
             try:
                 answer = self.extract(self._context(row, pieces), api)
                 got = [t for t in answer.get("transmissions") or [] if t.get("messages")]
-            except Exception as err:                               # API/JSON failure: fall through to the fallback
+            except Exception as err:  # API/JSON failure: fall through to the fallback
                 log_usage("picture_error", "-", error=str(err)[:200])
                 continue
             if got and schema.partition_ok(texts, got):
@@ -710,9 +941,19 @@ class Tracker:
         raw_updates = [] if structure == "fallback" else (out_updates or [])
         self._finish(trs, pieces, row, ctx)
         updates = self._resolve_updates(raw_updates, trs)
-        doc = {"schema_version": schema.SCHEMA_VERSION, "clip": row["id"], "ts_utc": row["ts_utc"], "ts_local": row["ts_local"],
-               "duration_s": row.get("duration_s"), "audio": row["audio"], "structure": structure,
-               "incomplete": row.get("incomplete", 0), "pieces": pieces, "transmissions": trs, "aircraft_updates": updates}
+        doc = {
+            "schema_version": schema.SCHEMA_VERSION,
+            "clip": row["id"],
+            "ts_utc": row["ts_utc"],
+            "ts_local": row["ts_local"],
+            "duration_s": row.get("duration_s"),
+            "audio": row["audio"],
+            "structure": structure,
+            "incomplete": row.get("incomplete", 0),
+            "pieces": pieces,
+            "transmissions": trs,
+            "aircraft_updates": updates,
+        }
         path = self._log_dir() / f"{row['id'][:10]}.transcript.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
         with open(path, "a", encoding="utf-8") as f:
@@ -748,15 +989,21 @@ class Tracker:
             self._project(ac, now)
             if cs in by_cs:
                 self._merge_xpdr(ac, by_cs[cs], now)
-            elif covered and len(ac.get("history") or []) < 2:   # heard once, bursts running, never seen: maybe a mis-hearing,
-                ac["state_conf"] = "low"                    # listed but not drawn
+            elif (
+                covered and len(ac.get("history") or []) < 2
+            ):  # heard once, bursts running, never seen: maybe a mis-hearing,
+                ac["state_conf"] = "low"  # listed but not drawn
                 ac["flags"] = [*ac.get("flags", []), "heard once, no transponder seen"]
                 for k in ("lat", "lon", "pos_ts", "zone", "point", "position_label"):
                     ac.pop(k, None)
             radio = self.aircraft.get(cs, {}).get("last_seen")
-            if (cs not in by_cs and ac.get("phase") in (None, "unknown") and radio
-                    and (now - _parse(radio)).total_seconds() >= acft.STALE_S):
-                continue                     # never seen by the transponder and nothing heard for STALE_S: off the list
+            if (
+                cs not in by_cs
+                and ac.get("phase") in (None, "unknown")
+                and radio
+                and (now - _parse(radio)).total_seconds() >= acft.STALE_S
+            ):
+                continue  # never seen by the transponder and nothing heard for STALE_S: off the list
             shown.append(ac)
         self._sequence(shown)
         for ac in shown:
@@ -775,7 +1022,10 @@ class Tracker:
         return st, frac
 
     def _rank(self, ac: dict, now: datetime) -> float | None:
-        if not (ac.get("state") and ac.get("state_ts")) or (now - _parse(ac["state_ts"])).total_seconds() >= acft.STALE_S:
+        if (
+            not (ac.get("state") and ac.get("state_ts"))
+            or (now - _parse(ac["state_ts"])).total_seconds() >= acft.STALE_S
+        ):
             return None
         return acft.rank(*self._leg(ac, now))
 
@@ -797,20 +1047,34 @@ class Tracker:
             if not acft.clearance_fits("number", a.get("phase")):
                 continue
             lead = by.get(a.get("follows") or "")
-            landed = a.get("follows") and (lead is None or lead.get("phase") in ("rollout", "taxiing", "parked", "unknown", None))
-            floor = acft.rank(a.get("state"), 0.0)                  # where its own last report put it: never drawn behind that
+            landed = a.get("follows") and (
+                lead is None or lead.get("phase") in ("rollout", "taxiing", "parked", "unknown", None)
+            )
+            floor = acft.rank(a.get("state"), 0.0)  # where its own last report put it: never drawn behind that
             if lead is not None and lead.get("_rank") is not None and floor is not None and lead["_rank"] <= floor:
-                lead = None                                         # the aircraft it "follows" is behind it: a wrong link
+                lead = None  # the aircraft it "follows" is behind it: a wrong link
             if landed:
-                n = max(1, n - 1)                                   # the aircraft ahead has landed: one place up
+                n = max(1, n - 1)  # the aircraft ahead has landed: one place up
             a["sequence"] = f"number {n}" + (f" behind {lead['callsign']}" if lead is not None and not landed else "")
             if acft.sequence_number(a.get("clearance")):
-                a.pop("clearance")                                  # the sequence line replaces a stale "number two"
+                a.pop("clearance")  # the sequence line replaces a stale "number two"
             mine = a.get("_rank")
-            if lead is not None and not landed and lead.get("_rank") is not None and mine is not None and mine > lead["_rank"] - 0.5:
+            if (
+                lead is not None
+                and not landed
+                and lead.get("_rank") is not None
+                and mine is not None
+                and mine > lead["_rank"] - 0.5
+            ):
                 to = max(lead["_rank"] - 0.5, floor if floor is not None else 0.0)
-                leg, frac = acft.from_rank(to)                      # keep it behind the aircraft it follows
-                pos = self.ap.locate(acft.STATE_ZONE[leg], a.get("runway") or self.airport["runway_in_use"], a.get("circuit_side"), None, frac)
+                leg, frac = acft.from_rank(to)  # keep it behind the aircraft it follows
+                pos = self.ap.locate(
+                    acft.STATE_ZONE[leg],
+                    a.get("runway") or self.airport["runway_in_use"],
+                    a.get("circuit_side"),
+                    None,
+                    frac,
+                )
                 a["phase"], a["state_projected"], a["state_conf"], a["_rank"] = leg, leg, "low", to
                 a["flags"] = [*a.get("flags", []), f"behind {lead['callsign']}"]
                 if pos:
@@ -832,28 +1096,38 @@ class Tracker:
             if not acft.clearance_fits(ac.get("clearance"), shown):
                 ac.pop("clearance", None)
         if ac.get("point") or (not why and ac.get("pos_src") == "adsb"):
-            return                                                         # a reported point, or a measured position
+            return  # a reported point, or a measured position
         _, frac = self._leg(ac, now) if shown != "unknown" else (None, None)
         ac["_rank"] = acft.rank(shown, frac) if age < acft.STALE_S else None
         zone = acft.STATE_ZONE.get(shown)
         if frac is None and not why:
-            return                                                         # not a leg (parked, holding, level): stays where it was put
-        pos = self.ap.locate(zone, ac.get("runway") or self.airport["runway_in_use"], ac.get("circuit_side"), None, frac) if zone else None
+            return  # not a leg (parked, holding, level): stays where it was put
+        pos = (
+            self.ap.locate(zone, ac.get("runway") or self.airport["runway_in_use"], ac.get("circuit_side"), None, frac)
+            if zone
+            else None
+        )
         if pos:
             ac["zone"], ac["lat"], ac["lon"] = zone, pos[0], pos[1]
             # dead reckoning along the expected path: the ring stays about 1 km instead of growing with the age of the words
             ac["pos_ts"] = max(_parse(ac["state_ts"]), now - timedelta(seconds=15)).isoformat()
             ac["on_ground"] = shown in acft.GROUND_ONLY
-        else:                                                              # unknown: do not draw it where it was minutes ago
+        else:  # unknown: do not draw it where it was minutes ago
             for k in ("zone", "lat", "lon", "pos_ts", "circuit_side"):
                 ac.pop(k, None)
 
     def _merge_xpdr(self, ac: dict, r: dict, now: datetime) -> None:
         """Transponder facts over the radio's: altitude and air/ground while the sighting is recent, ADS-B position, type."""
         seen = (now - timedelta(seconds=r["age_s"])).isoformat(timespec="seconds")
-        ac["xpdr"] = {k: r[k] for k in ("alt_ft", "trend", "on_ground", "status", "lat", "lon", "dist_nm", "age_s", "stale") if r.get(k) is not None}
+        ac["xpdr"] = {
+            k: r[k]
+            for k in ("alt_ft", "trend", "on_ground", "status", "lat", "lon", "dist_nm", "age_s", "stale")
+            if r.get(k) is not None
+        }
         state = ac.get("state_projected") or ac.get("state")
-        newer = not ac.get("state_ts") or seen > _parse(ac["state_ts"]).isoformat(timespec="seconds")   # an older sighting says nothing new
+        newer = not ac.get("state_ts") or seen > _parse(ac["state_ts"]).isoformat(
+            timespec="seconds"
+        )  # an older sighting says nothing new
         shown, why = acft.infer(state, r.get("status"), r.get("trend")) if state and newer else (state, None)
         if why:
             # Between messages the transponder moved the aircraft on: said holding, now airborne (it took off), or said
@@ -864,8 +1138,10 @@ class Tracker:
             for k in ("zone", "point", "lat", "lon", "pos_ts", "position_label", "circuit_side"):
                 ac.pop(k, None)
             ac["radio_conflict"] = True
-        elif not state and ((r.get("status") == "airborne" and ac.get("zone") in GROUND_ZONES)
-                            or (r.get("status") == "ground" and ac.get("zone") not in GROUND_ZONES and ac.get("zone") is not None)):
+        elif not state and (
+            (r.get("status") == "airborne" and ac.get("zone") in GROUND_ZONES)
+            or (r.get("status") == "ground" and ac.get("zone") not in GROUND_ZONES and ac.get("zone") is not None)
+        ):
             # what was last said (old rows without a state) contradicts the transponder now: do not draw it by the words
             for k in ("zone", "phase", "point", "lat", "lon", "pos_ts", "position_label", "circuit_side"):
                 ac.pop(k, None)
@@ -886,7 +1162,12 @@ class Tracker:
     def _ring(ac: dict, now: datetime) -> dict:
         """pos_unc_m: how far from its drawn position the aircraft may be, growing with the time since the evidence for it."""
         if ac.get("lat") is not None and ac.get("pos_ts") and ac.get("pos_src") != "adsb":
-            ac["pos_unc_m"] = round(acft.uncertainty_m(ac.get("state_projected") or ac.get("state") or ac.get("phase"), (now - _parse(ac["pos_ts"])).total_seconds()))
+            ac["pos_unc_m"] = round(
+                acft.uncertainty_m(
+                    ac.get("state_projected") or ac.get("state") or ac.get("phase"),
+                    (now - _parse(ac["pos_ts"])).total_seconds(),
+                )
+            )
         return ac
 
     def snapshot(self) -> dict:
@@ -896,18 +1177,24 @@ class Tracker:
             usage = 0
             up = self._log_dir() / "usage.jsonl"
             if up.exists():
-                today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-                usage = sum(1 for l in up.read_text().splitlines() if f'"ts": "{today}' in l)
+                today = datetime.now(UTC).strftime("%Y-%m-%d")
+                usage = sum(1 for line in up.read_text().splitlines() if f'"ts": "{today}' in line)
             return {
                 "version": self.version,
                 "now": now.isoformat(timespec="seconds"),
                 "baseline": covered,
                 "replay": self.replay() if callable(self.replay) else self.replay,
-                "airport": {**self.airport, "icao": self.ap.cfg["icao"], "lat": self.ap.lat, "lon": self.ap.lon,
-                            "runway": self.ap.runway_line(), "runway_ids": self.ap.ids,
-                            "frequency": self.cfg["radio"]["frequency_mhz"],
-                            "circuits": {rid: self.ap.circuit(rid) for rid in self.ap.ids},
-                            "points": list(POINTS.values())},
+                "airport": {
+                    **self.airport,
+                    "icao": self.ap.cfg["icao"],
+                    "lat": self.ap.lat,
+                    "lon": self.ap.lon,
+                    "runway": self.ap.runway_line(),
+                    "runway_ids": self.ap.ids,
+                    "frequency": self.cfg["radio"]["frequency_mhz"],
+                    "circuits": {rid: self.ap.circuit(rid) for rid in self.ap.ids},
+                    "points": list(POINTS.values()),
+                },
                 "aircraft": [self._ring(a, now) for a in self._view(now)],
                 "feed": list(self.feed),
                 "traffic": self.traffic(now),

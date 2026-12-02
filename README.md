@@ -33,7 +33,8 @@ uv run sdr-aviation xpdr-scan           # one burst on 1090 MHz: who is around (
 uv run sdr-aviation xpdr-db-update      # refresh data/reference/4x_aircraft.json (hex -> registration)
 uv run sdr-aviation iq-info [CLIP...]   # RF diagnostics of saved IQ (carrier offset, suggested ppm, ADC level)
 uv run sdr-aviation redemod CLIP --afc --detector sync --play   # demodulate a saved clip again, compare by ear
-uv run pytest
+uv run pytest                           # tests (isolated: frozen tests/config.toml, no network)
+uv run ruff check && uv run ruff format # lint and format (CI runs both, plus pytest)
 ```
 
 `capture` transcribes each transmission as it arrives (`--no-transcribe` to disable). Transcripts are appended to `data/log/YYYY-MM-DD.tx.jsonl` (`id`, `ts_utc`, `ts_local`, `duration_s`, `audio`, `text`); API calls are recorded in `data/log/usage.jsonl`. Needs `OPENAI_API_KEY` in `.env`; models come from `TRANSCRIBE_MODEL` (default `gpt-4o-transcribe`). Transcription is Hebrew (`language = "he"`) with an aviation prompt; accuracy on noisy radio audio is mixed and results can vary between runs.

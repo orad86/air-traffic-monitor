@@ -21,8 +21,13 @@ def entry(root, name="062418"):
     wav = root / "a" / "2026-11-30" / f"{name}.wav"
     wav.parent.mkdir(parents=True, exist_ok=True)
     wav.write_bytes(b"RIFF")
-    return {"id": f"2026-11-30T{name}Z", "ts_utc": "2026-11-30T06:24:18+00:00",
-            "ts_local": "2026-11-30T08:24:18+02:00", "duration_s": 2.0, "audio": f"a/2026-11-30/{name}.wav"}
+    return {
+        "id": f"2026-11-30T{name}Z",
+        "ts_utc": "2026-11-30T06:24:18+00:00",
+        "ts_local": "2026-11-30T08:24:18+02:00",
+        "duration_s": 2.0,
+        "audio": f"a/2026-11-30/{name}.wav",
+    }
 
 
 def test_transcribe_passes_hebrew_and_aviation_prompt(tmp_path, monkeypatch):

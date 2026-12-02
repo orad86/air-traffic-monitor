@@ -4,6 +4,7 @@ The single dongle is time-shared: while the frequency is quiet, the voice stream
 1090 MHz (transponder traffic, see transponder.py) and then resumed. A burst never starts while a transmission is open
 or hanging, so a call is never cut; voice is simply not heard for ~dwell_s + retune time.
 """
+
 from __future__ import annotations
 
 import time
@@ -22,9 +23,15 @@ def _prune(cfg: dict) -> None:
     prune_iq(cfg["storage"], keep_ids=set(load_labels()))
 
 
-def run_capture(cfg: dict, on_entry: Callable[[dict], None] = lambda e: None,
-                max_seconds: float | None = None, on_traffic: Callable[[dict], None] = lambda rec: None,
-                stream_factory=None, burst_fn=None, clock=time.monotonic) -> int:
+def run_capture(
+    cfg: dict,
+    on_entry: Callable[[dict], None] = lambda e: None,
+    max_seconds: float | None = None,
+    on_traffic: Callable[[dict], None] = lambda rec: None,
+    stream_factory=None,
+    burst_fn=None,
+    clock=time.monotonic,
+) -> int:
     """Capture until interrupted (or max_seconds of voice). Returns number of transmissions saved.
 
     on_traffic gets each burst record ({"ts", "aircraft"}) or {"error": text} when a burst failed."""
@@ -39,8 +46,7 @@ def run_capture(cfg: dict, on_entry: Callable[[dict], None] = lambda e: None,
     _prune(cfg)
 
     def burst_due() -> bool:
-        return (bursts_on and not sq.active and sq.idle_s >= xp["quiet_s"]
-                and clock() - last_burst >= xp["interval_s"])
+        return bursts_on and not sq.active and sq.idle_s >= xp["quiet_s"] and clock() - last_burst >= xp["interval_s"]
 
     while True:
         stream = stream_factory(r)
@@ -58,16 +64,16 @@ def run_capture(cfg: dict, on_entry: Callable[[dict], None] = lambda e: None,
                 if burst_due():
                     break
             else:
-                return saved                  # stream ended (only happens with a finite fake stream)
+                return saved  # stream ended (only happens with a finite fake stream)
         finally:
-            getattr(stream, "close", lambda: None)()      # releases the dongle before the burst
+            getattr(stream, "close", lambda: None)()  # releases the dongle before the burst
         last_burst = clock()
         try:
             rec = burst_fn(cfg)
             transponder.log_burst(rec, cfg)
             failures = 0
             on_traffic(rec)
-        except Exception as err:              # a failed burst must never stop the voice capture
+        except Exception as err:  # a failed burst must never stop the voice capture
             failures += 1
             on_traffic({"error": str(err)})
             if failures >= 3:

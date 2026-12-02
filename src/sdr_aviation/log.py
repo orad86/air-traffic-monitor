@@ -1,10 +1,11 @@
 """Write each captured transmission to a WAV file (and its raw IQ) and append a JSONL log line."""
+
 from __future__ import annotations
 
 import json
 import wave
 from dataclasses import asdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -27,14 +28,24 @@ def write_wav(path: Path, audio: np.ndarray, sample_rate: int) -> None:
 def audio_stats(audio: np.ndarray) -> dict:
     """Level of the WAV we hand to the transcriber: too quiet or clipped both hurt."""
     a = np.abs(audio.astype(np.float64))
-    return {"audio_rms_db": round(20 * float(np.log10(max(float(np.sqrt(np.mean(a ** 2))), 1e-9))), 1),
-            "audio_clip_pct": round(100 * float(np.mean(a >= 1.0)), 3)}
+    return {
+        "audio_rms_db": round(20 * float(np.log10(max(float(np.sqrt(np.mean(a**2))), 1e-9))), 1),
+        "audio_clip_pct": round(100 * float(np.mean(a >= 1.0)), 3),
+    }
 
 
 def iq_meta(r: Radio) -> dict:
-    return {"format": "cu8", "rate": r.iq_rate, "target_mhz": r.frequency_mhz,
-            "center_hz": round(r.frequency_mhz * 1e6 - r.tune_offset_hz), "tune_offset_hz": r.tune_offset_hz,
-            "gain": r.gain, "ppm": r.ppm, "radio": asdict(r), "version": __version__}
+    return {
+        "format": "cu8",
+        "rate": r.iq_rate,
+        "target_mhz": r.frequency_mhz,
+        "center_hz": round(r.frequency_mhz * 1e6 - r.tune_offset_hz),
+        "tune_offset_hz": r.tune_offset_hz,
+        "gain": r.gain,
+        "ppm": r.ppm,
+        "radio": asdict(r),
+        "version": __version__,
+    }
 
 
 def save_segment(seg: Segment, storage: dict, root: Path = ROOT, radio: Radio | None = None) -> dict:
@@ -68,7 +79,7 @@ def save_segment(seg: Segment, storage: dict, root: Path = ROOT, radio: Radio | 
         entry["iq"] = str(iq_rel)
         try:
             entry["rf"] = analyze(seg.raw, meta)
-        except Exception as err:                          # diagnostics must never cost us the recording
+        except Exception as err:  # diagnostics must never cost us the recording
             entry["rf"] = {"error": str(err)}
     log = root / storage["log_dir"] / f"{day}.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -77,14 +88,13 @@ def save_segment(seg: Segment, storage: dict, root: Path = ROOT, radio: Radio | 
     return entry
 
 
-def prune_iq(storage: dict, root: Path = ROOT, keep_ids: set[str] = frozenset(),
-             now: datetime | None = None) -> int:
+def prune_iq(storage: dict, root: Path = ROOT, keep_ids: set[str] = frozenset(), now: datetime | None = None) -> int:
     """Delete IQ files older than storage.iq_keep_days (0 = keep forever), except clips in keep_ids
     (the labelled ones). Returns the number of clips removed. WAVs and logs are never touched."""
     days = storage.get("iq_keep_days", 14)
     if not days:
         return 0
-    cutoff = ((now or datetime.now(timezone.utc)) - timedelta(days=days)).strftime("%Y-%m-%d")
+    cutoff = ((now or datetime.now(UTC)) - timedelta(days=days)).strftime("%Y-%m-%d")
     removed = 0
     for d in (root / storage["audio_dir"]).glob("????-??-??"):
         if d.name >= cutoff:

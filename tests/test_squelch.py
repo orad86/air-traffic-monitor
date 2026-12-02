@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import numpy as np
 
@@ -7,8 +7,16 @@ from sdr_aviation import log
 from sdr_aviation.squelch import Squelch
 
 SR = 16000
-CFG = dict(open_db=8.0, hang_s=1.0, min_duration_s=0.5, noise_window_s=30.0,
-           preroll_s=0.5, warmup_s=1.0, close_margin_db=3.0, max_duration_s=60.0)
+CFG = dict(
+    open_db=8.0,
+    hang_s=1.0,
+    min_duration_s=0.5,
+    noise_window_s=30.0,
+    preroll_s=0.5,
+    warmup_s=1.0,
+    close_margin_db=3.0,
+    max_duration_s=60.0,
+)
 rng = np.random.default_rng(0)
 
 
@@ -22,10 +30,10 @@ def voice(sec, amp=0.05):
 
 
 def run(signal):
-    sq, out = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=timezone.utc)), []
+    sq, out = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=UTC)), []
     n = SR // 10
     for i in range(0, len(signal) - n + 1, n):
-        seg = sq.feed(signal[i:i + n])
+        seg = sq.feed(signal[i : i + n])
         if seg:
             out.append(seg)
     return out
@@ -34,7 +42,7 @@ def run(signal):
 def test_detects_burst_and_ignores_noise():
     segs = run(np.concatenate([noise(5), voice(2), noise(4), voice(1.5), noise(4)]))
     assert len(segs) == 2
-    assert 2.0 < segs[0].duration_s < 4.5          # burst + preroll + hang
+    assert 2.0 < segs[0].duration_s < 4.5  # burst + preroll + hang
     assert segs[0].peak_db - segs[0].floor_db > 20
 
 
@@ -59,18 +67,18 @@ def test_log_roundtrip(tmp_path):
 
 
 def test_raw_iq_stays_aligned_with_audio():
-    sq, out = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=timezone.utc)), []
+    sq, out = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=UTC)), []
     sig = np.concatenate([noise(5), voice(2), noise(4)])
     n = SR // 10
     for k, i in enumerate(range(0, len(sig) - n + 1, n)):
-        seg = sq.feed(sig[i:i + n], raw=k.to_bytes(4, "little") * 10)   # 40 bytes per block, tagged with its index
+        seg = sq.feed(sig[i : i + n], raw=k.to_bytes(4, "little") * 10)  # 40 bytes per block, tagged with its index
         if seg:
             out.append(seg)
     (seg,) = out
-    blocks = [int.from_bytes(seg.raw[j:j + 4], "little") for j in range(0, len(seg.raw), 40)]
+    blocks = [int.from_bytes(seg.raw[j : j + 4], "little") for j in range(0, len(seg.raw), 40)]
     assert len(blocks) == round(seg.duration_s * 10)
-    assert blocks == list(range(blocks[0], blocks[0] + len(blocks)))     # contiguous, same span as the audio
-    assert blocks[0] < 50 <= blocks[5]                                    # pre-roll included (voice starts at block 50)
+    assert blocks == list(range(blocks[0], blocks[0] + len(blocks)))  # contiguous, same span as the audio
+    assert blocks[0] < 50 <= blocks[5]  # pre-roll included (voice starts at block 50)
 
 
 def test_no_raw_without_iq():
@@ -103,33 +111,38 @@ def test_prune_iq_keeps_recent_and_labelled(tmp_path):
         d.mkdir(parents=True, exist_ok=True)
         for suf in (".cu8", ".cu8.json", ".wav"):
             (d / (stamp + suf)).write_bytes(b"x")
-    n = log.prune_iq(storage, tmp_path, keep_ids={"2026-11-01T110000Z"}, now=datetime(2026, 12, 1, tzinfo=timezone.utc))
+    n = log.prune_iq(storage, tmp_path, keep_ids={"2026-11-01T110000Z"}, now=datetime(2026, 12, 1, tzinfo=UTC))
     assert n == 1
     left = sorted(str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*.cu8*"))
-    assert left == ["a/2026-11-01/110000.cu8", "a/2026-11-01/110000.cu8.json", "a/2026-11-30/100000.cu8", "a/2026-11-30/100000.cu8.json"]
+    assert left == [
+        "a/2026-11-01/110000.cu8",
+        "a/2026-11-01/110000.cu8.json",
+        "a/2026-11-30/100000.cu8",
+        "a/2026-11-30/100000.cu8.json",
+    ]
     assert (tmp_path / "a/2026-11-01/100000.wav").exists()
     assert log.prune_iq({**storage, "iq_keep_days": 0}, tmp_path) == 0
 
 
 def test_idle_seconds_and_rewarm():
-    sq = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=timezone.utc))
+    sq = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=UTC))
     n = SR // 10
     quiet = noise(6)
     idle = []
     for i in range(0, len(quiet) - n + 1, n):
-        sq.feed(quiet[i:i + n])
+        sq.feed(quiet[i : i + n])
         idle.append(sq.idle_s)
-    assert idle[5] == 0.0 and idle[-1] > 4.0           # nothing counted during the 1 s warm-up, then it grows
+    assert idle[5] == 0.0 and idle[-1] > 4.0  # nothing counted during the 1 s warm-up, then it grows
     floor = sq.floor
     sq.rewarm()
-    assert sq.idle_s == 0.0 and sq.floor == floor      # warm-up again, noise floor kept
-    assert sq.feed(voice(0.3)[:n]) is None and not sq.active    # a loud block right after retuning is ignored
+    assert sq.idle_s == 0.0 and sq.floor == floor  # warm-up again, noise floor kept
+    assert sq.feed(voice(0.3)[:n]) is None and not sq.active  # a loud block right after retuning is ignored
 
 
 def test_idle_resets_while_a_call_is_open():
-    sq = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=timezone.utc))
+    sq = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=UTC))
     n = SR // 10
     sig = np.concatenate([noise(5), voice(2)])
     for i in range(0, len(sig) - n + 1, n):
-        sq.feed(sig[i:i + n])
+        sq.feed(sig[i : i + n])
     assert sq.active and sq.idle_s == 0.0
