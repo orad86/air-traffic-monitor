@@ -11,6 +11,8 @@ import numpy as np
 
 from .config import ROOT
 
+USAGE_LOG = ROOT / "data" / "log" / "usage.jsonl"  # one row per paid API call (tests point this elsewhere)
+
 
 def llm_client(cfg: dict | None = None):
     """OpenAI client for the analysis step: cloud, or a local llama-server (OpenAI-compatible)."""
@@ -54,7 +56,8 @@ def build_prompt(callsigns: list[str] | None = None) -> str:
 
 
 def log_usage(kind: str, model: str, **extra) -> None:
-    path = ROOT / "data/log/usage.jsonl"
+    """Append one API call to the usage log."""
+    path = USAGE_LOG
     path.parent.mkdir(parents=True, exist_ok=True)
     row = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "kind": kind, "model": model, **extra}
     with open(path, "a", encoding="utf-8") as f:

@@ -1,0 +1,74 @@
+[radio]
+frequency_mhz = 125.6     # LLHZ Herzliya
+gain = 0                 # 0 = tuner auto gain (best measured). Fixed gains 20-40 leave this dongle ~14 dB too quiet
+ppm = 0                   # frequency correction (find with `rtl_test -p`)
+device = 0
+backend = "iq"           # own AM demodulation from raw IQ ("rtl_fm" = old path)
+iq_rate = 240000
+channel_hz = 6500         # one-sided channel filter width
+tune_offset_hz = 40000    # tune the dongle 40 kHz low and shift digitally: keeps the channel off the DC spike (floor ~2.6 dB lower there)
+sample_rate = 16000       # audio output rate from rtl_fm (Hz); 16k suits speech-to-text
+
+[squelch]
+open_db = 8.0             # open when level is this many dB above noise floor
+hang_s = 0.5              # stay open this long after the carrier drops (RF squelch: short, so a tower reply and a pilot readback stay separate calls)
+min_duration_s = 0.5      # drop clips shorter than this
+noise_window_s = 30.0     # rolling noise-floor estimate window
+preroll_s = 0.5           # audio kept from before the squelch opened
+warmup_s = 3.0            # ignore the first seconds (rtl_fm start-up transient)
+close_margin_db = 3.0     # hysteresis: close when level < floor + open_db - this
+max_duration_s = 60.0
+tail_s = 0.3              # silence kept after the last voiced block     # force-cut very long transmissions
+
+[storage]
+audio_dir = "data/audio"
+log_dir = "data/log"
+save_iq = true            # keep the raw IQ of each clip (<stamp>.cu8, ~0.5 MB/s of audio) for redemod/iq-info
+iq_keep_days = 14         # delete older IQ (labelled clips are kept); 0 = keep forever
+
+[transcribe]
+language = "he"           # Hebrew with English terms/callsigns
+group_gap_s = 6.0         # transmissions closer than this belong to one exchange
+split_calls = true        # a clip can hold several transmissions and the model transcribes only one of them: cut at pauses, one request per call
+split_gap_s = 0.4         # a pause of at least this long separates two calls (0.6 misses calls that follow each other quickly; 0.2 made the model hallucinate: WER 267%)
+piece_retries = 2         # retry a call that came back empty / one word (the model is not deterministic)
+max_words_per_s = 6       # a cut piece with more words than 1 + this x its seconds of speech is an invented call (the model echoes the prompt): retried, then dropped
+fuse = false              # intermediate step: fuse 4 transcriptions with an LLM (FUSE_MODEL, default gpt-5.4); ~6 API calls per call
+backend = "openai"        # "openai" or "whisper-server" (local whisper.cpp, offline)
+whisper_url = "http://127.0.0.1:8083"
+whisper_model = "models/whisper/ivrit-large-v3-turbo.bin"   # ivrit.ai Hebrew fine-tune (ggml)
+whisper_threads = 4
+
+[airport]
+icao = "LLHZ"
+lat = 32.180599           # ARP
+lon = 34.834702
+runway_heading_true = 109.3   # true heading of runway 10 (low end); 28 is the reciprocal
+runway_length_m = 903
+runway_ids = ["10", "28"]     # renamed from 11/29 in 2023; old numbers are accepted and mapped
+runway_aliases = { "11" = "10", "29" = "28" }
+circuit_sides = { "10" = "left", "28" = "right" }   # circuits are north of the runway (AIP Appendix B)
+circuit_alt_ft = 800
+downwind_offset_m = 1350      # distance north of the runway axis
+apron_side = "south"          # apron/taxiways relative to the runway (approximate, adjust to taste)
+
+[picture]
+recent_tx = 12            # last N transmissions given verbatim to the LLM
+active_min = 30           # aircraft seen within this many minutes are given to the LLM as state
+backend = "openai"        # "openai" or "llama-server" (local llama.cpp, offline)
+llama_url = "http://127.0.0.1:8084/v1"
+llama_model = "models/llm/Qwen3-4B-Q4_K_M.gguf"
+llama_ctx = 4096
+
+[transponder]
+enabled = true
+interval_s = 60           # minimum time between bursts on 1090 MHz
+quiet_s = 8               # the voice channel must have been quiet this long before a burst (voice is never cut)
+dwell_s = 6               # seconds on 1090 MHz per burst (dump1090-fa; ~3-4 local aircraft per burst)
+gain = 49.6               # fixed tuner gain: auto gain hears NOTHING at 1090 MHz on this dongle (49.6: ~14 frames/15 s vs 0)
+max_alt_ft = 3000         # ignore traffic above this (overflights)
+radius_nm = 6             # ADS-B visitors (with position) within this distance of LLHZ (Ben Gurion is ~10 nm away); Mode S has no position
+window_s = 900            # the aircraft list holds everyone heard on the radio or seen by the transponder in the last N seconds
+memory_s = 1800           # a transponder sighting keeps a callsign "known around" this long (bursts only SAMPLE the traffic)
+fresh_s = 300             # altitude and air/ground from a sighting count only while it is this recent
+stt_hints = false         # also put nearby callsigns into the speech-to-text prompt (off: weak audio makes models echo prompts; enable only after eval)
