@@ -86,6 +86,12 @@ Measured on this dongle and the airband whip (Dec 2026): **tuner auto gain hears
 
 Transcripts from noisy radio audio are unreliable, and the same clip can give different text per model or prompt. Use `label` to type what was really said for ~20+ clips, then `eval` to compare variants (current, no prompt, auto language, filtered audio, mini model) by word error rate before changing defaults. Analyses the LLM marks `low` confidence are shown in the feed but do not change the aircraft or airport state.
 
+### Every call of a clip is transcribed (Dec 2026)
+
+The squelch often stays open through pauses (tower and pilots in one clip, 3-8 s of silence inside), and `gpt-4o-transcribe` then transcribes only **one** of the calls in the file, sometimes the first, sometimes the last, different on every run (the same unchanged file gave 9, 40, 42 and 57 words). So a clip is cut in the middle of every pause of at least `split_gap_s` (0.4 s, `audio.split_calls`; nothing is trimmed, short readbacks are kept), each call is transcribed in its own request, and a call that comes back empty or one word long is retried (`piece_retries`). The texts are joined one call per line; the log row keeps each call (`pieces`: start, text, attempts) and `incomplete`, the number of calls that were still empty after the retries, so a possible miss is visible. On the clips that were being cut, two runs now agree (e.g. 17/17 words instead of 10, and 12/12 instead of 8 to 22).
+
+**Honest limits:** this cannot guarantee that nothing is missed (the model can still drop words inside a call, and weak audio stays weak). On the 9 labelled clips, which are mostly single calls, WER and callsigns found are within noise of the whole-clip method (0.6 / 0.4 / 0.3 s); a 0.2 s gap is harmful (one pass scored 267% WER from hallucinated text). The labels cannot measure completeness of multi-call clips: label some long multi-call clips (`label`), then run `eval` (variants `calls-0.6s` .. `calls-0.2s`). The optional `fuse` path is not split.
+
 ## Local (offline) backends
 
 Both models can run locally; the defaults stay on OpenAI. In `config.toml` set `[transcribe] backend = "whisper-server"` and/or `[picture] backend = "llama-server"`, or point `SDR_CONFIG` at a copy of the file. `run` then starts the servers itself (`local-servers` runs them on their own).

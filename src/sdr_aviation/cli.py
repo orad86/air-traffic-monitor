@@ -358,7 +358,7 @@ def replay(
 
     apply = tracker.ingest if fresh else None
     if retranscribe:
-        from .transcribe import transcribe as transcribe_fn
+        from .transcribe import transcribe_clip as transcribe_fn      # every call of a clip, like the live pipeline
 
         apply = retranscribing_apply(tracker, records, cfg, transcribe_fn, log=lambda m: typer.echo(m, err=True), fuse=fuse)
 
