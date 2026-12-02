@@ -66,7 +66,9 @@ class Airport:
         return [at(half), at(half + 800), at(half + 800, sgn * w), at(-half - 1000, sgn * w), at(-half - 1000), at(-half)]
 
     def locate(self, zone: str, runway: str | None, side: str | None = None,
-               distance_nm: float | None = None) -> tuple[float, float] | None:
+               distance_nm: float | None = None, progress: float | None = None) -> tuple[float, float] | None:
+        """lat/lon of a zone. With `progress` (0..1, how far along the leg) a circuit leg is a line, not a point: the
+        aircraft moves along it from where the leg starts to where it ends (the outline of circuit())."""
         rid = self.norm_runway(runway) or self.ids[-1]
         h = math.radians(self._heading(rid))
         d = (math.sin(h), math.cos(h))                  # along the landing/takeoff direction
@@ -79,6 +81,14 @@ class Airport:
             return self._enu(d[0] * along + r[0] * cross, d[1] * along + r[1] * cross)
 
         nm = distance_nm if distance_nm else None
+        w = sgn * self.downwind
+        legs = {"departure": ((half, 0), (half + 1500, 0)), "crosswind": ((half + 800, 0), (half + 800, w)),
+                "downwind": ((half + 800, w), (-half - 1000, w)), "base": ((-half - 1000, w), (-half - 1000, 0)),
+                "final": ((-half - 1000, 0), (-half, 0))}
+        if progress is not None and zone in legs and not (zone == "final" and nm):
+            (a0, c0), (a1, c1) = legs[zone]
+            f = min(1.0, max(0.0, progress))
+            return at(a0 + (a1 - a0) * f, c0 + (c1 - c0) * f)
         if zone == "apron":
             return self._enu(0, 140 * south)
         if zone == "taxiway":

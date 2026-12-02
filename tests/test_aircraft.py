@@ -19,9 +19,9 @@ def test_state_zones_exist_in_the_airport_geometry():
 
 
 def test_min_seconds_is_the_shortest_path():
-    assert ac.min_seconds("downwind", "base") == 30 and ac.min_seconds("base", "final") == 15
-    assert ac.min_seconds("downwind", "landing") == 40 + 20                         # downwind -> final -> landing
-    assert ac.min_seconds("final", "downwind") >= 120                                # a go-around climbs out first
+    assert ac.min_seconds("downwind", "base") == 45 and ac.min_seconds("base", "final") == 15
+    assert ac.min_seconds("downwind", "landing") == 60 + 20                         # downwind -> final -> landing
+    assert ac.min_seconds("final", "downwind") >= 60                                 # a go-around climbs out first
     assert ac.min_seconds("holding", "downwind") > 60                               # holding -> lined_up -> taking_off -> climbing -> ...
     assert ac.min_seconds("taxiing", "taxiing") == 0
 
@@ -29,17 +29,20 @@ def test_min_seconds_is_the_shortest_path():
 @pytest.mark.parametrize("prev,age,new,ok", [
     ("downwind", 60, "base", True),
     ("downwind", 10, "base", False),                  # too fast
-    ("final", 109, "downwind", False),                # the circuit does not run backwards (seen in a replay)
+    ("final", 30, "downwind", False),                 # the circuit does not run backwards (seen in a replay)
     ("final", 57, "downwind", False),
     ("holding", 5, "downwind", False),                # ground -> circuit in 5 s (seen in a replay)
     ("crosswind", 0, "lined_up", False),
     ("taxiing", 600, "downwind", True),               # nothing heard for 10 minutes: anything is possible
-    ("taxiing", 100, "downwind", False),
+    ("taxiing", 60, "downwind", False),
     ("taxiing", 200, "downwind", True),
     ("holding", 20, "taking_off", True),
     ("taking_off", 30, "climbing", True),
     ("climbing", 150, "downwind", True),
-    ("climbing", 60, "downwind", False),
+    ("climbing", 30, "downwind", False),
+    ("taking_off", 84, "downwind", True),             # measured 2026-12-01: CDK "number two, traffic on base" 84 s after takeoff
+    ("taking_off", 104, "downwind", True),            # CDJ "downwind" 104 s after its takeoff clearance
+    ("taking_off", 30, "crosswind", False),
     ("final", 30, "landing", True), ("landing", 10, "rollout", True), ("rollout", 60, "taxiing", True),
     ("final", 8, "climbing", True),                   # a go-around is quick
     ("unknown", 1, "final", True), (None, None, "final", True), ("final", None, "taxiing", True),
@@ -51,7 +54,7 @@ def test_validate_reachability(prev, age, new, ok):
 
 def test_validate_says_why():
     ok, why = ac.validate("downwind", 10, "base")
-    assert not ok and "at least 30 s" in why and "10 s" in why
+    assert not ok and "at least 45 s" in why and "10 s" in why
     ok, why = ac.validate("final", 30, "downwind")
     assert not ok and "final -> downwind" in why
     assert ac.validate("final", 40, "taxiing")[0] is True                          # landed and vacated: a legal 40 s
@@ -60,8 +63,8 @@ def test_validate_says_why():
 
 def test_transponder_status_must_agree_with_the_state():
     assert ac.validate("taxiing", 10, "holding", "airborne")[0] is False              # the transponder says it is flying
-    assert ac.validate("downwind", 30, "base", "ground")[0] is False                 # the transponder says it is on the ground
-    assert ac.validate("downwind", 30, "base", "airborne")[0] is True
+    assert ac.validate("downwind", 60, "base", "ground")[0] is False                 # the transponder says it is on the ground
+    assert ac.validate("downwind", 60, "base", "airborne")[0] is True
     assert ac.validate("holding", 10, "lined_up", "ground")[0] is True
     assert ac.validate("final", 30, "landing", "ground")[0] is True                  # touching down: either status fits
     assert ac.validate("lined_up", 10, "taking_off", "airborne")[0] is True          # just rotated
@@ -104,14 +107,15 @@ def test_check_updates_counts_impossible_jumps():
 def test_no_shortcut_after_takeoff_or_go_around():
     """Edge timings are only minimums, so cheap hops through hub states (level, inbound, descending, outbound) could add up to
     an impossible path. After leaving the runway nothing may reach a descent, the circuit or an approach quickly."""
-    floors = {"descending": 60, "inbound": 80, "overhead": 80, "crosswind": 80, "downwind": 110, "base": 110, "final": 110}
-    for start in ("taking_off", "climbing"):
-        for goal, floor in floors.items():
-            assert ac.min_seconds(start, goal) >= floor, (start, goal, ac.min_seconds(start, goal))
+    # from climbing (taking_off adds 10 s); tight LLHZ circuits reach downwind 84-104 s after the takeoff clearance (2026-12-01)
+    floors = {"descending": 60, "inbound": 80, "overhead": 80, "crosswind": 40, "downwind": 60, "base": 100, "final": 110}
+    for goal, floor in floors.items():
+        assert ac.min_seconds("climbing", goal) >= floor, (goal, ac.min_seconds("climbing", goal))
+        assert ac.min_seconds("taking_off", goal) >= floor + 10, (goal, ac.min_seconds("taking_off", goal))
     # a go-around from final: climb out, turn crosswind, fly downwind
-    assert ac.min_seconds("final", "crosswind") >= 90 and ac.min_seconds("final", "downwind") >= 120 and ac.min_seconds("final", "base") >= 120
-    assert ac.min_seconds("landing", "downwind") >= 120
-    assert ac.min_seconds("holding", "downwind") >= 120 and ac.min_seconds("taxiing", "final") >= 150
+    assert ac.min_seconds("final", "crosswind") >= 45 and ac.min_seconds("final", "downwind") >= 65 and ac.min_seconds("final", "base") >= 110
+    assert ac.min_seconds("landing", "downwind") >= 70
+    assert ac.min_seconds("holding", "downwind") >= 85 and ac.min_seconds("taxiing", "final") >= 140
 
 
 def test_project_moves_an_unheard_aircraft_along_its_expected_path():
@@ -126,3 +130,44 @@ def test_project_moves_an_unheard_aircraft_along_its_expected_path():
     assert ac.project(None, 100) == (None, None) and ac.project("unknown", 999) == ("unknown", None)
     st, why = ac.project("base", 60)
     assert st == "final" and "base" in why
+
+
+def test_leg_progress_moves_along_the_leg_then_turns():
+    assert ac.leg_progress("downwind", 0) == ("downwind", 0.0)
+    assert ac.leg_progress("downwind", 60) == ("downwind", 0.5)
+    st, f = ac.leg_progress("downwind", 120 + 9)                     # downwind takes 120 s, then base (45 s)
+    assert st == "base" and abs(f - 0.2) < 1e-9
+    assert ac.leg_progress("climbing", 600) == ("climbing", 1.0)     # stays at the end of its leg
+    assert ac.leg_progress("holding", 30) == ("holding", None) and ac.leg_progress(None, 5) == (None, None)
+
+
+def test_a_clearance_lives_only_while_it_fits_the_state():
+    f = ac.clearance_fits
+    assert f("cleared takeoff", "lined_up") and f("cleared for takeoff 28", "taking_off")
+    assert not f("cleared takeoff", "base") and not f("cleared takeoff", "climbing")        # CDJ reported base with "cleared takeoff"
+    assert f("cleared to land 28", "final") and f("cleared touch and go", "base") and not f("cleared to land 28", "rollout")
+    assert f("number two", "downwind") and not f("number two", "taxiing") and not f("number two", "parked")
+    assert f("hold short", "holding") and not f("hold short", "downwind")
+    assert not f(None, "final") and not f("number two", "unknown") and f("squawk 7000", "level")
+
+
+def test_sequenced_behind_finds_the_leg_of_the_traffic_ahead():
+    f = ac.sequenced_behind
+    assert f("צ'רלי סיירה נובמבר, מספר שתיים, לפניך בפיינל.") == "final"                 # CSN, 2026-12-01 11:30:40
+    assert f("צ'רלי דלתא קילו, מספר שתיים לפניך בבסיס מתרגל.") == "base"               # CDK 11:38:14
+    assert f("CSN number two, follow the traffic on final") == "final"
+    assert f("צ'רלי סיירה נובמבר, משוחררים, מספר 3, לפניך אמצעי עם הרוח מלאה.") == "downwind"
+    assert f("צ'רלי דלתא ג'ולייט, פיינל, אחד אפס") is None                                   # a pilot's own report: no sequence
+    assert f("CWC report base") is None and f("") is None and f(None) is None
+    assert ac.behind("final") == "base" and ac.behind("base") == "downwind" and ac.behind("downwind") == "downwind"
+    assert ac.behind("base", "final") == "downwind"               # CDJ: "number two, traffic on base" and the model said final
+    assert ac.behind("final", "final") == "base" and ac.behind("final", "downwind") is None and ac.behind("base", "climbing") is None
+    assert ac.behind("downwind", "downwind") is None and ac.behind("downwind", "base") == "downwind"
+
+
+def test_sequence_number_rank_and_side():
+    assert ac.sequence_number("number two") == 2 and ac.sequence_number("Number 3, follow traffic") == 3
+    assert ac.sequence_number("מספר שתיים") == 2 and ac.sequence_number("cleared to land") is None and ac.sequence_number(None) is None
+    assert ac.rank("downwind", 0.5) == 1.5 and ac.rank("final", 1) == 4 and ac.rank("landing", None) == 4 and ac.rank("taxiing", 0) is None
+    assert ac.from_rank(2.25) == ("base", 0.25) and ac.from_rank(-1) == ("crosswind", 0.0) and ac.from_rank(9)[0] == "final"
+    assert ac.side_said("right", ["בימנית לתחילת עם הרוח"]) and not ac.side_said("left", ["downwind 28"]) and not ac.side_said(None, ["x"])

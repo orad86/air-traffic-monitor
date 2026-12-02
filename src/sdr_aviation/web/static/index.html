@@ -48,17 +48,15 @@
   .prog i { display:block; height:100%; width:0; background:var(--amber); transition:width .4s linear; }
 
   /* ---------- layout ---------- */
-  main { display:grid; grid-template-columns:minmax(0,1fr) 440px; height:calc(100% - 58px); }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 540px; height:calc(100% - 58px); }
   #map { position:relative; background:var(--bg); }
   aside { display:flex; flex-direction:column; min-height:0; border-left:1px solid var(--line); background:var(--panel); }
-  nav { display:flex; border-bottom:1px solid var(--line); }
-  nav button { flex:1; padding:13px 8px 11px; background:none; border:0; border-bottom:2px solid transparent; color:var(--faint);
-               font-size:10px; letter-spacing:.16em; text-transform:uppercase; cursor:pointer; margin-bottom:-1px; }
-  nav button:hover { color:var(--mute); }
-  nav button.on { color:var(--ink); border-bottom-color:var(--amber); }
-  nav button i { font:400 11px var(--mono); font-style:normal; color:var(--faint); margin-left:6px; letter-spacing:0; }
-  .pane { flex:1; overflow:auto; display:none; scrollbar-width:thin; scrollbar-color:var(--line2) transparent; }
-  .pane.on { display:block; }
+  aside h2 { margin:0; padding:10px 16px 8px; font-size:9px; font-weight:400; letter-spacing:.16em; text-transform:uppercase; color:var(--faint);
+             border-bottom:1px solid var(--line); display:flex; justify-content:space-between; }
+  aside h2 i { font:400 10px var(--mono); font-style:normal; letter-spacing:0; }
+  .states { flex:none; max-height:44%; overflow:auto; border-bottom:1px solid var(--line2); scrollbar-width:thin; scrollbar-color:var(--line2) transparent; }
+  .radio { flex:1; min-height:0; display:flex; flex-direction:column; }
+  #msgs { flex:1; overflow:auto; scrollbar-width:thin; scrollbar-color:var(--line2) transparent; }
   .foot { display:flex; align-items:center; justify-content:space-between; padding:9px 16px; border-top:1px solid var(--line); font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); }
   .sw { display:flex; align-items:center; gap:9px; background:none; border:0; cursor:pointer; color:var(--mute); font-size:9px; letter-spacing:.14em; text-transform:uppercase; padding:0; }
   .sw .box { width:26px; height:13px; border:1px solid var(--line2); position:relative; }
@@ -66,55 +64,49 @@
   .sw[aria-pressed="true"] .box { border-color:var(--amber); }
   .sw[aria-pressed="true"] .box::after { transform:translateX(13px); background:var(--amber); }
 
-  /* ---------- flight strips ---------- */
-  .strip { border-bottom:1px solid var(--line); padding:12px 16px 4px 13px; border-left:3px solid transparent; cursor:pointer; }
-  .strip:hover { background:var(--raised); }
-  .strip.sel { border-left-color:var(--amber); background:var(--raised); }
-  .strip.old { opacity:.5; }
-  .strip .top { display:flex; align-items:center; gap:10px; }
-  .strip .sym { color:var(--white); flex:none; }
-  .strip.gnd .sym { color:var(--mute); }
-  .strip .cs { font:700 19px/1 var(--mono); letter-spacing:.04em; color:var(--white); }
-  .strip .phase { font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--mute); border:1px solid var(--line2); padding:3px 6px; }
-  .strip .age { margin-left:auto; font:400 11px var(--mono); color:var(--faint); }
-  .strip .meta { margin:6px 0 4px 24px; font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); line-height:1.6; }
-  .strip .meta span + span::before { content:"·"; margin:0 7px; color:var(--faint); }
-  .more { display:block; margin:2px 0 8px 24px; background:none; border:0; padding:0; font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--amber); cursor:pointer; }
+  /* ---------- aircraft states: one line each ---------- */
+  .ac { display:grid; grid-template-columns:14px 58px minmax(0,1fr) auto; gap:4px 10px; align-items:center; padding:8px 16px 8px 13px;
+        border-bottom:1px solid var(--line); border-left:3px solid transparent; cursor:pointer; }
+  .ac:hover { background:var(--raised); }
+  .ac.sel { border-left-color:var(--amber); background:var(--raised); }
+  .ac.old { opacity:.45; }
+  .ac .sym { color:var(--white); } .ac.gnd .sym { color:var(--mute); }
+  .ac .cs { font:700 16px/1 var(--mono); letter-spacing:.04em; color:var(--white); }
+  .ac .st { font:700 13px/1 var(--ui); letter-spacing:.06em; text-transform:uppercase; color:var(--ink); }
+  .ac .st.unc { color:var(--mute); font-weight:400; }
+  .ac .st small { font:400 9px var(--ui); letter-spacing:.12em; color:var(--faint); margin-left:8px; border:1px dashed var(--line2); padding:2px 5px; vertical-align:2px; }
+  .ac .age { font:400 11px var(--mono); color:var(--faint); text-align:right; }
+  .ac .det { grid-column:3 / 5; font-size:10.5px; letter-spacing:.04em; color:var(--mute); line-height:1.5; }
+  .ac .det span + span::before { content:"·"; margin:0 7px; color:var(--faint); }
+  .ac .det .seq { color:var(--ink); }
 
-  /* ---------- transmissions ---------- */
-  .tx { display:grid; grid-template-columns:62px 34px 1fr 24px; gap:10px; align-items:start; padding:9px 0; border-top:1px solid var(--line); }
-  .strip .tx:first-of-type { border-top:0; }
-  .tx .t { font:400 11px/1.9 var(--mono); color:var(--faint); white-space:nowrap; }
-  .tx .who { font:700 9px/1 var(--mono); letter-spacing:.1em; padding:4px 0; text-align:center; border:1px solid var(--line2); color:var(--ink); margin-top:2px; }
-  .tx .who.tower { border-color:var(--amber); color:var(--amber); }
-  .tx .who.unknown { color:var(--faint); }
-  .tx .he { font:400 15px/1.5 var(--text); color:var(--white); }
-  .tx .en { font:400 11.5px/1.45 var(--text); color:var(--mute); margin-top:1px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  .tx .cs-chip { font:700 11px var(--mono); color:var(--mute); margin-right:8px; letter-spacing:.04em; }
-  .tx.low .he, .tx.low .en { color:var(--faint); }
-  .tx .unclear { font:700 8px var(--mono); letter-spacing:.12em; color:var(--faint); border:1px solid var(--line2); padding:1px 4px; margin-left:8px; vertical-align:middle; }
+  /* ---------- radio conversation, oldest first ---------- */
+  .msg { display:grid; grid-template-columns:58px 44px minmax(0,1fr) 24px; gap:10px; align-items:start; padding:8px 14px 8px 13px; border-bottom:1px solid var(--line);
+         border-left:3px solid transparent; }
+  .msg.sel { border-left-color:var(--amber); background:var(--raised); }
+  .msg.dim { opacity:.4; }
+  .msg .t { font:400 11px/1.9 var(--mono); color:var(--faint); white-space:nowrap; }
+  .msg .who { font:700 10px/1 var(--mono); letter-spacing:.06em; padding:4px 0; text-align:center; border:1px solid var(--line2); color:var(--ink); margin-top:2px; cursor:pointer; }
+  .msg .who.tower { border-color:var(--amber); color:var(--amber); cursor:default; }
+  .msg .who.unknown { color:var(--faint); cursor:default; }
+  .msg .to { font:700 11px var(--mono); color:var(--mute); margin-right:8px; letter-spacing:.04em; cursor:pointer; }
+  .msg .he { font:400 15px/1.5 var(--text); color:var(--white); }
+  .msg .en { font:400 11.5px/1.45 var(--text); color:var(--mute); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .msg.low { padding-top:4px; padding-bottom:4px; }
+  .msg.low .he { font-size:12px; color:var(--faint); }
+  .msg.low .t { line-height:1.5; }
+  .msg .unclear { font:700 8px var(--mono); letter-spacing:.12em; color:var(--faint); border:1px solid var(--line2); padding:1px 4px; margin-left:8px; vertical-align:middle; }
+  .msg .chg { margin-top:5px; display:flex; flex-wrap:wrap; gap:6px; }
+  .msg .chg span { font:400 10px var(--mono); letter-spacing:.06em; text-transform:uppercase; color:var(--ink); border:1px solid var(--line2); padding:2px 6px; }
+  .msg .chg span b { font-weight:700; color:var(--white); margin-right:5px; }
+  .msg .chg span.unc { border-style:dashed; color:var(--mute); }
   .play { width:24px; height:24px; background:none; border:1px solid var(--line2); cursor:pointer; display:grid; place-items:center; color:var(--mute); padding:0; }
   .play:hover { border-color:var(--amber); color:var(--amber); }
   .play.on { background:var(--amber); border-color:var(--amber); color:#120d00; }
-  .tx.fresh { animation:arrive .5s ease-out; }
+  .msg.fresh { animation:arrive .5s ease-out; }
   @keyframes arrive { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
-  @media (prefers-reduced-motion: reduce) { .tx.fresh { animation:none; } }
-  .list { padding:0 16px 16px; }
-  .strip .list { padding:0; }
-
-  /* ---------- tower pane ---------- */
-  .block { padding:16px; border-bottom:1px solid var(--line); }
-  .block h3 { margin:0 0 12px; font-size:9px; letter-spacing:.16em; text-transform:uppercase; color:var(--faint); font-weight:400; }
-  .kv { display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; }
-  .kv label { display:block; font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); margin-bottom:5px; }
-  .kv b { font:400 20px/1 var(--mono); }
-  .kv b.amb { color:var(--amber); font-weight:700; }
-  .ops { list-style:none; margin:0; padding:0; }
-  .ops li { display:grid; grid-template-columns:62px 1fr; gap:10px; padding:7px 0; border-top:1px solid var(--line); font:400 13px/1.45 var(--text); }
-  .ops li:first-child { border-top:0; }
-  .ops .t { font:400 11px/1.9 var(--mono); color:var(--faint); white-space:nowrap; }
-  .none { color:var(--faint); font-size:12px; padding:2px 0; }
-  .empty { color:var(--faint); padding:36px 20px; text-align:center; font-size:11px; letter-spacing:.1em; text-transform:uppercase; line-height:1.8; }
+  @media (prefers-reduced-motion: reduce) { .msg.fresh { animation:none; } }
+  .empty { color:var(--faint); padding:30px 20px; text-align:center; font-size:11px; letter-spacing:.1em; text-transform:uppercase; line-height:1.8; }
 
   /* ---------- map ---------- */
   .leaflet-container { background:var(--bg); font:11px var(--ui); }
@@ -139,29 +131,9 @@
   .c { display:inline-block; width:.42em; text-align:center; }
   .trk.unc { opacity:.75; }
   .trk.unc .blk { border-left-style:dashed; }
-  .strip .phase.unc { border-style:dashed; color:var(--faint); }
   .trk.adsb { color:var(--mute); }
   .trk.adsb .blk b { font-weight:400; }
 
-  /* ---------- transponder pane ---------- */
-  .xp { display:grid; grid-template-columns:76px 1fr 78px 20px 52px; gap:10px; align-items:center; padding:10px 16px 10px 13px; border-bottom:1px solid var(--line); border-left:3px solid transparent; }
-  .xp.radio { border-left-color:var(--ink); background:var(--raised); }
-  .xp.old { opacity:.5; }
-  .xp .cs { font:700 15px/1 var(--mono); letter-spacing:.04em; color:var(--white); }
-  .xp .cs.hex { font-weight:400; color:var(--mute); }
-  .xp .ty { font:400 10px var(--mono); letter-spacing:.08em; text-transform:uppercase; color:var(--faint); }
-  .xp .ty b { font-weight:700; color:var(--mute); margin-left:8px; letter-spacing:.12em; }
-  .xp .alt { font:400 13px var(--mono); text-align:right; white-space:nowrap; }
-  .xp .alt.gnd { color:var(--mute); }
-  .xp .tr { color:var(--mute); display:grid; place-items:center; }
-  .xp .age { font:400 11px var(--mono); color:var(--faint); text-align:right; }
-  .xp-note { padding:14px 16px; font-size:10px; letter-spacing:.06em; line-height:1.6; color:var(--faint); }
-  .unplaced { position:absolute; left:12px; top:12px; z-index:500; background:rgba(14,18,21,.88); border:1px solid var(--line); padding:9px 12px; max-width:240px; }
-  .unplaced h4 { margin:0 0 5px; font:400 9px var(--ui); letter-spacing:.14em; text-transform:uppercase; color:var(--faint); }
-  .unplaced button { display:flex; align-items:center; gap:9px; width:100%; background:none; border:0; padding:4px 0; cursor:pointer; color:var(--white); text-align:left; }
-  .unplaced button b { font:700 12px/1 var(--mono); letter-spacing:.04em; }
-  .unplaced button span { font:400 10px var(--mono); color:var(--mute); }
-  .unplaced button.sel b { color:var(--amber); }
   .legend { position:absolute; left:12px; bottom:28px; z-index:500; background:rgba(14,18,21,.88); border:1px solid var(--line); padding:9px 12px; font-size:9px; letter-spacing:.12em; text-transform:uppercase; color:var(--mute); }
   .legend div { display:flex; align-items:center; gap:9px; line-height:1; padding:3px 0; }
   .legend svg { flex:none; }
@@ -197,7 +169,6 @@
 </header>
 <main>
   <div id="map">
-    <div class="unplaced" id="unplaced" hidden></div>
     <div class="legend">
       <div><svg width="12" height="12"><path d="M6 .5 11.5 6 6 11.5.5 6Z" fill="#f4f7f9"/></svg>Airborne</div>
       <div><svg width="12" height="12"><rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="#8794a0" stroke-width="1.5"/></svg>On ground</div>
@@ -208,16 +179,8 @@
     </div>
   </div>
   <aside>
-    <nav>
-      <button data-p="aircraft" class="on">Aircraft<i id="n-ac">0</i></button>
-      <button data-p="xpdr">Transponder<i id="n-xp">0</i></button>
-      <button data-p="tower">Tower</button>
-      <button data-p="feed">Log<i id="n-log">0</i></button>
-    </nav>
-    <section id="p-aircraft" class="pane on"></section>
-    <section id="p-xpdr" class="pane"></section>
-    <section id="p-tower" class="pane"></section>
-    <section id="p-feed" class="pane"></section>
+    <section class="states"><h2>Aircraft <i id="n-ac">0</i></h2><div id="acs"></div></section>
+    <section class="radio"><h2>Radio <i id="n-log">0</i></h2><div id="msgs"></div></section>
     <div class="foot"><button class="sw" id="auto" aria-pressed="false"><span class="box"></span>Auto-play audio</button><span id="count"></span></div>
   </aside>
 </main>
@@ -225,7 +188,7 @@
 <script>
 const FADE_S = 5 * 60, DROP_S = 15 * 60, OLD_S = 15 * 60, SHOW_S = 2 * 3600;
 let state = null, selected = null, lastVersion = -1, lastRender = 0;
-const expanded = new Set(), rendered = new Set(), markers = {};
+const rendered = new Set(), markers = {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -240,8 +203,6 @@ const local = iso => tm(clock(new Date(iso).getTime(), false));
 const audioUrl = p => "/" + p.replace(/^data\//, "");
 // a clip can hold several transmissions: a message plays only the range of its transmission ("url#t=start,end")
 const clipUrl = f => audioUrl(f.audio) + (f.audio_start_s != null ? "#t=" + f.audio_start_s + (f.audio_end_s != null ? "," + f.audio_end_s : "") : "");
-// the messages that concern an aircraft (sender or addressee): one tower burst can be addressed to several aircraft
-const concerns = (f, cs) => f.aircraft && f.aircraft.length ? f.aircraft.some(a => a.callsign === cs) : f.callsign === cs;
 
 const SYM = {
   air: '<svg class="sym" width="12" height="12"><path d="M6 .5 11.5 6 6 11.5.5 6Z" fill="currentColor"/></svg>',
@@ -345,100 +306,73 @@ function updateMap(list, active) {
   }
   for (const cs of Object.keys(rings)) if (!seen.has(cs)) { map.removeLayer(rings[cs]); delete rings[cs]; }
   for (const cs of Object.keys(markers)) if (!seen.has(cs)) { map.removeLayer(markers[cs]); delete markers[cs]; }
-  // aircraft on the list that cannot be drawn (Mode S gives no position and nothing said placed them): say so, do not hide them
-  const lost = list.filter(a => a.lat == null && secs(a.last_seen) < OLD_S), box = $("unplaced");
-  box.hidden = !lost.length;
-  box.innerHTML = lost.length ? "<h4>On frequency, no position</h4>" + lost.map(a =>
-    `<button data-cs="${esc(a.callsign)}" class="${selected === a.callsign ? "sel" : ""}">${a.on_ground ? SYM.gnd : SYM.air}<b>${esc(a.callsign)}</b><span>${a.on_ground ? "GND" : a.altitude_ft ? Math.round(a.altitude_ft) + " ft" : "alt ?"}</span></button>`).join("") : "";
 }
 
 // ---------- panels ---------------------------------------------------------
-function txRow(f, showCs) {
-  const fresh = rendered.has(f.id) ? "" : " fresh";
-  const low = f.confidence === "low";
-  const who = f.speaker === "tower" ? "TWR" : f.speaker === "aircraft" ? "A/C" : "?";
-  return `<div class="tx${low ? " low" : ""}${fresh}"><div class="t">${local(f.ts_utc)}</div>
-    <div class="who ${f.speaker}">${who}</div>
-    <div><div class="he" dir="auto">${showCs && (f.callsign || (f.aircraft || []).length) ? `<span class="cs-chip">${esc((f.aircraft || []).map(a => a.callsign).filter(Boolean).join("/") || f.callsign)}</span>` : ""}${esc(f.text)}${low ? '<span class="unclear">UNCLEAR</span>' : ""}</div>
-    <div class="en" title="${esc(f.summary_en)}">${esc(f.summary_en)}</div></div>
-    <button class="play" title="Play recording" aria-label="Play recording" data-a="${esc(clipUrl(f))}">${PLAY}</button></div>`;
-}
-function renderAircraft(s) {
+const label = st => (st || "").replace(/_/g, " ");
+function renderStates(s) {
   const list = s.aircraft.filter(a => secs(a.last_seen) < SHOW_S);
-  if (!list.length) { $("p-aircraft").innerHTML = `<div class="empty">${s.baseline ? "No transponders heard in the last minutes" : "No traffic heard yet"}</div>`; return; }
-  $("p-aircraft").innerHTML = list.map(a => {
-    const age = secs(a.last_seen);
-    const thread = s.feed.filter(f => concerns(f, a.callsign));
-    const shown = expanded.has(a.callsign) ? thread : thread.slice(-3);
-    const where = a.position_label ? "at " + a.position_label : a.zone ? a.zone.replace("_", " ") : "";
-    const route = (a.origin || a.destination) ? `${a.origin || "?"} → ${a.destination || "?"}` : "";
-    const note = a.position_note && a.position_note.length <= 40 && !/^no |not /i.test(a.position_note) ? a.position_note : "";
-    const xp = a.xpdr && a.xpdr.alt_ft != null ? `XPDR ${a.xpdr.alt_ft} ft${a.xpdr.trend ? " " + a.xpdr.trend : ""}` : a.xpdr && a.xpdr.on_ground ? "XPDR ground" : "";
-    const bits = [a.heard_radio === false ? "No radio contact yet" : "", s.baseline && a.confirmed === false ? "No transponder seen yet" : "", a.clearance || "", where, a.runway ? "RWY " + a.runway : "", a.on_ground ? "" : a.altitude_ft ? Math.round(a.altitude_ft) + " ft" : "", xp, route, a.aircraft_type, note].filter(Boolean);
-    const st = a.xpdr && a.xpdr.status;
-    const phase = (a.phase && a.phase !== "unknown" ? a.phase : st === "ground" ? "on ground" : st === "airborne" ? "airborne" : "").replace(/_/g, " ");
-    const unsure = a.state_conf === "low" && a.state ? `<span class="phase unc" title="${esc((a.flags || []).join("; ") || "low confidence")}">UNCERTAIN</span>` : "";
-    const known = !!(phase || a.zone || a.point);
-    return `<article class="strip ${known && a.on_ground ? "gnd" : ""} ${selected === a.callsign ? "sel" : ""} ${age > OLD_S ? "old" : ""}" data-cs="${esc(a.callsign)}" tabindex="0">
-      <div class="top">${!known ? SYM.unk : a.on_ground ? SYM.gnd : SYM.air}<span class="cs">${esc(a.callsign)}</span>
-        ${phase ? `<span class="phase">${esc(phase)}</span>` : ""}${unsure}<span class="age">${ago(age)}</span></div>
-      <div class="meta">${bits.length ? bits.map(b => `<span>${esc(b)}</span>`).join("") : "<span>Position not reported</span>"}</div>
-      <div class="list">${shown.map(f => txRow(f, false)).join("")}</div>
-      ${thread.length > 3 ? `<button class="more" data-more="${esc(a.callsign)}">${expanded.has(a.callsign) ? "Show less" : "Show all " + thread.length}</button>` : ""}
-    </article>`;
+  $("n-ac").textContent = list.filter(a => secs(a.last_seen) < OLD_S).length;
+  if (!list.length) { $("acs").innerHTML = `<div class="empty">No traffic yet</div>`; return; }
+  $("acs").innerHTML = list.map(a => {
+    const xs = a.xpdr && a.xpdr.status;
+    const st = a.phase && a.phase !== "unknown" ? a.phase : xs === "ground" ? "on ground" : xs === "airborne" ? "airborne" : "unknown";
+    const est = a.state_projected || a.state_inferred;
+    const unsure = a.state_conf === "low" || st === "unknown";
+    const why = (a.flags || []).join("; ");
+    const alt = a.on_ground ? "" : a.altitude_ft ? Math.round(a.altitude_ft) + " ft" + (a.xpdr && a.xpdr.alt_ft != null ? " (transponder)" : "") : "";
+    const bits = [a.sequence ? `<span class="seq">${esc(a.sequence.replace(/^number /, "No. "))}</span>` : "",
+                  a.clearance ? `<span>${esc(a.clearance)}</span>` : "", alt ? `<span>${esc(alt)}</span>` : "",
+                  a.runway ? `<span>RWY ${esc(a.runway)}</span>` : "", a.lat == null ? "<span>not on map</span>" : "",
+                  s.baseline && a.confirmed === false ? "<span>no transponder seen</span>" : "",
+                  a.heard_radio === false ? "<span>not heard on radio</span>" : ""].filter(Boolean);
+    const known = st !== "unknown";
+    return `<div class="ac ${a.on_ground ? "gnd" : ""} ${selected === a.callsign ? "sel" : ""} ${secs(a.last_seen) > OLD_S ? "old" : ""}" data-cs="${esc(a.callsign)}" title="${esc(why)}">
+      ${!known ? SYM.unk : a.on_ground ? SYM.gnd : SYM.air}<span class="cs">${esc(a.callsign)}</span>
+      <span class="st ${unsure ? "unc" : ""}">${esc(label(st))}${est ? "<small>ESTIMATED</small>" : unsure && known ? "<small>UNSURE</small>" : ""}</span>
+      <span class="age">${ago(secs(a.last_seen))}</span>
+      ${bits.length ? `<div class="det">${bits.join("")}</div>` : ""}</div>`;
   }).join("");
 }
-function renderXpdr(s) {
-  const t = s.traffic || [];
-  $("n-xp").textContent = t.length;
-  const note = '<div class="xp-note">Replies from the aircraft\'s own Mode S transponder, sampled on 1090 MHz in quiet gaps between calls. Altitude is pressure altitude. No position unless the aircraft sends ADS-B; aircraft with the transponder off or out of radar reach do not appear.</div>';
-  if (!t.length) { $("p-xpdr").innerHTML = '<div class="empty">No transponder replies in the last minutes</div>' + note; return; }
-  const radio = new Set(s.aircraft.filter(a => secs(a.last_seen) < OLD_S).map(a => a.callsign));
-  const here = secs(s.now);                                    // time since this snapshot: keeps the ages live
-  $("p-xpdr").innerHTML = t.map(a => {
-    const age = a.age_s + here;
-    const heard = a.callsign && radio.has(a.callsign);
-    const alt = a.on_ground ? "GND" : a.alt_ft != null ? a.alt_ft + " ft" : "—";
-    return `<div class="xp ${heard ? "radio" : ""} ${age > 120 ? "old" : ""}"${heard ? ` data-cs="${esc(a.callsign)}"` : ""}>
-      <span class="cs ${a.callsign ? "" : "hex"}">${esc(a.callsign || a.flight || a.hex.toUpperCase())}</span>
-      <span class="ty">${esc(a.type || "")}${heard ? "<b>RADIO</b>" : ""}${a.dist_nm != null ? `<b>${a.dist_nm} NM</b>` : ""}</span>
-      <span class="alt ${a.on_ground ? "gnd" : ""}">${alt}</span>
-      <span class="tr">${!a.on_ground && TREND[a.trend] || ""}</span>
-      <span class="age">${ago(age)}</span></div>`;
-  }).join("") + note;
+function msgRow(f) {
+  const fresh = rendered.has(f.id) ? "" : " fresh", low = f.confidence === "low";
+  const ac = f.aircraft || [], sender = ac.find(a => a.role === "sender"), to = ac.filter(a => a.role === "addressee");
+  const mine = selected && ac.some(a => a.callsign === selected);
+  const who = f.speaker === "tower" ? `<span class="who tower">TWR</span>`
+            : sender ? `<span class="who" data-cs="${esc(sender.callsign)}">${esc(sender.callsign)}</span>`
+            : `<span class="who unknown">${f.speaker === "aircraft" ? "A/C" : "?"}</span>`;
+  const toTxt = (f.speaker === "tower" ? to : to.filter(a => !sender || a.callsign !== sender.callsign))
+    .map(a => `<span class="to" data-cs="${esc(a.callsign)}">→ ${esc(a.callsign)}</span>`).join("");
+  const chg = (f.states || []).map(c => `<span class="${c.confidence === "low" ? "unc" : ""}" title="${esc(c.flag || "")}"><b>${esc(c.callsign)}</b>→ ${esc(label(c.state))}</span>`).join("");
+  return `<div class="msg ${f.speaker || ""}${low ? " low" : ""}${fresh}${mine ? " sel" : selected ? " dim" : ""}">
+    <div class="t">${local(f.ts_utc)}</div>${who}
+    <div><div class="he" dir="auto">${toTxt}${esc(f.text)}${low ? '<span class="unclear">UNCLEAR</span>' : ""}</div>
+      ${f.summary_en && !low ? `<div class="en" title="${esc(f.summary_en)}">${esc(f.summary_en)}</div>` : ""}${chg ? `<div class="chg">${chg}</div>` : ""}</div>
+    <button class="play" title="Play recording" aria-label="Play recording" data-a="${esc(clipUrl(f))}">${PLAY}</button></div>`;
 }
-function renderTower(s) {
-  const a = s.airport, tw = s.feed.filter(f => f.speaker === "tower").slice(-40).reverse();
-  const ops = (a.ops || []).slice(-8).reverse();
-  $("p-tower").innerHTML = `
-    <div class="block"><h3>Airport status</h3><div class="kv">
-      <div><label>Runway in use</label><b class="${a.runway_in_use ? "amb" : ""}">${esc(a.runway_in_use || "—")}</b></div>
-      <div><label>Wind</label><b>${esc(a.wind || "—")}</b></div><div><label>QNH</label><b>${esc(a.qnh || "—")}</b></div></div></div>
-    <div class="block"><h3>Airport operations</h3>
-      ${ops.length ? `<ul class="ops">${ops.map(o => `<li><span class="t">${local(o.ts)}</span><span>${esc(o.text)}</span></li>`).join("")}</ul>` : '<div class="none">Nothing reported</div>'}</div>
-    <div class="block"><h3>Tower transmissions</h3><div class="list" style="padding:0">${tw.length ? tw.map(f => txRow(f, true)).join("") : '<div class="none">None yet</div>'}</div></div>`;
-}
-function renderFeed(s) {
-  const f = s.feed.slice(-100).reverse();
-  $("p-feed").innerHTML = f.length ? `<div class="list">${f.map(x => txRow(x, true)).join("")}</div>` : '<div class="empty">No transmissions yet</div>';
+function renderRadio(s) {
+  const box = $("msgs"), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;   // follow the newest call unless scrolled up
+  const f = s.feed.slice(-200);
+  $("n-log").textContent = s.feed.length;
+  box.innerHTML = f.length ? f.map(msgRow).join("") : '<div class="empty">No transmissions yet</div>';
+  if (atEnd) box.scrollTop = box.scrollHeight;
 }
 function render(s) {
   const a = s.airport; initMap(a);
   $("station").textContent = `${a.icao} · ${Number(a.frequency).toFixed(3)} MHz`;
   const r = $("rwy"); r.textContent = a.runway_in_use || "—"; r.classList.toggle("unk", !a.runway_in_use);
   $("wind").textContent = a.wind || "—"; $("qnh").textContent = a.qnh || "—";
-  const active = s.aircraft.filter(x => secs(x.last_seen) < OLD_S).length;
-  $("nac").textContent = active; $("n-ac").textContent = active; $("n-log").textContent = s.feed.length;
+  $("nac").textContent = s.aircraft.filter(x => secs(x.last_seen) < OLD_S).length;
   $("count").textContent = s.replay ? `${s.replay.index} / ${s.replay.total} calls · simulated` : `${s.api_calls_today} API calls today`;
-  renderAircraft(s); renderXpdr(s); renderTower(s); renderFeed(s); updateMap(s.aircraft, a.runway_in_use); updateTraffic(s.traffic || [], s.aircraft);
+  renderStates(s); renderRadio(s); updateMap(s.aircraft, a.runway_in_use); updateTraffic(s.traffic || [], s.aircraft);
   s.feed.forEach(f => rendered.add(f.id));
   markPlaying();
 }
 function select(cs) {
-  selected = cs; const a = state.aircraft.find(x => x.callsign === cs);
-  if (a && a.lat != null) map.panTo([a.lat, a.lon]);
+  selected = selected === cs ? null : cs; const a = state.aircraft.find(x => x.callsign === cs);
+  if (selected && a && a.lat != null) map.panTo([a.lat, a.lon]);
   render(state);
-  document.querySelector(`.strip[data-cs="${cs}"]`)?.scrollIntoView({ block: "nearest" });
+  document.querySelector(`.ac[data-cs="${cs}"]`)?.scrollIntoView({ block: "nearest" });
 }
 
 // ---------- audio ------------------------------------------------------------
@@ -463,20 +397,12 @@ function autoplay(feed) {
 }
 
 // ---------- events -----------------------------------------------------------
-function showTab(name) {
-  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.p === name));
-  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "p-" + name));
-}
-if (["aircraft", "xpdr", "tower", "feed"].includes(location.hash.slice(1))) showTab(location.hash.slice(1));   // e.g. /#tower
 document.addEventListener("click", e => {
   const pl = e.target.closest(".play"); if (pl) { toggle(pl.dataset.a); e.stopPropagation(); return; }
-  const more = e.target.closest("[data-more]"); if (more) { const c = more.dataset.more; expanded.has(c) ? expanded.delete(c) : expanded.add(c); render(state); e.stopPropagation(); return; }
-  const tab = e.target.closest("nav button");
-  if (tab) { showTab(tab.dataset.p); return; }
   const sw = e.target.closest("#auto"); if (sw) { sw.setAttribute("aria-pressed", sw.getAttribute("aria-pressed") === "true" ? "false" : "true"); return; }
-  const strip = e.target.closest(".strip[data-cs], .xp[data-cs], .unplaced button[data-cs]"); if (strip) { select(strip.dataset.cs); showTab("aircraft"); }
+  const pick = e.target.closest(".ac[data-cs], .who[data-cs], .to[data-cs]"); if (pick) select(pick.dataset.cs);
 });
-document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches(".strip")) select(e.target.dataset.cs); });
+
 
 // ---------- replay controls ----------------------------------------------------
 async function post(action, speed) {
