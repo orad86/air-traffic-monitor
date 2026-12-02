@@ -384,15 +384,26 @@ def replay(
             raise typer.Exit(1)
     tracker = Tracker(cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-")), xpdr_root=config.ROOT)   # empty state, nothing written to real logs
 
-    apply = tracker.ingest if fresh else None
+    # Analysing a clip (speech-to-text + LLM) takes real seconds. So with --fresh/--retranscribe every clip is analysed UP FRONT
+    # on a separate tracker (progress shown on the dashboard), then played from the cache at the chosen speed.
+    prep = Tracker(cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-prep-")), xpdr_root=config.ROOT) if (fresh or retranscribe) else None
+    apply = prep.ingest if fresh else None
     if retranscribe:
         from .transcribe import transcribe_clip as transcribe_fn      # every call of a clip, like the live pipeline
 
-        apply = retranscribing_apply(tracker, records, cfg, transcribe_fn, log=lambda m: typer.echo(m, err=True), fuse=fuse)
+        apply = retranscribing_apply(prep, records, cfg, transcribe_fn, log=lambda m: typer.echo(m, err=True), fuse=fuse)
 
-    ctrl = Replay(tracker, records, speed, idle_cap, apply=apply)
+    ctrl = Replay(tracker, records, speed, idle_cap)
+
+    def analyse(rec: dict):
+        from .replay import arrival
+
+        prep.clock = lambda a=arrival(rec): a                          # the simulated moment of this clip (roster, context)
+        return apply(rec)
 
     def play() -> None:
+        if apply:
+            ctrl.prepare(analyse, log=lambda m: typer.echo(m, err=True))
         ctrl.run(wait_after_done=True)
 
     typer.echo(f"Replaying {len(records)} transmissions at {speed:g}x ({records[0]['ts_local'][:16]} .. {records[-1]['ts_local'][11:16]}). "

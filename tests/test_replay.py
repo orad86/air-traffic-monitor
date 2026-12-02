@@ -206,3 +206,32 @@ def test_play_pressed_during_analysis_resumes_afterwards(tmp_path):
     rp = Replay(t, [rec(0)], speed=10, apply=apply, sleep=real.sleep, real=real)
     rp._play_one(rec(0))
     assert not rp.clock.paused and not rp.status()["paused"]
+
+
+def test_prepare_analyses_everything_up_front_then_plays_from_the_cache(tmp_path):
+    t = picture.Tracker(CFG, root=tmp_path); real = FakeReal()
+    recs = [rec(0, "CSN"), rec(1, "CWK"), rec(2, "CGB")]
+    calls, progress, running = [], [], []
+
+    def analyse(r):
+        calls.append(r["id"]); progress.append(rp.status()["preparing"]["done"]); running.append(rp.status()["running"])
+        if r["id"] == recs[2]["id"]:
+            raise RuntimeError("api down")                             # one failed clip must not stop the replay
+        return [r]                                                     # a list of records, as picture.Tracker.ingest returns
+
+    rp = Replay(t, recs, speed=10, sleep=real.sleep, real=real)
+    rp.prepare(analyse)
+    assert calls == [r["id"] for r in recs] and progress == [0, 1, 2] and running == [False, False, False]   # the clock is held meanwhile
+    assert rp.status()["preparing"] is None and not rp.clock.paused and t.snapshot()["aircraft"] == []         # nothing shown yet
+    assert rp.run() == 3
+    assert len(calls) == 3                                                  # played from the cache: no second analysis
+    assert {a["callsign"] for a in t.snapshot()["aircraft"]} == {"CSN", "CWK"}          # the failed clip applied nothing
+    assert t.snapshot()["replay"]["done"] and t.snapshot()["replay"]["preparing"] is None
+
+
+def test_status_reports_whether_the_clock_runs(tmp_path):
+    t = picture.Tracker(CFG, root=tmp_path); real = FakeReal()
+    rp = Replay(t, [rec(0)], speed=10, sleep=real.sleep, real=real)
+    assert rp.status()["running"] is True and rp.status()["preparing"] is None
+    rp.control("pause")
+    assert rp.status()["running"] is False and rp.status()["paused"] is True

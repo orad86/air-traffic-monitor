@@ -138,6 +138,7 @@ class Replay:
         self._lock, self._cache = threading.RLock(), {}
         self._restart = self._next = False
         self._user_paused = self._busy = False         # the user's pause, and the automatic stop while a clip is analysed
+        self._preparing: list[int] | None = None       # [done, total] while the clips are being analysed up front
         self.index, self.done = 0, False
         self._new_clock()
         tracker.replay = self.status
@@ -153,7 +154,9 @@ class Replay:
     def status(self) -> dict:
         span = (arrival(self.records[-1]) - self._start()).total_seconds() or 1
         pos = (self.clock.now() - self._start()).total_seconds() / span
-        return {"speed": self.speed, "paused": self._user_paused and not self.done, "done": self.done,
+        prep = {"done": self._preparing[0], "total": self._preparing[1]} if self._preparing else None
+        return {"preparing": prep, "running": not self.clock.paused, "speed": self.speed,
+                "paused": self._user_paused and not self.done, "done": self.done,
                 "index": self.index, "total": len(self.records), "progress": round(min(1.0, max(0.0, pos)), 4)}
 
     def control(self, action: str, speed: float | None = None) -> dict:
@@ -177,6 +180,27 @@ class Replay:
             else:
                 raise ValueError(f"unknown replay action: {action}")
         return self.status()
+
+    def prepare(self, apply_fn, log=lambda m: None) -> None:
+        """Analyse every record up front (transcription + LLM take real seconds per clip) and cache the results, then start
+        the clock: playback is instant and follows the chosen speed, instead of crawling at API speed. `apply_fn` works on a
+        separate tracker, so the dashboard stays empty meanwhile; the progress is in status()["preparing"]."""
+        with self._lock:
+            self.clock.pause()
+            self._preparing = [0, len(self.records)]
+        for i, rec in enumerate(self.records, 1):
+            if self._stopped():
+                break
+            try:
+                res = apply_fn(rec)
+            except Exception as err:                       # one failed clip must not stop the replay
+                log(f"   analysis failed for {rec.get('id')}: {err}")
+                res = None
+            self._cache[rec["id"]] = [res] if isinstance(res, dict) else res if isinstance(res, list) else []   # failed/empty: apply nothing
+            self._preparing[0] = i
+        with self._lock:
+            self._preparing = None
+            self._new_clock()
 
     # ---- playback ---------------------------------------------------------
     def _play_one(self, rec: dict) -> None:

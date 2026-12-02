@@ -486,7 +486,15 @@ async function post(action, speed) {
 function updateReplay(r) {
   $("rc").hidden = !r; $("progw").hidden = !r;
   if (!r) return;
-  const tag = $("replay"); tag.textContent = r.done ? "REPLAY · END" : r.paused ? "PAUSED" : "REPLAY"; tag.classList.toggle("paused", r.paused);
+  const tag = $("replay");
+  if (r.preparing) {                       // analysing the clips up front (transcription + LLM), then it plays at the chosen speed
+    tag.textContent = `PREPARING ${r.preparing.done} / ${r.preparing.total}`; tag.classList.remove("paused");
+    $("c-play").disabled = $("c-next").disabled = $("c-restart").disabled = true;
+    $("prog").style.width = (100 * r.preparing.done / Math.max(1, r.preparing.total)).toFixed(1) + "%";
+    return;
+  }
+  $("c-restart").disabled = false;
+  tag.textContent = r.done ? "REPLAY · END" : r.paused ? "PAUSED" : "REPLAY"; tag.classList.toggle("paused", r.paused);
   const pb = $("c-play"); pb.innerHTML = r.paused || r.done ? ICON.play : ICON.pause; pb.disabled = r.done;
   pb.setAttribute("aria-label", r.paused ? "Play" : "Pause");
   $("c-restart").innerHTML = ICON.restart; $("c-next").innerHTML = ICON.next; $("c-next").disabled = r.done;
@@ -508,7 +516,8 @@ async function tick() {
   try {
     state = await (await fetch("/api/state")).json();
     simBase = Date.parse(state.now); realBase = Date.now();
-    simSpeed = state.replay ? state.replay.speed : 1; frozen = !!(state.replay && (state.replay.done || state.replay.paused));
+    simSpeed = state.replay ? state.replay.speed : 1;
+    frozen = !!(state.replay && (state.replay.done || state.replay.paused || state.replay.running === false));
     updateReplay(state.replay);
     autoplay(state.feed);
     const every = state.replay ? 2500 : 10000;
