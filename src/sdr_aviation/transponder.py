@@ -239,6 +239,13 @@ def status(a: dict, climb: str | None = None) -> str | None:
     return "ground" if alt <= GROUND_ALT_FT and climb is None else "airborne"
 
 
+def sighting_status(x: dict | None) -> str | None:
+    """The air/ground status of a sighting: the one stored with it, else derived from its fields (see status)."""
+    if not x:
+        return None
+    return x.get("status") or status(x)
+
+
 def _bursts(ts: datetime, window: timedelta, cfg: dict, root: Path) -> list[tuple[datetime, dict]]:
     days = {(ts - window).date().isoformat(), ts.date().isoformat()}
     out = []

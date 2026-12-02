@@ -14,7 +14,6 @@ from .config import ROOT
 from .storage import read_json
 
 M_PER_NM = 1852.0
-GROUND_ZONES = {"apron", "taxiway", "holding_point", "runway"}
 ZONES = [
     "apron",
     "taxiway",
