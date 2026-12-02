@@ -228,11 +228,6 @@ def test_sequence_number_rank_and_side():
         and ac.from_rank(-1) == ("crosswind", 0.0)
         and ac.from_rank(9)[0] == "final"
     )
-    assert (
-        ac.side_said("right", ["בימנית לתחילת עם הרוח"])
-        and not ac.side_said("left", ["downwind 28"])
-        and not ac.side_said(None, ["x"])
-    )
 
 
 def test_clearance_fits_go_around_but_not_good_day():

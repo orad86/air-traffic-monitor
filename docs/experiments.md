@@ -28,3 +28,20 @@ What did help somewhat is an **intermediate correction step** (`correct.py`, rem
 | fusion with `gpt-5.4-mini` | 56-63% | 50-56% | 86-93% |
 
 The stronger model matters (the mini one invents text). The evidence is modest (7 clips, 27 callsigns), and it cost about 6 API calls per call, so it stayed off and was removed in 0.0.25 (the per-call splitting in `transcribe_clip` fixed the larger problem of lost calls). To try it again, restore `correct.py` from git history (removed in issue #50) and measure with `eval`.
+
+## Model corrections in code (removed in 0.0.28, issue #56)
+
+Two corrections of the analysis model's state proposals were deleted after a paid measurement: the 91 clips of
+2026-12-01 from 11:30, analysed on a fresh Tracker with gpt-5.4, once with the old prompt and the corrections on and
+once with the rewritten prompt and the corrections off (counted, not applied).
+
+- **Circuit side only when said** (`aircraft.side_said`): the old prompt let the model fill `circuit_side`, and it did
+  in 44 updates (43 not said; with gpt-5.4-mini one had flipped CSN's downwind south of the runway). With the new
+  prompt rule it proposed 3, all said in the words ("שמאל", "פנה ימינה", "הפנייה הימינה"); the regex would have dropped
+  the two "ימינה" ones. Deleted.
+- **A descent on a circuit leg keeps the leg** (`Tracker._apply_state`): needed 0 times in either run (now a prompt
+  rule). Deleted.
+- **Sequenced behind traffic** (`aircraft.sequenced_behind` / `behind`): still needed twice (CDK put on final behind
+  traffic on base, DAV on base behind traffic at the end of downwind). Kept.
+
+Impossible transitions: 4 (`state-check`) / 3 (as applied) before, 3 / 2 after.

@@ -205,17 +205,6 @@ class Tracker:
         status = transponder.sighting_status(sighting) if counts else None
         prev, prev_ts = plane.get("state"), plane.get("state_ts")
         age = age_s(prev_ts, parse_time(ts)) if prev_ts else None
-        if state in ("descending", "level") and prev in acft.CIRCUIT and age is not None and age < acft.STALE_S:
-            kept, _ = acft.project(prev, age)
-            if kept in acft.CIRCUIT and (resolve.FIRED.update(["descent"]) or resolve.CORRECTIONS):
-                # "continue approach" came back as descending, drawn 4 nm out on the extended final (CSN, 2026-12-01):
-                # a descent in the circuit is a height change, the aircraft is still on its leg
-                update = {
-                    **update,
-                    "state": kept,
-                    "reason": f"{state} in the circuit: still {kept}; {update.get('reason') or ''}",
-                }
-                state = kept
         ok, why = acft.validate(prev, age, state, status)
         contradicted = not acft.validate(None, None, state, status)[0]  # the transponder rules this state out
         conf = update.get("confidence") or "medium"

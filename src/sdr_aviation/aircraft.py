@@ -375,16 +375,6 @@ def sequence_number(clearance: str | None) -> int | None:
     return n if n and 1 <= n <= 6 else None
 
 
-_SIDE_WORDS = {"right": r"ימין|ימני|right", "left": r"שמאל|left"}
-
-
-def side_said(side: str | None, texts: list[str]) -> bool:
-    """Was the circuit side actually said? The model fills circuit_side by itself and flipped CSN's downwind to the
-    wrong side of the runway (2026-12-01); LLHZ circuits are north unless someone says otherwise."""
-    pat = _SIDE_WORDS.get((side or "").lower())
-    return bool(pat) and any(re.search(pat, (t or "").lower()) for t in texts)
-
-
 def check_updates(updates: list[dict], stale_s: float = STALE_S) -> list[dict]:
     """Replay a list of state updates ({callsign, state, ts (epoch s), status?}) in time order and report the impossible
     ones: [{callsign, ts, prev, new, why}]. Used to measure how often the history contains an impossible jump."""

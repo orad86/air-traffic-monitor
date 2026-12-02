@@ -9,15 +9,10 @@
 
 from __future__ import annotations
 
-from collections import Counter
-
 from . import aircraft as acft
 from . import hebrew_numbers, phonetic, schema, transponder, waypoints
 from .phonetic import norm_callsign
 from .text import hamming
-
-CORRECTIONS = True  # TEMPORARY (issue #56): the model corrections, switched off for the measurement
-FIRED: Counter = Counter()  # TEMPORARY (issue #56): how often each correction would apply
 
 
 def resolve_aircraft(mention: dict, text: str, radio: dict, near: dict, roster: list[dict]) -> dict:
@@ -137,10 +132,12 @@ def complete_transmissions(
 
 def resolve_updates(raw: list[dict], transmissions: list[dict]) -> list[dict]:
     """Keep the state proposals that belong to an aircraft this clip really concerns (sender or addressee after the
-    callsign checks): a proposal for a callsign that did not survive them is a mis-hearing:
-    moved to the nearest concerned aircraft
-    (one letter off) or dropped. One update per aircraft: the last one wins, but a snapped proposal never replaces
-    the aircraft's own one."""
+    callsign checks). A proposal for a callsign that did not survive them is a mis-hearing: moved to the nearest
+    concerned aircraft (one letter off) or dropped. One update per aircraft: the last one wins, but a snapped proposal
+    never replaces the aircraft's own one.
+
+    One model correction stays: an aircraft sequenced behind traffic on a leg is moved one leg back from that leg or
+    a later one. gpt-5.4 still misread this twice in 91 clips with the prompt rule (2026-12-01, issue #56)."""
     concerned = {
         a["callsign"]
         for t in transmissions
@@ -170,7 +167,7 @@ def resolve_updates(raw: list[dict], transmissions: list[dict]) -> list[dict]:
             m["text"] for m in msgs if any(a["callsign"] == callsign for a in m["aircraft"])
         ]
         ahead = next((leg for tx in texts if (leg := acft.sequenced_behind(tx))), None)
-        if ahead and (fix := acft.behind(ahead, update["state"])) and (FIRED.update(["sequence"]) or CORRECTIONS):
+        if ahead and (fix := acft.behind(ahead, update["state"])):
             # "number two, traffic ahead of you on final": the traffic is on final, this aircraft one leg behind it
             update = {
                 **update,
@@ -178,12 +175,6 @@ def resolve_updates(raw: list[dict], transmissions: list[dict]) -> list[dict]:
                 "reason": f"sequenced behind traffic on {ahead} (model said {update['state']}); "
                 f"{update.get('reason') or ''}",
             }
-        if (
-            update.get("circuit_side")
-            and not acft.side_said(update["circuit_side"], texts)
-            and (FIRED.update(["side"]) or CORRECTIONS)
-        ):
-            update = {**update, "circuit_side": None}  # not said: the airport's default side
         out[callsign] = update
     return list(out.values())
 

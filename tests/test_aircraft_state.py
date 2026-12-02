@@ -458,26 +458,6 @@ def test_number_two_behind_traffic_on_final_is_not_on_final(tmp_path):
     assert t.aircraft["CWC"]["state"] == "final"
 
 
-def test_descending_in_the_circuit_stays_on_its_leg(tmp_path):
-    """ "CSN, continue approach" came back as descending and was drawn 4 nm out on the extended final for 4 minutes."""
-    t, _ = make(tmp_path)
-    feed(t, 0, f"{CWC_W} downwind", [upd(state="downwind", runway="28")])
-    feed(
-        t,
-        60,
-        f"{CWC_W} continue approach",
-        [upd(state="descending", clearance="continue approach")],
-        speaker="tower",
-        role="addressee",
-    )
-    a = t.aircraft["CWC"]
-    assert a["state"] == "downwind" and a["zone"] == "downwind" and "still downwind" in a["state_reason"]
-    feed(t, 200, f"{CWC_W} continue approach", [upd(state="descending")], speaker="tower", role="addressee")
-    assert t.aircraft["CWC"]["state"] == "base"  # 140 s later it has turned base meanwhile
-    feed(t, 600, f"{CWC_W} descending", [upd(state="descending")])  # stale: an ordinary descent
-    assert t.aircraft["CWC"]["state"] == "descending"
-
-
 def test_a_repeated_leg_report_does_not_restart_the_leg(tmp_path):
     t, _ = make(tmp_path)
     feed(t, 0, f"{CWC_W} final", [upd(state="final", runway="28")])
@@ -486,16 +466,6 @@ def test_a_repeated_leg_report_does_not_restart_the_leg(tmp_path):
     a = t.snapshot()["aircraft"][0]
     assert a["lat"] != t.ap.locate("final", "28", None, None, 0.0)[0]  # still moving along final, not back at its start
     assert t.aircraft["CWC"]["leg_ts"] == clip(0, "")["ts_utc"]
-
-
-def test_the_circuit_side_is_kept_only_when_it_was_said(tmp_path):
-    """The model set CSN's circuit side by itself and drew its downwind south of the runway (LLHZ circuits are
-    north)."""
-    t, _ = make(tmp_path)
-    feed(t, 0, f"{CWC_W} downwind", [upd(state="downwind", runway="28", circuit_side="left")])
-    assert "circuit_side" not in t.aircraft["CWC"]
-    feed(t, 300, f"{CWC_W} right downwind", [upd(state="downwind", runway="28", circuit_side="right")])
-    assert t.aircraft["CWC"]["circuit_side"] == "right"
 
 
 def two(t, at, text, updates):
