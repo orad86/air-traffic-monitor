@@ -42,7 +42,7 @@ def run_capture(
     sq = Squelch(cfg["squelch"], r.sample_rate, block_s=BLOCK_S)
     xp = cfg.get("transponder", {})
     bursts_on = bool(xp.get("enabled"))
-    stream_factory = stream_factory or radio.stream_levels
+    stream_factory = stream_factory or radio.stream_demod
     burst_fn = burst_fn or (lambda c: transponder.scan(c))
     max_blocks = int(max_seconds / BLOCK_S) if max_seconds else None
     last_burst, failures, n, saved = float("-inf"), 0, 0, 0

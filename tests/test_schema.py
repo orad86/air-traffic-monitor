@@ -138,7 +138,6 @@ def test_flat_records_one_per_message_airport_facts_once_per_burst():
         and r3["duration_s"] == 3.0
         and r3["clip"] == DOC["clip"]
     )
-    assert sc.clip_of(r2["id"]) == DOC["clip"] and sc.clip_of(DOC["clip"]) == DOC["clip"]
 
 
 def test_an_update_rides_on_a_message_of_its_own_aircraft():

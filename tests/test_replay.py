@@ -31,20 +31,12 @@ def rec(minute, cs="CSN", dur=3.0):
         "text": "x",
         "speaker": "aircraft",
         "callsign": cs,
+        "aircraft": [{"callsign": cs, "role": "sender"}],
         "reply_to": None,
         "intent": "i",
         "summary_en": "s",
-        "phase": "inbound",
-        "zone": None,
         "position_point": "ARENA",
-        "runway": None,
-        "circuit_side": None,
-        "distance_nm": None,
         "altitude_ft": None,
-        "origin": None,
-        "destination": None,
-        "aircraft_type": None,
-        "position_note": None,
         "runway_in_use": None,
         "wind": None,
         "qnh": None,
@@ -85,10 +77,23 @@ def test_replay_builds_the_picture_in_order_and_skips_idle_gaps(tmp_path):
 
 
 def test_load_records_sorted_and_filtered(tmp_path):
+    def doc(minute, day="2026-11-30"):
+        r = rec(minute)
+        return {
+            "clip": r["id"],
+            "ts_utc": r["ts_utc"].replace("2026-11-30", day),
+            "ts_local": r["ts_utc"],
+            "duration_s": 3.0,
+            "audio": r["audio"],
+            "transmissions": [
+                {"n": 1, "speaker": "aircraft", "t0_s": 0.0, "t1_s": 3.0, "messages": [{"aircraft": [], "text": "x"}]}
+            ],
+        }
+
     d = tmp_path / "l"
     d.mkdir()
-    (d / "2026-11-30.picture.jsonl").write_text("\n".join(json.dumps(rec(m)) for m in (5, 1)) + "\n")
-    (d / "2026-12-01.picture.jsonl").write_text(json.dumps(rec(0) | {"ts_utc": "2026-12-01T06:00:00+00:00"}) + "\n")
+    (d / "2026-11-30.transcript.jsonl").write_text("\n".join(json.dumps(doc(m)) for m in (5, 1)) + "\n")
+    (d / "2026-12-01.transcript.jsonl").write_text(json.dumps(doc(0, "2026-12-01")) + "\n")
     all_ = load_records(CFG, tmp_path)
     assert [r["ts_utc"][:16] for r in all_] == ["2026-11-30T06:01", "2026-11-30T06:05", "2026-12-01T06:00"]
     assert len(load_records(CFG, tmp_path, day="2026-11-30")) == 2
@@ -214,9 +219,6 @@ def test_retranscribing_apply_accepts_transcribe_clip_results(tmp_path):
     class T:
         def ingest(self, row):
             return row
-
-        def correction_context(self):
-            return {}
 
     rec = {"id": "x", "audio": "a.wav", "ts_utc": "2026-12-01T09:00:00+00:00"}
     apply = replay.retranscribing_apply(

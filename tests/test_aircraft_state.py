@@ -294,13 +294,6 @@ def test_prompt_carries_each_aircrafts_state_history_and_last_messages(tmp_path)
     )
 
 
-def test_old_rows_with_message_facts_still_work(tmp_path):
-    t, _ = make(tmp_path)
-    t.ingest(clip(0, f"{CWC_W} downwind"), FakeAPI({"callsign": "CWC", "phase": "circuit", "zone": "downwind"}))
-    a = t.aircraft["CWC"]
-    assert a["phase"] == "circuit" and a["zone"] == "downwind" and "state" not in a  # the legacy path, no state machine
-
-
 def test_state_updates_of_documents_feed_the_checker(tmp_path):
     t, _ = make(tmp_path)
     feed(t, 0, f"{CWC_W} final", [upd(state="final")])

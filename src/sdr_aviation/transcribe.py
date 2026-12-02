@@ -15,16 +15,8 @@ OPENAI_TIMEOUT_S = 60  # one stuck request must not hold the single worker threa
 USAGE_LOG = ROOT / "data" / "log" / "usage.jsonl"  # one row per paid API call (tests point this elsewhere)
 
 
-def llm_client(cfg: dict | None = None):
-    """OpenAI client for the analysis step: cloud, or a local llama-server (OpenAI-compatible)."""
-    if cfg and cfg.get("picture", {}).get("backend") == "llama-server":
-        from openai import OpenAI
-
-        return OpenAI(base_url=cfg["picture"]["llama_url"], api_key="local", timeout=180)
-    return client()
-
-
 def client():
+    """The OpenAI client (needs OPENAI_API_KEY, loaded from .env by the CLI)."""
     from openai import OpenAI
 
     if not os.environ.get("OPENAI_API_KEY"):
@@ -94,27 +86,6 @@ def usage_today() -> int:
                 continue
         _usage["pos"] += len(complete)
         return _usage["count"]
-
-
-def _local(wav: Path, cfg: dict, callsigns: list[str] | None = None) -> str:
-    """whisper.cpp server (/inference): offline, runs the Hebrew model."""
-    import httpx
-
-    t = cfg["transcribe"]
-    with open(wav, "rb") as f:
-        r = httpx.post(
-            t["whisper_url"].rstrip("/") + "/inference",
-            timeout=300,
-            files={"file": (wav.name, f, "audio/wav")},
-            data={
-                "language": t["language"],
-                "response_format": "json",
-                "temperature": "0",
-                "prompt": build_prompt(callsigns),
-            },
-        )
-    r.raise_for_status()
-    return r.json().get("text", "").strip()
 
 
 def transcribe_clip(wav: Path, cfg: dict, api=None, callsigns: list[str] | None = None, one=None) -> tuple[str, dict]:
@@ -190,10 +161,7 @@ def plausible(text: str, speech_s: float, max_wps: float = 6) -> bool:
 
 
 def transcribe(wav: Path, cfg: dict, api=None, callsigns: list[str] | None = None) -> str:
-    if api is None and cfg["transcribe"].get("backend") == "whisper-server":
-        text = _local(wav, cfg, callsigns)
-        log_usage("transcribe", "whisper-server", audio=str(wav))
-        return text
+    """One speech-to-text request for a WAV file (Hebrew, vocabulary prompt)."""
     api = api or client()
     model = os.environ.get("TRANSCRIBE_MODEL", "gpt-4o-transcribe")
     with open(wav, "rb") as f:

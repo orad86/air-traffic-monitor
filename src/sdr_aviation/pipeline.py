@@ -15,22 +15,10 @@ def tx_path(entry_id: str, log_dir: str = "data/log", root: Path = ROOT) -> Path
     return root / log_dir / f"{entry_id[:10]}.tx.jsonl"
 
 
-def process_entry(entry: dict, cfg: dict, api=None, root: Path = ROOT, context: dict | None = None) -> dict:
-    """Transcribe one capture-log entry (optionally with the fusion step) and append the result."""
-    extra: dict = {}
-    ctx = context or {}
-    hints = ctx.get("traffic_callsigns") if cfg.get("transponder", {}).get("stt_hints") else None  # off by default
-    if cfg["transcribe"].get("fuse"):
-        from . import correct
-
-        hyps = correct.hypotheses(root / entry["audio"], cfg, api, callsigns=hints)
-        fused = correct.fuse(
-            hyps, known=ctx.get("known"), recent=ctx.get("recent"), api=api, traffic=ctx.get("traffic")
-        )
-        text = fused["text"]
-        extra = {"text_raw": hyps[0] if hyps else "", "hypotheses": hyps, "fusion_confidence": fused["confidence"]}
-    else:
-        text, extra = transcribe_clip(root / entry["audio"], cfg, api, callsigns=hints)
+def process_entry(entry: dict, cfg: dict, api=None, root: Path = ROOT, hints: list[str] | None = None) -> dict:
+    """Transcribe one capture-log entry (every call of the clip) and append the result to the day's .tx.jsonl.
+    `hints`: nearby callsigns for the speech prompt (only with [transponder] stt_hints)."""
+    text, extra = transcribe_clip(root / entry["audio"], cfg, api, callsigns=hints)
     row = {
         "id": entry["id"],
         "ts_utc": entry["ts_utc"],
@@ -50,15 +38,12 @@ def pending_picture(cfg: dict, root: Path = ROOT) -> list[dict]:
     """Transcribed rows that the picture tracker has not analysed yet."""
     log_dir = root / cfg["storage"]["log_dir"]
     done = set()
-    for p in log_dir.glob("*.picture.jsonl"):
-        done |= {json.loads(line)["id"] for line in p.read_text().splitlines() if line}
     for p in log_dir.glob("*.transcript.jsonl"):
-        done |= {json.loads(line)["clip"] for line in p.read_text().splitlines() if line}
+        done |= {json.loads(line)["clip"] for line in p.read_text(encoding="utf-8").splitlines() if line}
     out = []
     for p in sorted(log_dir.glob("*.tx.jsonl")):
-        out += [
-            r for r in map(json.loads, filter(None, p.read_text().splitlines())) if r["id"] not in done and r["text"]
-        ]
+        lines = filter(None, p.read_text(encoding="utf-8").splitlines())
+        out += [r for r in map(json.loads, lines) if r["id"] not in done and r["text"]]
     return out
 
 
@@ -67,10 +52,11 @@ def pending(cfg: dict, root: Path = ROOT) -> list[dict]:
     log_dir = root / cfg["storage"]["log_dir"]
     done = set()
     for p in log_dir.glob("*.tx.jsonl"):
-        done |= {json.loads(line)["id"] for line in p.read_text().splitlines() if line}
+        done |= {json.loads(line)["id"] for line in p.read_text(encoding="utf-8").splitlines() if line}
     out = []
     for p in sorted(log_dir.glob("????-??-??.jsonl")):
-        out += [e for e in map(json.loads, filter(None, p.read_text().splitlines())) if e["id"] not in done]
+        lines = filter(None, p.read_text(encoding="utf-8").splitlines())
+        out += [e for e in map(json.loads, lines) if e["id"] not in done]
     return out
 
 
@@ -89,9 +75,10 @@ class Worker:
     def _loop(self) -> None:
         while (entry := self.q.get()) is not None:
             try:
-                row = process_entry(
-                    entry, self.cfg, context=self.tracker.correction_context() if self.tracker else None
+                hints = (
+                    self.tracker.nearby_callsigns() if self.tracker and self.cfg["transponder"]["stt_hints"] else None
                 )
+                row = process_entry(entry, self.cfg, hints=hints)
                 self.on_result(row)
                 if self.tracker and row["text"]:
                     for rec in self.tracker.ingest(row):  # one record per message of the clip

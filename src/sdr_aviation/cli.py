@@ -24,7 +24,7 @@ def calibrate(seconds: int = typer.Option(60, help="How long to run")) -> None:
     r = config.radio(cfg)
     window = deque(maxlen=int(cfg["squelch"]["noise_window_s"] / 0.1))
     typer.echo(f"Listening on {r.frequency_mhz} MHz (gain {r.gain}, ppm {r.ppm}) for {seconds}s. Ctrl-C to stop.")
-    for i, (_, db, _raw) in enumerate(radio.stream_levels(r)):
+    for i, (_, db, _raw) in enumerate(radio.stream_demod(r)):
         window.append(db)
         floor = float(np.percentile(window, 20))
         over = db - floor
@@ -32,47 +32,6 @@ def calibrate(seconds: int = typer.Option(60, help="How long to run")) -> None:
         typer.echo(f"level {db:6.1f} dBFS  floor {floor:6.1f}  +{over:5.1f} dB  {bar}")
         if i >= seconds * 10:
             break
-
-
-@app.command()
-def capture(
-    seconds: float = typer.Option(0, help="Stop after this many seconds (0 = until Ctrl-C)"),
-    transcribe: bool = typer.Option(
-        True, "--transcribe/--no-transcribe", help="Transcribe each transmission as it arrives"
-    ),
-) -> None:
-    """Listen, save each transmission (WAV + JSONL) and log what was said."""
-    from .capture import run_capture
-    from .pipeline import Worker
-
-    cfg = config.load()
-    r = config.radio(cfg)
-    worker = (
-        Worker(
-            cfg,
-            on_result=lambda row: typer.echo(f"   {row['ts_local'][11:19]}  {row['text']}"),
-            on_error=lambda e, err: typer.echo(f"   transcription failed for {e['audio']}: {err}", err=True),
-        )
-        if transcribe
-        else None
-    )
-
-    def on_entry(e: dict) -> None:
-        typer.echo(
-            f"{e['ts_local']}  {e['duration_s']:5.1f}s  peak {e['peak_db']:6.1f} dB  "
-            f"(+{e['peak_db'] - e['floor_db']:.0f} over floor)  {e['audio']}" + ("\n" + _rf(e) if _rf(e) else "")
-        )
-        if worker:
-            worker.submit(e)
-
-    typer.echo(f"Capturing {r.frequency_mhz} MHz{' + transcribing' if transcribe else ''}. Ctrl-C to stop.")
-    try:
-        n = run_capture(cfg, on_entry, seconds or None, on_traffic=_echo_traffic)
-    except KeyboardInterrupt:
-        n = -1
-    if worker:
-        worker.close()
-    typer.echo("Stopped." if n < 0 else f"Done: {n} transmission(s) saved.")
 
 
 def _echo_traffic(rec: dict) -> None:
@@ -89,7 +48,7 @@ def _echo_traffic(rec: dict) -> None:
 
 @app.command("xpdr-scan")
 def xpdr_scan(seconds: float = typer.Option(0, help="Dwell on 1090 MHz (0 = [transponder] dwell_s)")) -> None:
-    """One burst on 1090 MHz: print the transponder traffic around LLHZ. Stop `run`/`capture` first (one dongle)."""
+    """One burst on 1090 MHz: print the transponder traffic around LLHZ. Stop `run` first (one dongle)."""
     from . import transponder
 
     cfg = config.load()
@@ -118,12 +77,15 @@ def xpdr_db_update() -> None:
 
 @app.command()
 def transcribe(wav: str) -> None:
-    """Transcribe one WAV file and print the text (nothing is logged)."""
+    """Transcribe one WAV file the way the live path does (every call on its own) and print the text (nothing is logged)."""
     from pathlib import Path
 
-    from .transcribe import transcribe as run
+    from .transcribe import transcribe_clip
 
-    typer.echo(run(Path(wav), config.load()))
+    text, extra = transcribe_clip(Path(wav), config.load())
+    typer.echo(text)
+    if extra.get("incomplete"):
+        typer.echo(f"({extra['incomplete']} call(s) came back empty)", err=True)
 
 
 @app.command()
@@ -157,22 +119,6 @@ def label(newest_first: bool = True) -> None:
             break
         if text:
             save_label(e, text)
-
-
-@app.command("local-servers")
-def local_servers_cmd() -> None:
-    """Start the local whisper.cpp / llama.cpp servers chosen in config.toml and keep them running."""
-    import time
-
-    from .servers import local_servers
-
-    with local_servers(config.load(), log=typer.echo):
-        typer.echo("Local servers ready. Ctrl-C to stop.")
-        try:
-            while True:
-                time.sleep(3600)
-        except KeyboardInterrupt:
-            pass
 
 
 @app.command("eval")
@@ -352,32 +298,43 @@ def transcribe_log() -> None:
 
 
 def _fmt(rec: dict) -> str:
+    """One analysed message for the terminal: who, the English summary, and the state updates it carried."""
     who = rec["speaker"] + (f" {rec['callsign']}" if rec.get("callsign") else "")
-    bits = [
-        b
-        for b in (
-            rec.get("phase"),
-            rec.get("zone"),
-            f"rwy {rec['runway']}" if rec.get("runway") else None,
-            f"{rec['altitude_ft']:.0f}ft" if rec.get("altitude_ft") else None,
-        )
-        if b
+    states = [
+        f"{u['callsign']} -> {u['state']}" + (f" ({u['clearance']})" if u.get("clearance") else "")
+        for u in rec.get("updates") or []
     ]
-    return f"   [{who}] {rec['summary_en']}  ({', '.join(bits)})" + (
-        "  [RWY IN USE " + rec["runway_in_use"] + "]" if rec.get("runway_in_use") else ""
+    return (
+        f"   [{who}] {rec['summary_en']}"
+        + (f"  [{'; '.join(states)}]" if states else "")
+        + (f"  [RWY IN USE {rec['runway_in_use']}]" if rec.get("runway_in_use") else "")
     )
 
 
+def _echo_entry(e: dict) -> None:
+    typer.echo(
+        f"{e['ts_local']}  {e['duration_s']:5.1f}s  +{e['peak_db'] - e['floor_db']:.0f} dB  {e['audio']}"
+        + ("\n" + _rf(e) if _rf(e) else "")
+    )
+
+
+ASK_ABOVE = 20  # analyze-log asks before this many paid LLM calls
+
+
 @app.command("analyze-log")
-def analyze_log() -> None:
-    """Build the air picture from transcripts that have not been analysed yet (oldest first)."""
+def analyze_log(
+    yes: bool = typer.Option(False, "--yes", "-y", help=f"Do not ask before analysing > {ASK_ABOVE} clips"),
+) -> None:
+    """Build the air picture from transcripts that have not been analysed yet (oldest first). One LLM call per clip."""
     from .picture import Tracker
     from .pipeline import pending_picture
 
     cfg = config.load()
-    tracker = Tracker(cfg)
     todo = pending_picture(cfg)
     typer.echo(f"{len(todo)} transcript(s) to analyse")
+    if len(todo) > ASK_ABOVE and not yes and not typer.confirm(f"That is {len(todo)} LLM calls. Continue?"):
+        raise typer.Exit(1)
+    tracker = Tracker(cfg)
     for row in todo:
         typer.echo(f"{row['ts_local'][11:19]}  {row['text']}")
         for r in tracker.ingest(row):
@@ -407,12 +364,16 @@ def state_check(
         typer.echo(f"  {datetime.fromtimestamp(b['ts'], UTC):%Y-%m-%d %H:%M:%S}  {b['callsign']}: {b['why']}")
 
 
-def _serve(tracker, host: str, port: int, replay=None) -> None:
+def _server(tracker, host: str, port: int, replay=None):
     import uvicorn
 
     from .web.app import create_app
 
-    uvicorn.run(create_app(tracker, replay=replay), host=host, port=port, log_level="warning")
+    return uvicorn.Server(uvicorn.Config(create_app(tracker, replay=replay), host=host, port=port, log_level="warning"))
+
+
+def _serve(tracker, host: str, port: int, replay=None) -> None:
+    _server(tracker, host, port, replay).run()
 
 
 @app.command()
@@ -443,11 +404,6 @@ def replay(
         "--retranscribe",
         help="Transcribe every recording again with the current prompt, then analyse (uses the API)",
     ),
-    fuse: bool = typer.Option(
-        False,
-        "--fuse",
-        help="With --retranscribe: use the correction step (several transcriptions fused by an LLM; ~6 API calls per call)",
-    ),
     host: str = "127.0.0.1",
     port: int = 8000,
 ) -> None:
@@ -459,9 +415,6 @@ def replay(
     from .picture import Tracker
     from .replay import Replay, from_local, load_captures, load_records, retranscribing_apply, until_local
 
-    if fuse and not retranscribe:
-        typer.echo("--fuse needs --retranscribe (the correction step works on the audio).")
-        raise typer.Exit(2)
     cfg = config.load()
     records = load_captures(cfg, day=day or None) if retranscribe else load_records(cfg, day=day or None, fresh=fresh)
     if not records:
@@ -484,9 +437,7 @@ def replay(
     if retranscribe:
         from .transcribe import transcribe_clip as transcribe_fn  # every call of a clip, like the live pipeline
 
-        apply = retranscribing_apply(
-            prep, records, cfg, transcribe_fn, log=lambda m: typer.echo(m, err=True), fuse=fuse
-        )
+        apply = retranscribing_apply(prep, records, cfg, transcribe_fn, log=lambda m: typer.echo(m, err=True))
 
     ctrl = Replay(tracker, records, speed, idle_cap)
 
@@ -511,53 +462,77 @@ def replay(
 
 
 @app.command()
-def run(host: str = "127.0.0.1", port: int = 8000) -> None:
-    """Everything: capture -> transcribe -> air picture -> dashboard."""
+def run(
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    seconds: float = typer.Option(0, help="Stop after this many seconds of listening (0 = until Ctrl-C)"),
+    web: bool = typer.Option(True, "--web/--no-web", help="Serve the dashboard"),
+    analyse: bool = typer.Option(True, "--analyse/--no-analyse", help="Build the air picture (one LLM call per clip)"),
+    transcribe: bool = typer.Option(
+        True, "--transcribe/--no-transcribe", help="Transcribe each clip (off: only record)"
+    ),
+) -> None:
+    """Listen and record every transmission, transcribe it, build the air picture and serve the dashboard."""
     import threading
 
     from .capture import run_capture
     from .picture import Tracker
     from .pipeline import Worker
 
+    analyse = analyse and transcribe
+    if web and not analyse:
+        typer.echo("The dashboard shows the air picture: use --no-web with --no-analyse or --no-transcribe.", err=True)
+        raise typer.Exit(2)
     cfg = config.load()
-    tracker = Tracker(cfg)
+    tracker = Tracker(cfg) if analyse else None
 
     def on_result(rec: dict) -> None:
         typer.echo(_fmt(rec) if rec.get("_analysed") else f"   {rec['ts_local'][11:19]}  {rec['text']}")
 
-    worker = Worker(
-        cfg,
-        on_result=on_result,
-        on_error=lambda e, err: typer.echo(f"   failed for {e['audio']}: {err}", err=True),
-        tracker=tracker,
+    worker = (
+        Worker(
+            cfg,
+            on_result=on_result,
+            on_error=lambda e, err: typer.echo(f"   failed for {e['audio']}: {err}", err=True),
+            tracker=tracker,
+        )
+        if transcribe
+        else None
     )
 
+    def on_entry(e: dict) -> None:
+        _echo_entry(e)
+        if worker:
+            worker.submit(e)
+
     def listen() -> None:
-        try:
-            run_capture(
-                cfg,
-                on_traffic=_echo_traffic,
-                on_entry=lambda e: (
-                    typer.echo(
-                        f"{e['ts_local']}  {e['duration_s']:.1f}s  +{e['peak_db'] - e['floor_db']:.0f} dB  {e['audio']}"
-                        + ("\n" + _rf(e) if _rf(e) else "")
-                    ),
-                    worker.submit(e),
-                ),
-            )
-        except Exception as err:
-            typer.echo(f"Radio stopped: {err}", err=True)
+        n = run_capture(cfg, on_entry, seconds or None, on_traffic=_echo_traffic)
+        typer.echo(f"Capture finished: {n} transmission(s) saved.")
 
-    from .servers import local_servers
+    typer.echo(
+        f"Listening on {config.radio(cfg).frequency_mhz} MHz."
+        + (f" Dashboard: http://{host}:{port}" if web else "")
+        + "  (Ctrl-C to stop)"
+    )
+    try:
+        if web:
+            server = _server(tracker, host, port)
 
-    with local_servers(cfg, log=typer.echo):
-        threading.Thread(target=listen, daemon=True).start()
-        typer.echo(
-            f"Listening on {config.radio(cfg).frequency_mhz} MHz. Dashboard: http://{host}:{port}  (Ctrl-C to stop)"
-        )
-        try:
-            _serve(tracker, host, port)
-        finally:
+            def listen_then_stop() -> None:
+                try:
+                    listen()
+                    server.should_exit = True  # --seconds ran out: stop the dashboard too
+                except Exception as err:
+                    typer.echo(f"Radio stopped: {err}", err=True)
+
+            threading.Thread(target=listen_then_stop, daemon=True).start()
+            server.run()
+        else:
+            listen()
+    except KeyboardInterrupt:
+        typer.echo("Stopped.")
+    finally:
+        if worker:
             typer.echo("Finishing the queued clips...")
             if left := worker.close():  # transcription + analysis of what was already captured
                 typer.echo(f"{left} clip(s) not transcribed yet: run `sdr-aviation transcribe-log` later.", err=True)

@@ -1,10 +1,8 @@
-"""Audio helpers: cut a recording at the pauses between calls."""
+"""Audio helpers: WAV files, cutting a clip into single calls, noise reduction."""
 
 from __future__ import annotations
 
 import io
-import shutil
-import subprocess
 import tempfile
 import wave
 from pathlib import Path
@@ -36,42 +34,6 @@ def to_wav_bytes(x: np.ndarray, sr: int) -> io.BytesIO:
     b.seek(0)
     b.name = "a.wav"
     return b
-
-
-def split_on_pauses(
-    x: np.ndarray,
-    sr: int,
-    gap_s: float = 0.5,
-    margin_db: float = 6.0,
-    min_s: float = 0.5,
-    pad_s: float = 0.2,
-    win_s: float = 0.05,
-) -> list[np.ndarray]:
-    """Pieces of speech separated by pauses of at least gap_s (louder than the noise floor by margin_db).
-
-    Long recordings often hold a pilot call, the tower's reply and a readback; models tend to transcribe only
-    the first part of such audio, so each piece is transcribed on its own."""
-    n = int(sr * win_s)
-    if len(x) < n * 2:
-        return [x]
-    blocks = x[: len(x) // n * n].reshape(-1, n)
-    db = 20 * np.log10(np.sqrt((blocks**2).mean(1)) + 1e-9)
-    quiet = db < np.percentile(db, 15) + margin_db
-    pieces, start, qrun = [], None, 0
-    for i, q in enumerate(quiet):
-        if not q:
-            start = i if start is None else start
-            qrun = 0
-        elif start is not None:
-            qrun += 1
-            if qrun * win_s >= gap_s:
-                pieces.append((start, i - qrun + 1))
-                start, qrun = None, 0
-    if start is not None:
-        pieces.append((start, len(quiet)))
-    pad = int(pad_s * sr)
-    out = [x[max(0, a * n - pad) : min(len(x), b * n + pad)] for a, b in pieces if (b - a) * win_s >= min_s]
-    return out or [x]
 
 
 def split_calls(
@@ -113,19 +75,6 @@ def write_tmp(x: np.ndarray, sr: int) -> Path:
     return Path(f.name)
 
 
-def slow(x: np.ndarray, sr: int, factor: float = 1.25) -> np.ndarray:
-    """Make the recording `factor` times longer without changing the pitch (rubberband). 1.25 = 80% speed."""
-    exe = shutil.which("rubberband")
-    if not exe:
-        raise RuntimeError("rubberband not found. Install with: brew install rubberband")
-    with tempfile.TemporaryDirectory() as d:
-        src, dst = Path(d) / "in.wav", Path(d) / "out.wav"
-        src.write_bytes(to_wav_bytes(x, sr).getvalue())
-        subprocess.run([exe, "-q", "-t", str(factor), str(src), str(dst)], check=True, capture_output=True)
-        y, _ = read_wav(dst)
-    return y
-
-
 def denoise(x: np.ndarray, sr: int, strength: float = 1.6, floor: float = 0.12) -> np.ndarray:
     """Stationary noise reduction by spectral gating: the noise profile is the quietest frames of the recording."""
     from scipy import signal
@@ -138,18 +87,3 @@ def denoise(x: np.ndarray, sr: int, strength: float = 1.6, floor: float = 0.12) 
     gain = signal.convolve2d(gain, np.ones((3, 3)) / 9, mode="same", boundary="symm")  # smooth: less musical noise
     _, y = signal.istft(spec * gain, sr, nperseg=n, noverlap=n * 3 // 4)
     return y[: len(x)].astype(np.float32)
-
-
-def apply_steps(x: np.ndarray, sr: int, steps: str) -> np.ndarray:
-    """steps like "denoise+slow:1.25" (applied left to right)."""
-    for step in steps.split("+"):
-        name, _, arg = step.partition(":")
-        if name == "denoise":
-            x = denoise(x, sr)
-        elif name == "slow":
-            x = slow(x, sr, float(arg or 1.25))
-        elif name == "level":
-            x = np.clip(x / (np.percentile(np.abs(x), 99.5) + 1e-9) * 0.7, -1, 1)
-        else:
-            raise ValueError(f"unknown audio step: {step}")
-    return x

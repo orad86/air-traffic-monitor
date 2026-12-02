@@ -19,29 +19,13 @@ def aircraft(cs, role, heard=None):
     return {"callsign": cs, "role": role, "heard": heard}
 
 
-def msg(text, aircraft, **facts):
-    return {
-        "aircraft": aircraft,
-        "text": text,
-        **{
-            k: facts.get(k)
-            for k in (
-                "reply_to",
-                "phase",
-                "zone",
-                "position_point",
-                "runway",
-                "circuit_side",
-                "distance_nm",
-                "altitude_ft",
-                "origin",
-                "destination",
-                "aircraft_type",
-                "position_note",
-            )
-        },
-        "intent": facts.get("intent", "x"),
-        "summary_en": "s",
+def msg(text, aircraft, intent="x", reply_to=None):
+    return {"aircraft": aircraft, "text": text, "reply_to": reply_to, "intent": intent, "summary_en": "s"}
+
+
+def update(cs, state, messages, **facts):
+    return {"callsign": cs, "state": state, "messages": messages, "confidence": "high", "reason": "r"} | {
+        k: facts.get(k) for k in schema.UPDATE_KEYS
     }
 
 
@@ -55,14 +39,11 @@ GOOD = {
                 msg(
                     "Charlie Whiskey Charlie cleared to land 28 wind 280 at 10.",
                     [aircraft("CWC", "addressee")],
-                    phase="landing",
-                    runway="28",
                     intent="landing clearance",
                 ),
                 msg(
                     "Charlie Sierra November number two extend downwind.",
                     [aircraft("CSN", "addressee")],
-                    zone="downwind",
                     intent="extend downwind",
                 ),
             ],
@@ -73,7 +54,11 @@ GOOD = {
             "airport": {"runway_in_use": None, "wind": None, "qnh": None, "airport_ops": None},
             "messages": [msg(READBACK, [aircraft("CWC", "sender")], intent="readback")],
         },
-    ]
+    ],
+    "aircraft_updates": [
+        update("CWC", "final", [1, 3], runway="28", clearance="cleared to land"),
+        update("CSN", "downwind", [2]),
+    ],
 }
 
 
@@ -92,8 +77,8 @@ def test_one_tower_burst_to_two_aircraft_each_thread_holds_only_its_own_message(
         "Charlie Sierra November number two extend downwind."
     ]  # NOT the clearance meant for CWC
     cwc, csn = t.aircraft["CWC"], t.aircraft["CSN"]
-    assert cwc["phase"] == "landing" and cwc["runway"] == "28" and "zone" not in cwc  # each aircraft got its own facts
-    assert csn["zone"] == "downwind" and "phase" not in csn
+    assert cwc["state"] == "final" and cwc["clearance"] == "cleared to land"  # each aircraft got its own update
+    assert csn["state"] == "downwind" and "clearance" not in csn
     assert s["airport"]["runway_in_use"] == "28" and s["airport"]["wind"] == "280/10"  # shared facts of the burst, once
 
 
@@ -124,7 +109,7 @@ def test_transcript_document_is_logged_and_replays_without_the_llm(tmp_path):
     }
     t2 = Tracker(cfg, root=tmp_path)  # fresh process
     assert thread(t2.snapshot(), "CSN") == ["Charlie Sierra November number two extend downwind."]
-    assert t2.aircraft["CWC"]["phase"] == "landing" and t2.airport["wind"] == "280/10"
+    assert t2.aircraft["CWC"]["state"] == "final" and t2.airport["wind"] == "280/10"
 
 
 def test_mentioned_aircraft_are_not_tracked_and_not_in_their_thread(tmp_path):
@@ -308,28 +293,15 @@ def test_pending_picture_counts_a_transcribed_clip_as_done(tmp_path):
     assert [r["id"] for r in pipeline.pending_picture(cfg, tmp_path)] == ["2026-11-30T080200Z"]
 
 
-def test_replay_loads_flat_records_from_transcripts_and_old_picture_rows(tmp_path):
+def test_replay_loads_flat_records_from_transcripts_only(tmp_path):
     cfg = CFG | {"storage": {"audio_dir": "a", "log_dir": "l"}}
     t = Tracker(cfg, root=tmp_path)
     t.ingest(clip(2), FakeAPI(GOOD))
-    old = BASE | {
-        "id": "2026-11-30T070000Z",
-        "ts_utc": "2026-11-30T05:00:00+00:00",
-        "ts_local": "x",
-        "duration_s": 2.0,
-        "audio": "a",
-        "text": "old row",
-        "callsign": "OLD",
-    }
-    (tmp_path / "l" / "2026-11-30.picture.jsonl").write_text(json.dumps(old) + "\n")
+    old = BASE | {"id": "2026-11-30T070000Z", "ts_utc": "2026-11-30T05:00:00+00:00", "callsign": "OLD"}
+    (tmp_path / "l" / "2026-11-30.picture.jsonl").write_text(json.dumps(old) + "\n")  # archived format: ignored
     recs = replay.load_records(cfg, tmp_path, day="2026-11-30")
-    assert [r["id"] for r in recs] == [
-        "2026-11-30T070000Z",
-        "2026-11-30T080200Z.1.1",
-        "2026-11-30T080200Z.1.2",
-        "2026-11-30T080200Z.2.1",
-    ]
-    assert recs[1]["aircraft"][0]["callsign"] == "CWC"
+    assert [r["id"] for r in recs] == ["2026-11-30T080200Z.1.1", "2026-11-30T080200Z.1.2", "2026-11-30T080200Z.2.1"]
+    assert recs[0]["aircraft"][0]["callsign"] == "CWC" and "OLD" not in Tracker(cfg, root=tmp_path).aircraft
 
 
 def test_replay_caches_every_message_of_a_clip(tmp_path):
@@ -384,7 +356,7 @@ def test_prompt_describes_transmissions_messages_and_the_verbatim_rule():
 
 def test_short_forms_expand_to_the_one_known_aircraft_and_lone_letters_are_dropped(tmp_path):
     t, _ = make(tmp_path)
-    t.ingest(row(1, "Charlie Whiskey Kilo downwind"), FakeAPI({"callsign": "CWK", "zone": "downwind"}))
+    t.ingest(row(1, "Charlie Whiskey Kilo downwind"), FakeAPI({"callsign": "CWK", "state": "downwind"}))
     text = "Whiskey Kilo number two"  # the short form of CWK
     ans = {
         "transmissions": [
@@ -419,7 +391,7 @@ def only(text, callsign, role="addressee", speaker="tower"):
                 "speaker": speaker,
                 "confidence": "high",
                 "airport": {},
-                "messages": [msg(text, [aircraft(callsign, role)], phase="takeoff")],
+                "messages": [msg(text, [aircraft(callsign, role)])],
             }
         ]
     }
@@ -430,7 +402,7 @@ def test_a_call_whose_words_spell_another_callsign_is_not_given_to_a_known_aircr
     t, _ = make(tmp_path)
     t.ingest(
         row(1, "Charlie Whiskey Hotel holding point"),
-        FakeAPI({"callsign": "CWH", "phase": "holding", "zone": "holding_point"}),
+        FakeAPI({"callsign": "CWH", "state": "holding"}),
     )
     r = t.ingest(
         row(2, "Kilo November cleared for takeoff"), FakeAPI(only("Kilo November cleared for takeoff", "CWH"))
@@ -461,7 +433,7 @@ def test_match_labels_say_how_the_aircraft_was_found(tmp_path):
     assert ctx["callsign"] == "CAU" and ctx["aircraft"][0]["match"] == "context"  # the words name nobody
 
 
-def test_radio_position_that_the_transponder_contradicts_is_not_shown(tmp_path):
+def test_a_state_the_transponder_contradicts_is_flagged_and_the_measured_facts_win(tmp_path):
     from datetime import datetime
 
     t, cfg = make(tmp_path)
@@ -476,18 +448,16 @@ def test_radio_position_that_the_transponder_contradicts_is_not_shown(tmp_path):
     )  # on the ground
     t.ingest(
         row(1, "Charlie Whiskey Hotel holding point"),
-        FakeAPI({"callsign": "CWH", "phase": "holding", "zone": "holding_point"}),
+        FakeAPI({"callsign": "CWH", "state": "holding"}),
     )
-    t.ingest(
-        row(1, "Charlie Sierra November downwind"), FakeAPI({"callsign": "CSN", "phase": "circuit", "zone": "downwind"})
-    )
+    t.ingest(row(1, "Charlie Sierra November downwind"), FakeAPI({"callsign": "CSN", "state": "downwind"}))
     by = {a["callsign"]: a for a in t.snapshot()["aircraft"]}
-    for cs in ("CWH", "CSN"):
-        assert (
-            by[cs]["radio_conflict"] is True and "lat" not in by[cs] and "zone" not in by[cs] and "phase" not in by[cs]
-        )
+    assert by["CWH"]["state_conf"] == "low" and by["CWH"]["flags"] == ["holding, but the transponder says airborne"]
+    assert by["CSN"]["state_conf"] == "low" and by["CSN"]["flags"] == [
+        "downwind, but the transponder says on the ground"
+    ]
     assert by["CWH"]["on_ground"] is False and by["CWH"]["altitude_ft"] == 2400 and by["CSN"]["on_ground"] is True
-    assert t.aircraft["CWH"]["zone"] == "holding_point"  # the stored radio history is untouched
+    assert t.aircraft["CWH"]["state"] == "holding"  # the words are kept (never silently dropped), with low confidence
 
 
 def test_consistent_radio_and_transponder_keep_the_position(tmp_path):
@@ -496,8 +466,6 @@ def test_consistent_radio_and_transponder_keep_the_position(tmp_path):
     t, cfg = make(tmp_path)
     t.clock = lambda: datetime(2026, 11, 30, 6, 2, 0, tzinfo=UTC)
     xpdr_log(tmp_path, cfg, [{"hex": "1", "callsign": "CWC", "ga": True, "alt_ft": 800, "msgs": 9}])
-    t.ingest(
-        row(1, "Charlie Whiskey Charlie downwind"), FakeAPI({"callsign": "CWC", "phase": "circuit", "zone": "downwind"})
-    )
+    t.ingest(row(1, "Charlie Whiskey Charlie downwind"), FakeAPI({"callsign": "CWC", "state": "downwind"}))
     a = t.snapshot()["aircraft"][0]
     assert a["zone"] == "downwind" and "lat" in a and "radio_conflict" not in a

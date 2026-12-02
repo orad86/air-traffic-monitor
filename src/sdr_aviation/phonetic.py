@@ -72,10 +72,6 @@ class Candidate:
     at_start: bool  # within the first 3 words of the call
     at_end: bool  # in the last 3 words and not at the start: a pilot answering
 
-    @property
-    def call(self) -> str:
-        return self.letters
-
 
 def candidates(text: str) -> list[Candidate]:
     """Callsign-like runs of phonetic words in a transcript (3 letters, or the 2-letter short form)."""

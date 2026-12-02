@@ -55,8 +55,8 @@ class SimClock:
 
 
 def load_records(cfg: dict, root: Path = ROOT, day: str | None = None, fresh: bool = False) -> list[dict]:
-    """Stored analyses: one flat record per message (from `*.transcript.jsonl`, and the old `*.picture.jsonl` rows), or with
-    fresh=True the transcripts (`*.tx.jsonl`) to re-analyse."""
+    """Stored analyses: one flat record per message (from `*.transcript.jsonl`), or with fresh=True the transcripts
+    (`*.tx.jsonl`) to re-analyse."""
     from . import schema
 
     log_dir = root / cfg["storage"]["log_dir"]
@@ -69,12 +69,6 @@ def load_records(cfg: dict, root: Path = ROOT, day: str | None = None, fresh: bo
                 if (not day or r["ts_utc"].startswith(day)) and r.get("text")
             ]
     else:
-        for p in log_dir.glob("*.picture.jsonl"):
-            out += [
-                r
-                for r in map(json.loads, filter(None, p.read_text(encoding="utf-8").splitlines()))
-                if not day or r["ts_utc"].startswith(day)
-            ]
         for p in log_dir.glob("*.transcript.jsonl"):
             for doc in map(json.loads, filter(None, p.read_text(encoding="utf-8").splitlines())):
                 out += [r for r in schema.flat_records(doc) if not day or r["ts_utc"].startswith(day)]
@@ -107,31 +101,18 @@ def load_captures(cfg: dict, root: Path = ROOT, day: str | None = None) -> list[
     return sorted(out, key=lambda r: r["ts_utc"])
 
 
-def retranscribing_apply(
-    tracker, records: list[dict], cfg: dict, transcribe_fn, workers: int = 4, log=print, fuse: bool = False
-):
+def retranscribing_apply(tracker, records: list[dict], cfg: dict, transcribe_fn, workers: int = 4, log=print):
     """apply() for run_replay that transcribes each recording with the *current* prompt and analyses it with the
-    current rules. Transcription runs ahead in a few threads (like a live queue); analysis stays in order. With
-    fuse=True each recording gets several transcriptions that an LLM fuses (using the callsigns active at that moment)."""
+    current rules. Transcription runs ahead in a few threads (like a live queue); analysis stays in order."""
     from concurrent.futures import ThreadPoolExecutor
 
-    from . import correct
-
     pool = ThreadPoolExecutor(workers)
-    work = (lambda path, c: correct.hypotheses(path, c)) if fuse else transcribe_fn
-    futures = {r["id"]: pool.submit(work, ROOT / r["audio"], cfg) for r in records}
+    futures = {r["id"]: pool.submit(transcribe_fn, ROOT / r["audio"], cfg) for r in records}
 
     def apply(rec: dict) -> dict | None:
         try:
             res = futures[rec["id"]].result()
-            extra: dict = {}
-            if fuse:
-                ctx = tracker.correction_context()
-                fused = correct.fuse(res, known=ctx["known"], recent=ctx["recent"])
-                text = fused["text"]
-                extra = {"text_raw": res[0] if res else "", "hypotheses": res, "fusion_confidence": fused["confidence"]}
-            else:  # transcribe_clip returns (text, extra); a plain transcriber returns the text
-                text, extra = res if isinstance(res, tuple) else (res, {})
+            text, extra = res if isinstance(res, tuple) else (res, {})  # transcribe_clip: (text, extra)
         except Exception as err:  # a failed API call must not stop the replay
             log(f"   transcription failed for {rec['audio']}: {err}")
             return None
@@ -154,8 +135,6 @@ class Replay:
     The simulated clock runs `speed` times faster than real time and skips quiet stretches longer than `idle_cap_s`
     real seconds. control() pauses, resumes, changes speed, steps to the next call or restarts. Analyses are cached,
     so replaying a call a second time costs no API calls."""
-
-    SPEEDS = (1, 2, 5, 10, 30)
 
     def __init__(
         self,

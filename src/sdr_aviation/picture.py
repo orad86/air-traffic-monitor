@@ -5,8 +5,7 @@ the last few transmissions. The model splits the clip into transmissions and eac
 the aircraft they concern (see schema.py: one tower burst can address several aircraft). Its answer is checked (the
 message texts must hold exactly the words of the transcript), the callsigns are resolved against the transponder
 roster, and the result is applied to the state per message. The transcript documents are appended to
-data/log/YYYY-MM-DD.transcript.jsonl so the state can be rebuilt by replaying them (no LLM needed); older
-YYYY-MM-DD.picture.jsonl files (one flat record per clip) are still read.
+data/log/YYYY-MM-DD.transcript.jsonl so the state can be rebuilt by replaying them (no LLM needed).
 """
 
 from __future__ import annotations
@@ -24,21 +23,7 @@ from . import aircraft as acft
 from . import hebrew_numbers, phonetic, schema, transponder, waypoints
 from .airport import GROUND_ZONES, Airport, load_points
 from .config import ROOT
-from .transcribe import llm_client, log_usage, usage_today
-
-PHASES = [
-    "parked",
-    "taxiing",
-    "holding",
-    "takeoff",
-    "departing",
-    "circuit",
-    "inbound",
-    "landing",
-    "airborne",
-    "unknown",
-]
-
+from .transcribe import client, log_usage, usage_today
 
 POINTS = load_points()
 
@@ -290,7 +275,7 @@ class Tracker:
         return transponder.roster_at(ts, self.cfg, self.xpdr_root, xp.get("memory_s", 1800) if memory else None)
 
     def _known(self, now: datetime) -> tuple[dict, dict, list[dict], bool]:
-        """(radio, near, roster, covered). radio: aircraft heard on the radio in the last active_min; near: callsigns the
+        """(radio, near, roster). radio: aircraft heard on the radio in the last active_min; near: callsigns the
         transponder saw in the last memory_s that were not heard on the radio. Both map callsign -> number of calls.
         roster: the transponder roster over memory_s (for matching callsigns)."""
         roster, covered = self.roster(now, memory=True)
@@ -302,49 +287,32 @@ class Tracker:
         }
         return radio, {c: 0 for c in transponder.callsigns(roster) if c not in radio}, roster, covered
 
-    def correction_context(self, minutes: int = 30) -> dict:
-        """What the correction step should know: the callsigns around (the transponder roster when it is the baseline),
-        transponder traffic, last few calls."""
-        with self.lock:
-            now = self.clock()
-            active = [
-                a
-                for a in self.aircraft.values()
-                if a.get("last_seen") and (now - _parse(a["last_seen"])).total_seconds() < minutes * 60
-            ]
-            known = [a["callsign"] for a in sorted(active, key=lambda a: -len(a.get("history", [])))][:6]
-            recent = [f["text"] for f in self.feed if f.get("confidence") != "low" and f.get("text")][-4:]
-        traffic = self.traffic(now)
-        roster, _ = self.roster(now, memory=True)
-        near = transponder.callsigns(roster)
-        known = known + [c for c in near if c not in known][:6]
-        return {"known": known, "recent": recent, "traffic": traffic, "traffic_callsigns": near}
+    def nearby_callsigns(self) -> list[str]:
+        """Callsigns the transponder saw recently (memory_s): the speech-prompt hints of [transponder] stt_hints."""
+        roster, _ = self.roster(self.clock(), memory=True)
+        return transponder.callsigns(roster)
 
     # ---- persistence ----------------------------------------------------
     def _log_dir(self) -> Path:
         return self.root / self.cfg["storage"]["log_dir"]
 
     def _load(self) -> None:
-        """Replay the logs: per day the old flat picture rows first, then the transcript documents."""
-        d = self._log_dir()
-        days = sorted(
-            {p.name[:10] for p in [*d.glob("????-??-??.picture.jsonl"), *d.glob("????-??-??.transcript.jsonl")]}
-        )
-        for day in days:
+        """Replay the transcript documents, day by day, oldest first."""
+        for day in sorted(p.name[:10] for p in self._log_dir().glob("????-??-??.transcript.jsonl")):
             for rec in self.stored_records(day):
                 self._apply(rec)
 
     def stored_records(self, day: str) -> list[dict]:
-        """The applied records of a day, oldest first: old flat rows, then one flat record per message of each transcript."""
-        out = []
-        old, new = self._log_dir() / f"{day}.picture.jsonl", self._log_dir() / f"{day}.transcript.jsonl"
-        if old.exists():
-            out += [json.loads(line) for line in old.read_text(encoding="utf-8").splitlines() if line]
-        if new.exists():
-            for line in new.read_text(encoding="utf-8").splitlines():
-                if line:
-                    out += schema.flat_records(json.loads(line))
-        return out
+        """The applied records of a day, oldest first: one flat record per message of each transcript document."""
+        path = self._log_dir() / f"{day}.transcript.jsonl"
+        if not path.exists():
+            return []
+        return [
+            r
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if line
+            for r in schema.flat_records(json.loads(line))
+        ]
 
     # ---- state update (pure, no LLM) ------------------------------------
     FEED_KEYS = (
@@ -377,8 +345,8 @@ class Tracker:
         }
 
     def _apply(self, rec: dict) -> None:
-        """Apply one message: airport facts, then its facts to every aircraft it is from or to. `rec` is a flat record
-        (schema.flat_records, or an old picture row)."""
+        """Apply one message: airport facts, then its facts to every aircraft it is from or to, then the aircraft state
+        updates it carries. `rec` is a flat record (schema.flat_records)."""
         with self.lock:
             ts = rec["ts_utc"]
             cs = norm_callsign(rec.get("callsign"))
@@ -403,12 +371,10 @@ class Tracker:
                 c = norm_callsign(a.get("callsign"))
                 if c and a.get("role") in ("sender", "addressee") and c not in [t[0] for t in targets]:
                     targets.append((c, a.get("xpdr")))
-            if not rec.get("aircraft") and cs:  # an old flat row: one aircraft
-                targets = [(cs, rec.get("xpdr"))]
             for c, x in targets:
                 self._update_aircraft(c, rec, x, ts, rid)
             changes = []
-            for u in rec.get("updates") or []:  # state proposals (rows from before aircraft states have none)
+            for u in rec.get("updates") or []:  # state proposals
                 if c := norm_callsign(u.get("callsign")):
                     self._apply_state(c, u, rec, ts, rid)
                     ac = self.aircraft[c]
@@ -433,12 +399,8 @@ class Tracker:
         ac = self.aircraft.setdefault(cs, {"callsign": cs, "history": []})
         state = u["state"]
         x = next(
-            (
-                a.get("xpdr")
-                for a in rec.get("aircraft") or []
-                if norm_callsign(a.get("callsign")) == cs and a.get("xpdr")
-            ),
-            rec.get("xpdr") if rec.get("callsign") == cs else None,
+            (a["xpdr"] for a in rec.get("aircraft") or [] if norm_callsign(a.get("callsign")) == cs and a.get("xpdr")),
+            None,
         )
         status = (x or {}).get("status") or (transponder.status(x) if x else None)
         prev, prev_ts = ac.get("state"), ac.get("state_ts")
@@ -546,40 +508,22 @@ class Tracker:
             ac.pop("position_label", None)
 
     def _update_aircraft(self, cs: str, rec: dict, x: dict | None, ts: str, rid: str | None) -> None:
+        """An aircraft was heard (sender or addressee): its history, and the facts the words give without the model (a
+        spelled reporting point, one standard altitude; see `_finish`). The state comes from `_apply_state`."""
         ac = self.aircraft.setdefault(cs, {"callsign": cs, "history": []})
         ac["last_seen"] = ts
         ac["intent"] = rec.get("intent")
         ac["history"] = (ac["history"] + [rec["id"]])[-60:]
-        for k_src, k_dst in (
-            ("phase", "phase"),
-            ("zone", "zone"),
-            ("position_point", "point"),
-            ("altitude_ft", "altitude_ft"),
-            ("origin", "origin"),
-            ("destination", "destination"),
-            ("aircraft_type", "aircraft_type"),
-            ("position_note", "position_note"),
-            ("circuit_side", "circuit_side"),
-        ):
-            if rec.get(k_src) is not None:
-                ac[k_dst] = rec[k_src]
-        run = self.ap.norm_runway(rec.get("runway")) or rid
-        if run:
-            ac["runway"] = run
+        if rec.get("position_point"):
+            ac["point"] = rec["position_point"]
+        if rec.get("altitude_ft") is not None:
+            ac["altitude_ft"] = rec["altitude_ft"]
+        if rid:
+            ac["runway"] = rid
         pt = POINTS.get(rec.get("position_point") or "")
         if pt:
             ac["lat"], ac["lon"], ac["pos_ts"] = pt["lat"], pt["lon"], ts
             ac["position_label"] = pt["en"]
-        elif rec.get("zone"):
-            ac.pop("position_label", None)
-            pos = self.ap.locate(
-                rec["zone"],
-                ac.get("runway") or self.airport["runway_in_use"],
-                rec.get("circuit_side") or ac.get("circuit_side"),
-                rec.get("distance_nm"),
-            )
-            if pos:
-                ac["lat"], ac["lon"], ac["pos_ts"] = pos[0], pos[1], ts
         ac["on_ground"] = (
             ac.get("zone") in GROUND_ZONES if ac.get("zone") else ac.get("phase") in ("parked", "taxiing", "holding")
         )
@@ -728,12 +672,9 @@ class Tracker:
         )
 
     def extract(self, context: str, api=None) -> dict:
-        api = api or llm_client(self.cfg)
-        model = (
-            "local"
-            if self.cfg["picture"].get("backend") == "llama-server"
-            else os.environ.get("EXTRACT_MODEL", "gpt-5.4-mini")
-        )
+        """One LLM call: the clip analysis as a dict (strict JSON schema)."""
+        api = api or client()
+        model = os.environ.get("EXTRACT_MODEL", "gpt-5.4-mini")
         r = api.chat.completions.create(
             model=model,
             messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": context}],
@@ -743,9 +684,7 @@ class Tracker:
         log_usage("picture", model, tokens=getattr(u, "total_tokens", None))
         return json.loads(r.choices[0].message.content)
 
-    def _resolve_aircraft(
-        self, a: dict, text: str, radio: dict, near: dict, roster: list[dict], covered: bool = False
-    ) -> dict:
+    def _resolve_aircraft(self, a: dict, text: str, radio: dict, near: dict, roster: list[dict]) -> dict:
         """One aircraft of a message, checked against what is known (heard on the radio, or seen by the transponder):
         - the callsign must be supported by the words (the model must not guess from context);
         - a CLEAN callsign (3 letters spelled in the words, starting with a local first letter) is kept as it is, even when
@@ -812,14 +751,14 @@ class Tracker:
 
     def _finish(self, transmissions: list[dict], pieces: list[dict], row: dict, ctx: tuple) -> None:
         """Checked-and-complete the model's transmissions: resolved aircraft, fallbacks for position/altitude, numbering, audio ranges."""
-        radio, near, roster, covered = ctx
+        radio, near, roster, _ = ctx
         for n, t in enumerate(transmissions, 1):
             t["n"] = n
             t["airport"] = {k: (t.get("airport") or {}).get(k) for k in schema.AIRPORT_KEYS}
             for m in t["messages"]:
                 seen, ac = set(), []
                 for a in m.get("aircraft") or []:
-                    r = self._resolve_aircraft(a, m["text"], radio, near, roster, covered)
+                    r = self._resolve_aircraft(a, m["text"], radio, near, roster)
                     if (r["callsign"], r["role"]) not in seen:
                         seen.add((r["callsign"], r["role"]))
                         ac.append(r)
@@ -830,9 +769,7 @@ class Tracker:
                     if cs:
                         role = "sender" if t.get("speaker") == "aircraft" else "addressee"
                         ac.append(
-                            self._resolve_aircraft(
-                                {"callsign": cs, "role": role}, m["text"], radio, near, roster, covered
-                            )
+                            self._resolve_aircraft({"callsign": cs, "role": role}, m["text"], radio, near, roster)
                         )
                 m["aircraft"] = ac
                 if not m.get("position_point"):
@@ -942,11 +879,8 @@ class Tracker:
                 break
         if trs is None:
             trs, structure = self._fallback(pieces), "fallback"
-            for t in trs:
-                t["airport"] = {}
-        raw_updates = [] if structure == "fallback" else (out_updates or [])
         self._finish(trs, pieces, row, ctx)
-        updates = self._resolve_updates(raw_updates, trs)
+        updates = self._resolve_updates(out_updates, trs)
         doc = {
             "schema_version": schema.SCHEMA_VERSION,
             "clip": row["id"],
@@ -1142,14 +1076,6 @@ class Tracker:
             ac["state_inferred"], ac["phase"], ac["state_conf"] = shown, shown, "low"
             ac["flags"] = [*ac.get("flags", []), why]
             for k in ("zone", "point", "lat", "lon", "pos_ts", "position_label", "circuit_side"):
-                ac.pop(k, None)
-            ac["radio_conflict"] = True
-        elif not state and (
-            (r.get("status") == "airborne" and ac.get("zone") in GROUND_ZONES)
-            or (r.get("status") == "ground" and ac.get("zone") not in GROUND_ZONES and ac.get("zone") is not None)
-        ):
-            # what was last said (old rows without a state) contradicts the transponder now: do not draw it by the words
-            for k in ("zone", "phase", "point", "lat", "lon", "pos_ts", "position_label", "circuit_side"):
                 ac.pop(k, None)
             ac["radio_conflict"] = True
         if r.get("status"):
