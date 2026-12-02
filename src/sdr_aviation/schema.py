@@ -15,6 +15,12 @@ with a different instruction each. So the data is three levels, not one record p
                                                      "match": "exact", "xpdr": {...}}],
                                       "text": "...", "intent": ..., "phase": ..., ...}]}]}
 
+Besides the transcript, a document carries `aircraft_updates`: one state proposal per aircraft the clip concerns
+(see aircraft.py), each naming the messages that are its evidence:
+
+     "aircraft_updates": [{"callsign": "CWC", "state": "final", "messages": [1], "confidence": "high", "reason": "...",
+                           "runway": "28", "clearance": "cleared to land", "altitude_ft": 600, "position_point": null, ...}]
+
 Invariant (`partition_ok`): the message texts, in order, contain exactly the words of the pieces: nothing is dropped
 between aircraft and nothing is invented. Everything the tracker and the dashboard need is derived from this with
 `flat_records`: one record per message, the shape the tracker applies and the feed shows.
@@ -30,7 +36,10 @@ SPEAKERS = ("tower", "aircraft", "unknown")
 ROLES = ("sender", "addressee", "mentioned")
 MATCHES = ("exact", "short_form", "snapped", "context", "none")     # context: the words spell no callsign, linked to a known aircraft by context
 FACT_KEYS = ("reply_to", "intent", "summary_en", "phase", "zone", "position_point", "runway", "circuit_side", "distance_nm",
-             "altitude_ft", "origin", "destination", "aircraft_type", "position_note")      # per message: about its aircraft
+             "altitude_ft", "origin", "destination", "aircraft_type", "position_note")      # per message (old rows, pre aircraft states)
+MESSAGE_KEYS = ("reply_to", "intent", "summary_en")                                          # per message now: what was said
+UPDATE_KEYS = ("runway", "clearance", "altitude_ft", "position_point", "distance_nm", "circuit_side", "origin", "destination",
+               "aircraft_type", "position_note")                                              # per aircraft state update
 AIRPORT_KEYS = ("runway_in_use", "wind", "qnh", "airport_ops")                               # per transmission: about the airport
 
 
@@ -104,7 +113,9 @@ def clip_of(rid: str) -> str:
 
 def flat_records(doc: dict) -> list[dict]:
     """One record per message: the shape the tracker applies and the feed shows (also the shape of old picture rows).
-    Airport facts go on the first message of their transmission only, so they are applied once per burst."""
+    Airport facts go on the first message of their transmission only, so they are applied once per burst. Each aircraft
+    state update rides on the record of the last message that is its evidence (`updates`), so a replay applies it at the
+    right moment."""
     t0 = datetime.fromisoformat(doc["ts_utc"])
     l0 = datetime.fromisoformat(doc["ts_local"])
     out = []
@@ -123,6 +134,25 @@ def flat_records(doc: dict) -> list[dict]:
             if pr and pr.get("xpdr"):
                 rec["xpdr"] = pr["xpdr"]
             out.append(rec)
+    for u in doc.get("aircraft_updates") or []:
+        refs = [k - 1 for k in u.get("messages") or [] if 1 <= k <= len(out)]
+        mine = [i for i, r in enumerate(out) if any(a.get("callsign") == u["callsign"] and a.get("role") in ("sender", "addressee")
+                                                    for a in r["aircraft"])]
+        i = max(refs) if refs else (mine[-1] if mine else len(out) - 1)
+        if out:
+            out[i].setdefault("updates", []).append(u)
+    return out
+
+
+def state_updates(docs: list[dict]) -> list[dict]:
+    """The aircraft state updates of transcript documents as {callsign, ts (epoch s), state, status}, for aircraft.check_updates."""
+    out = []
+    for d in docs:
+        for r in flat_records(d):
+            for u in r.get("updates") or []:
+                x = next((a.get("xpdr") for a in r["aircraft"] if a.get("callsign") == u["callsign"] and a.get("xpdr")), None) or {}
+                out.append({"callsign": u["callsign"], "ts": datetime.fromisoformat(r["ts_utc"]).timestamp(), "state": u["state"],
+                            "status": x.get("status")})
     return out
 
 
@@ -134,6 +164,11 @@ def validate(doc: dict) -> list[str]:
     for k in ("clip", "ts_utc", "ts_local", "duration_s", "audio", "transmissions"):
         if k not in doc:
             bad.append(f"missing {k}")
+    from . import aircraft as _aircraft
+
+    for u in doc.get("aircraft_updates", []):
+        if u.get("state") not in _aircraft.STATES:
+            bad.append(f"update {u.get('callsign')}: state {u.get('state')!r}")
     for t in doc.get("transmissions", []):
         if t.get("speaker") not in SPEAKERS:
             bad.append(f"transmission {t.get('n')}: speaker {t.get('speaker')!r}")

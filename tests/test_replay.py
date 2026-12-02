@@ -148,3 +148,15 @@ def test_retranscribing_apply_accepts_transcribe_clip_results(tmp_path):
     apply2 = replay.retranscribing_apply(T(), [rec], CFG, lambda p, c: "plain text", workers=1)
     assert apply2(rec)["text"] == "plain text"
     apply2.pool.shutdown()
+
+
+def test_until_local_keeps_only_what_arrived_by_that_time():
+    from sdr_aviation.replay import until_local
+
+    def r(local, utc, dur=3.0):
+        return {"ts_local": f"2026-12-01T{local}+02:00", "ts_utc": f"2026-12-01T{utc}+00:00", "duration_s": dur}
+
+    recs = [r("11:28:00", "09:28:00"), r("11:29:50", "09:29:50"), r("11:29:59", "09:29:59"), r("11:31:00", "09:31:00")]
+    kept = until_local(recs, "11:30")
+    assert [x["ts_local"][11:19] for x in kept] == ["11:28:00", "11:29:50"]            # arrival = end of the recording: 11:29:59 ends at 11:30:02
+    assert len(until_local(recs, "11:45")) == 4 and until_local(recs, "11:00") == []

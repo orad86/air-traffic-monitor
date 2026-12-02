@@ -65,6 +65,13 @@ def load_records(cfg: dict, root: Path = ROOT, day: str | None = None, fresh: bo
     return sorted(out, key=lambda r: r["ts_utc"])
 
 
+def until_local(records: list[dict], hhmm: str) -> list[dict]:
+    """The records that have arrived by hh:mm (local time) of the first record's day: replay up to that moment and stop."""
+    h, m = map(int, hhmm.split(":"))
+    cutoff = datetime.fromisoformat(records[0]["ts_local"]).replace(hour=h, minute=m, second=0, microsecond=0)
+    return [r for r in records if arrival(r) <= cutoff]
+
+
 def load_captures(cfg: dict, root: Path = ROOT, day: str | None = None) -> list[dict]:
     """Every recorded transmission (the capture log), including clips that were never transcribed."""
     out = []

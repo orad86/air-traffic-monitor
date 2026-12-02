@@ -312,6 +312,27 @@ def analyze_log() -> None:
             typer.echo(_fmt(r))
 
 
+@app.command("state-check")
+def state_check(day: str = typer.Option("", help="Only this UTC day, e.g. 2026-12-01 (default: every stored day)")) -> None:
+    """Replay the stored transcripts' aircraft state updates and list the impossible transitions (a jump the state graph or the
+    transponder rules out). The measure of how often the history contains something impossible."""
+    import json
+    from datetime import datetime, timezone
+
+    from . import aircraft, schema
+
+    cfg = config.load()
+    docs = []
+    for p in sorted((config.ROOT / cfg["storage"]["log_dir"]).glob("????-??-??.transcript.jsonl")):
+        if not day or p.name.startswith(day):
+            docs += [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l]
+    ups = schema.state_updates(docs)
+    bad = aircraft.check_updates(ups)
+    typer.echo(f"{len(docs)} clip(s), {len(ups)} state update(s), {len(bad)} impossible transition(s)")
+    for b in bad:
+        typer.echo(f"  {datetime.fromtimestamp(b['ts'], timezone.utc):%Y-%m-%d %H:%M:%S}  {b['callsign']}: {b['why']}")
+
+
 def _serve(tracker, host: str, port: int, replay=None) -> None:
     import uvicorn
 
@@ -334,6 +355,7 @@ def replay(
     speed: float = typer.Option(10, help="Simulated seconds per real second"),
     idle_cap: float = typer.Option(4, help="Longest real-time pause between calls (quiet stretches are skipped)"),
     day: str = typer.Option("", help="Only this UTC day, e.g. 2026-11-30 (default: everything)"),
+    until: str = typer.Option("", help="Stop at this local time of the first day, e.g. 11:30 (default: play everything)"),
     fresh: bool = typer.Option(False, "--fresh", help="Re-analyse the stored transcripts with the current rules (uses the LLM)"),
     retranscribe: bool = typer.Option(False, "--retranscribe", help="Transcribe every recording again with the current prompt, then analyse (uses the API)"),
     fuse: bool = typer.Option(False, "--fuse", help="With --retranscribe: use the correction step (several transcriptions fused by an LLM; ~6 API calls per call)"),
@@ -345,7 +367,7 @@ def replay(
     from pathlib import Path
 
     from .picture import Tracker
-    from .replay import Replay, load_captures, load_records, retranscribing_apply
+    from .replay import Replay, load_captures, load_records, retranscribing_apply, until_local
 
     if fuse and not retranscribe:
         typer.echo("--fuse needs --retranscribe (the correction step works on the audio).")
@@ -355,6 +377,11 @@ def replay(
     if not records:
         typer.echo("Nothing to replay: no recorded analyses found. Run `run` or `analyze-log` first.")
         raise typer.Exit(1)
+    if until:
+        records = until_local(records, until)
+        if not records:
+            typer.echo(f"Nothing recorded before {until}.")
+            raise typer.Exit(1)
     tracker = Tracker(cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-")), xpdr_root=config.ROOT)   # empty state, nothing written to real logs
 
     apply = tracker.ingest if fresh else None
