@@ -39,22 +39,22 @@ def test_partition_ok_needs_every_word_once_in_order():
     assert not sc.partition_ok([p["text"] for p in PIECES], [t2, t1])  # order matters
 
 
-def test_locate_gives_each_transmission_its_audio_range():
+def test_set_audio_ranges_gives_each_transmission_its_audio_range():
     t1 = tx(([A("CWC")], "CWC cleared to land 28, wind 280 at 10."), ([A("CSN")], "CSN number two, extend downwind."))
     t2 = tx(([A("CWC", "sender")], "CWC cleared to land."), speaker="aircraft")
     ts = [t1, t2]
-    sc.locate(PIECES, ts, 9.0)
+    sc.set_audio_ranges(PIECES, ts, 9.0)
     assert (ts[0]["t0_s"], ts[0]["t1_s"]) == (0.0, 6.0) and (ts[1]["t0_s"], ts[1]["t1_s"]) == (6.0, 9.0)
     assert ts[0]["text"] == "CWC cleared to land 28, wind 280 at 10. CSN number two, extend downwind."
 
 
-def test_locate_a_transmission_that_spans_two_pieces():
+def test_set_audio_ranges_for_a_transmission_that_spans_two_pieces():
     pieces = [
         {"start_s": 0.0, "end_s": 3.0, "text": "one two three"},
         {"start_s": 3.0, "end_s": 7.0, "text": "four five six"},
     ]
     ts = [tx(([], "one two three four five six"))]
-    sc.locate(pieces, ts, 7.0)
+    sc.set_audio_ranges(pieces, ts, 7.0)
     assert (ts[0]["t0_s"], ts[0]["t1_s"]) == (0.0, 7.0)
 
 

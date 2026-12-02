@@ -3,7 +3,7 @@ import re
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
-from sdr_aviation import config, schema
+from sdr_aviation import config, resolve, schema
 from sdr_aviation.phonetic import norm_callsign
 from sdr_aviation.picture import Tracker
 
@@ -337,5 +337,5 @@ def test_snapped_callsign_replays_the_same(tmp_path):
 def test_lone_charlie_is_not_expanded_to_a_known_aircraft(tmp_path):
     t, _ = make(tmp_path)
     text = "צ'רלי, מותר לנחות מסלול 28"
-    out = t._resolve_aircraft({"callsign": "CXY", "role": "addressee"}, text, {"CWC": 2}, {}, [])
+    out = resolve.resolve_aircraft({"callsign": "CXY", "role": "addressee"}, text, {"CWC": 2}, {}, [])
     assert out["callsign"] is None and out["match"] == "none"

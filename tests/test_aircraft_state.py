@@ -2,7 +2,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from sdr_aviation import aircraft as ac
-from sdr_aviation import schema
+from sdr_aviation import prompt, resolve, schema
 from sdr_aviation.picture import Tracker
 from tests.test_picture import FakeAPI, make, xpdr_log
 
@@ -288,10 +288,7 @@ def test_prompt_carries_each_aircrafts_state_history_and_last_messages(tmp_path)
     t.ingest(clip(40, f"{CWC_W} base"), api)
     p = api.prompts[0]
     assert '"state": "downwind"' in p and '"state_s_ago"' in p and "downwind (" in p and f"{CWC_W} downwind" in p
-    assert (
-        "STATE" in __import__("sdr_aviation.picture", fromlist=["x"]).SYSTEM
-        and "cannot jump" in __import__("sdr_aviation.picture", fromlist=["x"]).SYSTEM
-    )
+    assert "STATE" in prompt.SYSTEM and "cannot jump" in prompt.SYSTEM
 
 
 def test_state_updates_of_documents_feed_the_checker(tmp_path):
@@ -578,8 +575,8 @@ def test_measured_ground_beats_an_impossible_airborne_state(tmp_path):
 def test_a_snapped_proposal_never_replaces_the_aircraft_own_one():
     tx = [{"messages": [{"text": f"{CWC_W} final", "aircraft": [{"callsign": "CWC", "role": "sender"}]}]}]
     own, misheard = upd(state="final"), upd(cs="CWD", state="downwind")  # CWD is one letter off CWC
-    assert [u["state"] for u in Tracker._resolve_updates([own, misheard], tx)] == ["final"]
-    assert [u["state"] for u in Tracker._resolve_updates([misheard, own], tx)] == ["final"]
+    assert [u["state"] for u in resolve.resolve_updates([own, misheard], tx)] == ["final"]
+    assert [u["state"] for u in resolve.resolve_updates([misheard, own], tx)] == ["final"]
 
 
 def test_a_bug_in_the_prompt_is_not_hidden_as_the_fallback(tmp_path, monkeypatch):
@@ -596,5 +593,5 @@ def test_times_with_different_offsets_compare_as_times(tmp_path, monkeypatch):
     t.aircraft["CWC"] = {"callsign": "CWC", "history": ["x"], "last_seen": "2026-11-30T08:00:00+02:00"}  # 06:00 UTC
     now = T0 + timedelta(seconds=60)
     monkeypatch.setattr(t, "roster", lambda ts, memory=False: ([{"callsign": "CWC", "age_s": 30}], True))
-    (ac,) = t._view(now)
+    (ac,) = t.aircraft_view(now)
     assert ac["last_seen"] == "2026-11-30T06:00:30+00:00"  # the newer transponder sighting

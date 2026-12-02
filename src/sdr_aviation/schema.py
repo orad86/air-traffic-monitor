@@ -61,7 +61,7 @@ def partition_ok(piece_texts: list[str], transmissions: list[dict]) -> bool:
     return said == [w for p in piece_texts for w in words(p)]
 
 
-def locate(pieces: list[dict], transmissions: list[dict], duration_s: float) -> None:
+def set_audio_ranges(pieces: list[dict], transmissions: list[dict], duration_s: float) -> None:
     """Set t0_s / t1_s of every transmission (offsets in the clip) from where its words fall in the pieces, and its text.
     A transmission spans from the start of the piece holding its first word to the end of the piece holding its last."""
     starts = [p["start_s"] for p in pieces]

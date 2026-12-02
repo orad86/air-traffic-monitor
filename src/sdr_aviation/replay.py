@@ -133,7 +133,7 @@ class Replay:
         stop=None,
     ):
         self.tracker, self.records, self.idle_cap_s = tracker, records, idle_cap_s
-        self.speed, self._apply_fn = float(speed), apply or tracker._apply
+        self.speed, self._apply_fn = float(speed), apply or tracker.apply
         self._sleep, self._real, self._stop = sleep, real, stop
         self._lock, self._cache = threading.RLock(), {}
         self._restart = self._next = False
@@ -226,7 +226,7 @@ class Replay:
     def _play_one(self, rec: dict) -> None:
         if rec["id"] in self._cache:
             for r in self._cache[rec["id"]]:
-                self.tracker._apply(r)
+                self.tracker.apply(r)
             return
         with self._lock:  # analysing a clip (transcription + LLM) takes real seconds: simulated time must
             self._busy = True  # stand still meanwhile, or the roster, ages and fading race ahead of the radio
