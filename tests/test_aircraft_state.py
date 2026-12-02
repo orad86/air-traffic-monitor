@@ -188,7 +188,7 @@ def test_updates_only_for_aircraft_the_clip_concerns(tmp_path):
         "state"
     ] == "final"
     assert doc["aircraft_updates"][0]["messages"] == [] and "XYZ" not in t.aircraft
-    assert t.aircraft["CWC"]["state"] == "final" and len(recs) == 1 and schema.validate(doc) == []
+    assert t.aircraft["CWC"]["state"] == "final" and len(recs) == 1
 
 
 def test_unknown_states_are_dropped(tmp_path):

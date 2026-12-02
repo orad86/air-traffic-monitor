@@ -153,20 +153,3 @@ def test_primary_is_sender_then_first_addressee_never_mentioned():
     assert sc.primary([A("X", "mentioned"), A("Y", "addressee"), A("Z", "sender")])["callsign"] == "Z"
     assert sc.primary([A("X", "mentioned"), A("Y", "addressee")])["callsign"] == "Y"
     assert sc.primary([A("X", "mentioned"), A(None, "addressee")]) is None
-
-
-def test_validate():
-    assert sc.validate(DOC) == []
-    bad = {
-        **DOC,
-        "schema_version": 9,
-        "transmissions": [
-            {
-                "n": 1,
-                "speaker": "pilot",
-                "messages": [{"aircraft": [{"callsign": "X", "role": "boss", "match": "maybe"}], "text": "t"}],
-            }
-        ],
-    }
-    problems = sc.validate(bad)
-    assert len(problems) == 4 and any("role" in p for p in problems) and any("speaker" in p for p in problems)

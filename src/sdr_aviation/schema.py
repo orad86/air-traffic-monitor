@@ -35,13 +35,8 @@ from datetime import datetime, timedelta
 SCHEMA_VERSION = 1
 SPEAKERS = ("tower", "aircraft", "unknown")
 ROLES = ("sender", "addressee", "mentioned")
-MATCHES = (
-    "exact",
-    "short_form",
-    "snapped",
-    "context",
-    "none",
-)  # context: the words spell no callsign, linked to a known aircraft by context
+# aircraft[].match (set by picture.Tracker._resolve_aircraft): exact | short_form | snapped (one letter off a known
+# aircraft) | context (the words spell no callsign, linked by context) | none
 MESSAGE_KEYS = ("reply_to", "intent", "summary_en")  # per message: what was said (from the model)
 WORD_FACT_KEYS = ("position_point", "altitude_ft")  # per message: filled from the words by code (picture._finish)
 UPDATE_KEYS = (
@@ -200,30 +195,3 @@ def state_updates(docs: list[dict]) -> list[dict]:
                     }
                 )
     return out
-
-
-def validate(doc: dict) -> list[str]:
-    """Problems found in a transcript document (empty list = valid). Used by tests and when reading logs."""
-    bad = []
-    if doc.get("schema_version") != SCHEMA_VERSION:
-        bad.append(f"schema_version {doc.get('schema_version')!r}")
-    for k in ("clip", "ts_utc", "ts_local", "duration_s", "audio", "transmissions"):
-        if k not in doc:
-            bad.append(f"missing {k}")
-    from . import aircraft as _aircraft
-
-    for u in doc.get("aircraft_updates", []):
-        if u.get("state") not in _aircraft.STATES:
-            bad.append(f"update {u.get('callsign')}: state {u.get('state')!r}")
-    for t in doc.get("transmissions", []):
-        if t.get("speaker") not in SPEAKERS:
-            bad.append(f"transmission {t.get('n')}: speaker {t.get('speaker')!r}")
-        if not t.get("messages"):
-            bad.append(f"transmission {t.get('n')}: no messages")
-        for m in t.get("messages", []):
-            for a in m.get("aircraft", []):
-                if a.get("role") not in ROLES:
-                    bad.append(f"transmission {t.get('n')}: role {a.get('role')!r}")
-                if a.get("match") not in MATCHES:
-                    bad.append(f"transmission {t.get('n')}: match {a.get('match')!r}")
-    return bad

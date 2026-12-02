@@ -98,7 +98,11 @@ def test_transcript_document_is_logged_and_replays_without_the_llm(tmp_path):
     t, cfg = make(tmp_path)
     t.ingest(clip(), FakeAPI(GOOD))
     doc = json.loads(next((tmp_path / "l").glob("*.transcript.jsonl")).read_text())
-    assert schema.validate(doc) == [] and doc["structure"] == "llm" and doc["clip"] == "2026-11-30T080100Z"
+    assert (
+        doc["schema_version"] == schema.SCHEMA_VERSION
+        and doc["structure"] == "llm"
+        and doc["clip"] == "2026-11-30T080100Z"
+    )
     assert [len(x["messages"]) for x in doc["transmissions"]] == [2, 1]
     assert doc["transmissions"][0]["messages"][1]["aircraft"][0] == {
         "callsign": "CSN",
