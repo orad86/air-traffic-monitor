@@ -104,6 +104,7 @@
   .play { width:24px; height:24px; background:none; border:1px solid var(--line2); cursor:pointer; display:grid; place-items:center; color:var(--mute); padding:0; }
   .play:hover { border-color:var(--amber); color:var(--amber); }
   .play.on { background:var(--amber); border-color:var(--amber); color:#120d00; }
+  .play svg { width:9px; height:10px; }  /* the replay-control icons, drawn smaller in the radio log */
   .msg.fresh { animation:arrive .5s ease-out; }
   @keyframes arrive { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
   @media (prefers-reduced-motion: reduce) { .msg.fresh { animation:none; } }
@@ -217,8 +218,6 @@ const ICON = {
   pause: '<svg width="11" height="12" viewBox="0 0 11 12"><path d="M1.8 1h2.6v10H1.8zM6.6 1h2.6v10H6.6z" fill="currentColor"/></svg>',
   next: '<svg width="12" height="12" viewBox="0 0 12 12"><path d="M1.2 1.2 7.6 6l-6.4 4.8Z" fill="currentColor"/><path d="M9 1.2h1.8v9.6H9z" fill="currentColor"/></svg>',
 };
-const PLAY = '<svg width="9" height="10" viewBox="0 0 9 10"><path d="M1 .8 8.2 5 1 9.2Z" fill="currentColor"/></svg>';
-const PAUSE = '<svg width="9" height="10" viewBox="0 0 9 10"><path d="M1.2 1h2.2v8H1.2zM5.6 1h2.2v8H5.6z" fill="currentColor"/></svg>';
 
 // ---------- map ----------------------------------------------------------
 const map = L.map("map", { zoomControl: false, attributionControl: true }).setView([32.1806, 34.8347], 13);
@@ -344,7 +343,7 @@ function msgRow(f) {
     <div class="t">${local(f.ts_utc)}</div>${who}
     <div><div class="he" dir="auto">${toTxt}${esc(f.text)}${low ? '<span class="unclear">UNCLEAR</span>' : ""}</div>
       ${f.summary_en && !low ? `<div class="en" title="${esc(f.summary_en)}">${esc(f.summary_en)}</div>` : ""}${chg ? `<div class="chg">${chg}</div>` : ""}</div>
-    <button class="play" title="Play recording" aria-label="Play recording" data-a="${esc(clipUrl(f))}">${PLAY}</button></div>`;
+    <button class="play" title="Play recording" aria-label="Play recording" data-a="${esc(clipUrl(f))}">${ICON.play}</button></div>`;
 }
 function renderRadio(s) {
   const box = $("msgs"), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;   // follow the newest call unless scrolled up
@@ -373,7 +372,7 @@ function select(cs) {
 
 // ---------- audio ------------------------------------------------------------
 let current = null, currentSrc = null, queue = [];
-function markPlaying() { document.querySelectorAll(".play").forEach(b => { const on = b.dataset.a === currentSrc; b.classList.toggle("on", on); b.innerHTML = on ? PAUSE : PLAY; }); }
+function markPlaying() { document.querySelectorAll(".play").forEach(b => { const on = b.dataset.a === currentSrc; b.classList.toggle("on", on); b.innerHTML = on ? ICON.pause : ICON.play; }); }
 function play(src, done) {
   if (current) { current.onended = current.onerror = current.ontimeupdate = null; current.pause(); }
   const [url, frag] = src.split("#t="), [from, to] = frag ? frag.split(",").map(Number) : [null, null];

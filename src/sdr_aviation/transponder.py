@@ -217,9 +217,20 @@ def _read(p: Path) -> list[dict]:
     return rows
 
 
-def _trend(series: list[tuple[datetime, int]], vrate) -> str | None:
-    if isinstance(vrate, (int, float)) and abs(vrate) >= 300:
+CLIMB_FPM = 300  # a vertical rate at least this big (ft/min) means climbing or descending right now
+
+
+def _climb(vrate) -> str | None:
+    """'climbing' / 'descending' from the instantaneous vertical rate, None when level or unknown."""
+    if isinstance(vrate, (int, float)) and abs(vrate) >= CLIMB_FPM:
         return "climbing" if vrate > 0 else "descending"
+    return None
+
+
+def _trend(series: list[tuple[datetime, int]], vrate) -> str | None:
+    """Altitude trend: the vertical rate if it says so, else the altitude change over the window (+-100 ft)."""
+    if climb := _climb(vrate):
+        return climb
     if len(series) >= 2:
         delta = series[-1][1] - series[0][1]
         return "climbing" if delta >= 100 else "descending" if delta <= -100 else "level"
@@ -277,9 +288,8 @@ def traffic_at(ts: datetime | str, cfg: dict, root: Path = ROOT, window_s: float
     out = []
     for h, (bt, a) in latest.items():
         v = a.get("vrate")
-        climb = ("climbing" if v > 0 else "descending") if isinstance(v, (int, float)) and abs(v) >= 300 else None
         age = int((ts - bt).total_seconds())
-        e = a | {"age_s": age, "trend": _trend(series.get(h, []), v), "status": status(a, climb)}
+        e = a | {"age_s": age, "trend": _trend(series.get(h, []), v), "status": status(a, _climb(v))}
         if age > fresh_s:  # an old sighting still says WHO is around, but no longer where it is or how high
             e |= {"status": None, "trend": None, "stale": True}
         out.append(e)
