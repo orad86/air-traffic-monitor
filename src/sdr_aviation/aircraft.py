@@ -321,6 +321,13 @@ def behind(leg: str, state: str) -> str | None:
 
 
 CIRCUIT = ("crosswind", "downwind", "base", "final")
+LANDED = ("rollout", "taxiing", "parked", "unknown")  # the aircraft ahead in a landing sequence is down
+
+
+def landed(state: str | None) -> bool:
+    """Has the aircraft ahead in a landing sequence landed (or is it no longer known)? `state` is its state NOW
+    (projected). One rule for the map (view.sequence) and the prompt (prompt.sequence_view)."""
+    return state is None or state in LANDED
 
 
 def rank(state: str | None, frac: float | None) -> float | None:
@@ -366,16 +373,6 @@ def sequence_number(clearance: str | None) -> int | None:
     w = match.group(1)
     n = int(w) if w.isdigit() else _SEQ_WORDS.get(w)
     return n if n and 1 <= n <= 6 else None
-
-
-_SIDE_WORDS = {"right": r"ימין|ימני|right", "left": r"שמאל|left"}
-
-
-def side_said(side: str | None, texts: list[str]) -> bool:
-    """Was the circuit side actually said? The model fills circuit_side by itself and flipped CSN's downwind to the
-    wrong side of the runway (2026-12-01); LLHZ circuits are north unless someone says otherwise."""
-    pat = _SIDE_WORDS.get((side or "").lower())
-    return bool(pat) and any(re.search(pat, (t or "").lower()) for t in texts)
 
 
 def check_updates(updates: list[dict], stale_s: float = STALE_S) -> list[dict]:

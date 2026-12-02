@@ -66,7 +66,7 @@ Extend each whip element to about 58–61 cm (quarter wave at 122 MHz), vertical
 
 ## Air picture and dashboard
 
-`run` sends every transcript, one at a time and in order, to an LLM (`EXTRACT_MODEL`, default `gpt-5.4-mini`) together with its **session memory**: the current state (active aircraft with phase/position/altitude/route, runway in use, wind, QNH, recent airport operations) and the last 12 transmissions. That is how it tells which call belongs to which aircraft, who a reply is for, and which runway is active. Aircraft not heard for 30 minutes drop out of the prompt; everything stays in the logs. Each analysed clip is appended to `data/log/YYYY-MM-DD.transcript.jsonl` (schema below), and the state is rebuilt from those files on restart (no LLM needed). Logs from before the transcript schema (`*.picture.jsonl`, one flat record per clip) are no longer read: they are kept in `data/log/legacy/`; rebuild those days with `replay --fresh` or `analyze-log`.
+`run` sends every transcript, one at a time and in order, to an LLM (`EXTRACT_MODEL`, default `gpt-5.4`) together with its **session memory**: the current state (active aircraft with their state, transponder facts, point and route, runway in use, wind, QNH, recent airport operations) and the last 12 transmissions. That is how it tells which call belongs to which aircraft, who a reply is for, and which runway is active. Aircraft not heard for 30 minutes drop out of the prompt; everything stays in the logs. Each analysed clip is appended to `data/log/YYYY-MM-DD.transcript.jsonl` (schema below), and the state is rebuilt from those files on restart (no LLM needed). Logs from before the transcript schema (`*.picture.jsonl`, one flat record per clip) are no longer read: they are kept in `data/log/legacy/`; rebuild those days with `replay --fresh` or `analyze-log`.
 
 The dashboard has a map (runway, reporting points, aircraft markers that fade after 5 min and disappear after 15), an **Aircraft** tab (a card and conversation thread per aircraft), a **Tower** tab (runway in use, wind, QNH, airport operations, tower calls) and **All transmissions**; every line has a play button. Positions come from what is *said* (circuit leg, runway, reporting point), so they are approximate: see [docs/llhz-reference.md](docs/llhz-reference.md) for the chart data used and `[airport]` in config.toml for the geometry.
 
@@ -117,7 +117,7 @@ Each aircraft is an object with a **state** (`parked`, `taxiing`, `holding`, `li
 - **An impossible proposal is accepted with low confidence and flagged** (`UNCERTAIN` tag, dashed ring), never silently applied and never silently dropped.
 - **Between messages the transponder moves the displayed state on** (said "holding", now airborne and climbing: shown as climbing, low confidence).
 - **Position:** the representative point of the state's zone (or the reporting point that was said) with a ring that grows with the time since evidence; ADS-B is exact.
-- **Measure:** `uv run sdr-aviation state-check [--day D]` replays the stored documents and lists the impossible transitions. On 91 real clips (09:23-09:55 UTC, `gpt-5.4-mini`): 89 passed the word check (2 fell back), 51 state proposals gave 46 state changes, 43 possible and 3 impossible (6.5%; the old per-message facts had 22% impossible changes over a whole day, so the figures are not exactly comparable). The 3 are flagged low-confidence (for example CSN `final -> downwind` in 57 s) instead of being applied silently. The model proposes `unknown` fairly often (9 of 46) when it cannot decide.
+- **Measure:** `uv run sdr-aviation state-check [--day D]` replays the stored documents and lists the impossible transitions. On 91 real clips (09:23-09:55 UTC, `gpt-5.4-mini`, before 0.0.28): 89 passed the word check (2 fell back), 51 state proposals gave 46 state changes, 43 possible and 3 impossible (6.5%; the old per-message facts had 22% impossible changes over a whole day, so the figures are not exactly comparable). The 3 are flagged low-confidence (for example CSN `final -> downwind` in 57 s) instead of being applied silently. The model proposes `unknown` fairly often (9 of 46) when it cannot decide.
 - **States age on the map** (`aircraft.project`): pilots report only some legs, so an aircraft nobody hears moves on along its expected path (crosswind -> downwind -> base -> final -> landing -> rollout -> taxiing, takeoff -> climbing) and becomes `unknown` (no position, listed in "no position") after `STALE_S` without evidence; shown with low confidence. Before, CDK stayed on final for 9 minutes after "cleared to land". A low-confidence update that only repeats the current state does not reset its age, and a transponder sighting older than the call does not override it. The prompt gets `probably_now` per aircraft.
 - **State and map position agree** (issue #43):
   - **Moving along a leg.** An aircraft on a circuit leg moves along it on the map (dead reckoning over the leg's usual duration), then turns onto the next leg, instead of standing on one point until the next call (CSN looked frozen on downwind). A spoken reporting point is not moved.
@@ -134,7 +134,19 @@ Each aircraft is an object with a **state** (`parked`, `taxiing`, `holding`, `li
     | circuit side invented | 13 | **0** | 0 |
     | clearance does not fit the state | 2 | **2** | 9 |
 
-    gpt-5.4 is the best of the three for the air picture, at about 3 cents per clip (about 6k tokens). Set it with `EXTRACT_MODEL=gpt-5.4`.
+    gpt-5.4 is the best of the three for the air picture, at about 3 cents per clip (about 6k tokens), and is the default since 0.0.28 (`EXTRACT_MODEL` overrides it).
+  - **Prompt rules instead of code** (0.0.28, issue #56; same 91 clips, gpt-5.4): the analysis prompt was rewritten in titled sections with the airport facts from `config.toml`, and two rules moved from code into it (a circuit side only when "left"/"right" is said; a descent in the circuit keeps the leg). Old prompt with the code corrections vs new prompt without them:
+
+    | | old prompt + corrections | new prompt, no corrections |
+    |---|---|---|
+    | impossible transitions (`state-check` / as applied) | 4 / 3 | **3 / 2** |
+    | circuit sides proposed (not said, wrong for the runway) | 44 (43 not said) | **3 (all said, 0 wrong unsaid)** |
+    | descent-on-a-leg correction needed | 0 | **0** |
+    | "number N, traffic ahead on <leg>" read as the aircraft's own leg | 0 | 2 |
+    | clearance does not fit the state | 7 | 6 |
+    | word-check fallbacks | 0 | 0 |
+
+    So the side and descent corrections were deleted, and the sequencing correction (`aircraft.sequenced_behind` / `behind`) stays: gpt-5.4 still put CDK on final behind traffic on base, and DAV on base behind traffic at the end of downwind.
 
 ### Every call of a clip is transcribed (Dec 2026)
 

@@ -1,7 +1,7 @@
 import json
 from datetime import UTC
 
-from sdr_aviation import picture, pipeline, prompt, replay, schema
+from sdr_aviation import config, picture, pipeline, prompt, replay, schema
 from sdr_aviation.picture import Tracker
 from tests.test_picture import BASE, CFG, FakeAPI, make, row, xpdr_log
 
@@ -352,7 +352,7 @@ def test_llm_schema_is_valid_for_strict_structured_outputs():
 
 
 def test_prompt_describes_transmissions_messages_and_the_verbatim_rule():
-    s = prompt.SYSTEM
+    s = prompt.system(config.load())
     assert (
         "TRANSMISSIONS" in s and "MESSAGES" in s and "VERBATIM" in s and "CWC cleared to land 28, CSN number two" in s
     )
