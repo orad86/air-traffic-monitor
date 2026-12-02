@@ -65,7 +65,7 @@ def test_state_age_counts_from_the_last_evidence_not_the_first(tmp_path):
     t, _ = make(tmp_path)
     feed(t, 0, f"{CWC_W} holding", [upd(state="holding")])
     feed(t, 200, f"{CWC_W} holding", [upd(state="holding")])
-    feed(t, 330, f"{CWC_W} downwind", [upd(state="downwind")])                       # 130 s since the last holding: not possible
+    feed(t, 260, f"{CWC_W} downwind", [upd(state="downwind")])                       # 60 s since the last holding: not possible
     assert t.aircraft["CWC"]["state_conf"] == "low"
 
 
@@ -144,7 +144,7 @@ def test_a_spoken_reporting_point_beats_the_zone_of_the_state(tmp_path):
 
 def test_a_state_without_a_zone_keeps_the_last_position(tmp_path):
     t, _ = make(tmp_path)
-    feed(t, 0, f"{CWC_W} downwind", [upd(state="downwind")])
+    feed(t, 0, f"{CWC_W} outbound", [upd(state="outbound")])
     where = (t.aircraft["CWC"]["lat"], t.aircraft["CWC"]["lon"])
     feed(t, 70, f"{CWC_W} level 1200", [upd(state="level", altitude_ft=1200)])        # level has no zone of its own
     a = t.aircraft["CWC"]
@@ -254,6 +254,139 @@ def test_heard_once_without_transponder_is_listed_not_drawn_and_fades(tmp_path):
     assert "lat" not in a and a["state_conf"] == "low"                       # maybe a mis-hearing: listed, not on the map
     feed(t, 20, f"{CWC_W} downwind", [upd(state="downwind")])
     assert "lat" in next(a for a in t.snapshot()["aircraft"] if a["callsign"] == "CWC")      # heard twice: drawn
-    feed(t, 40, f"{CWC_W} level", [upd(state="level")])
+    feed(t, 40, f"{CWC_W} leaving", [upd(state="outbound")])
     t.clock = lambda: T0 + timedelta(seconds=40 + 310)
     assert "CWC" not in [a["callsign"] for a in t.snapshot()["aircraft"]]    # unknown, never seen, 5 min silent: off the list
+
+
+def test_a_clearance_ends_when_the_state_moves_past_it(tmp_path):
+    """CDJ reported base with "cleared takeoff" still on its card; CSN kept "number two" (2026-12-01). The model also copies
+    the old clearance from the prompt: one that does not fit the new state is dropped."""
+    t, _ = make(tmp_path)
+    feed(t, 0, f"{CWC_W} cleared takeoff", [upd(state="taking_off", clearance="cleared takeoff", runway="28")])
+    assert t.aircraft["CWC"]["clearance"] == "cleared takeoff"
+    feed(t, 104, f"{CWC_W} downwind", [upd(state="downwind", clearance="cleared takeoff")])     # copied by the model
+    a = t.aircraft["CWC"]
+    assert a["state"] == "downwind" and a["state_conf"] == "high" and a["flags"] == [] and "clearance" not in a   # 104 s: possible
+    feed(t, 120, f"{CWC_W} number two", [upd(state="downwind", clearance="number two")])
+    feed(t, 170, f"{CWC_W} base", [upd(state="base")])
+    assert t.aircraft["CWC"]["clearance"] == "number two"                       # a sequence holds through the circuit
+    feed(t, 190, f"{CWC_W} cleared to land", [upd(state="final", clearance="cleared to land 28")])
+    assert t.aircraft["CWC"]["clearance"] == "cleared to land 28"
+    t.clock = lambda: T0 + timedelta(seconds=190 + 100)                          # projected: landed, rolling out
+    a = t.snapshot()["aircraft"][0]
+    assert a["phase"] == "rollout" and "clearance" not in a
+
+
+def test_an_aircraft_moves_along_its_leg_instead_of_standing_on_one_point(tmp_path):
+    """CSN stood on the same downwind point for minutes (2026-12-01): the drawn position now follows the circuit."""
+    t, _ = make(tmp_path)
+    feed(t, 0, f"{CWC_W} downwind", [upd(state="downwind", runway="28")])
+    corner = t.ap.locate("base", "28", None, None, 0.0)                         # where downwind ends and base starts
+
+    def at(s):
+        t.clock = lambda: T0 + timedelta(seconds=s)
+        return t.snapshot()["aircraft"][0]
+
+    dist = lambda a: ((a["lat"] - corner[0]) ** 2 + (a["lon"] - corner[1]) ** 2) ** 0.5
+    a5, a60, a110 = at(5), at(60), at(110)
+    assert a5["phase"] == a60["phase"] == a110["phase"] == "downwind"
+    assert dist(a5) > dist(a60) > dist(a110) > 0                                 # flying towards the base turn
+    assert a110["pos_unc_m"] < 1500                                              # dead reckoning: about 1 km, not 5 km
+    a140 = at(140)
+    assert a140["phase"] == "base" and a140["state_projected"] == "base"
+    assert t.aircraft["CWC"]["lat"] == t.ap.locate("downwind", "28", None, None, 0.0)[0]     # the stored anchor is untouched
+
+
+def test_a_reported_point_is_not_moved_along_the_leg(tmp_path):
+    t, _ = make(tmp_path)
+    feed(t, 0, f"{CWC_W} downwind over Bazra", [upd(state="downwind", position_point="BAZRA")])
+    pt = (t.aircraft["CWC"]["lat"], t.aircraft["CWC"]["lon"])
+    t.clock = lambda: T0 + timedelta(seconds=60)
+    a = t.snapshot()["aircraft"][0]
+    assert (a["lat"], a["lon"]) == pt
+
+
+def test_number_two_behind_traffic_on_final_is_not_on_final(tmp_path):
+    """"CSN, number two, traffic ahead of you on final": the model said CSN final (2026-12-01); it is one leg behind."""
+    t, _ = make(tmp_path)
+    text = "Charlie Whiskey Charlie, מספר שתיים, לפניך בפיינל"
+    feed(t, 0, text, [upd(state="final", clearance="number two")], speaker="tower", role="addressee")
+    a = t.aircraft["CWC"]
+    assert a["state"] == "base" and a["clearance"] == "number two" and "sequenced behind traffic on final" in a["state_reason"]
+    feed(t, 100, f"{CWC_W} final", [upd(state="final")])                           # its own report later still counts
+    assert t.aircraft["CWC"]["state"] == "final"
+
+
+def test_descending_in_the_circuit_stays_on_its_leg(tmp_path):
+    """"CSN, continue approach" came back as descending and was drawn 4 nm out on the extended final for 4 minutes."""
+    t, _ = make(tmp_path)
+    feed(t, 0, f"{CWC_W} downwind", [upd(state="downwind", runway="28")])
+    feed(t, 60, f"{CWC_W} continue approach", [upd(state="descending", clearance="continue approach")], speaker="tower", role="addressee")
+    a = t.aircraft["CWC"]
+    assert a["state"] == "downwind" and a["zone"] == "downwind" and "still downwind" in a["state_reason"]
+    feed(t, 200, f"{CWC_W} continue approach", [upd(state="descending")], speaker="tower", role="addressee")
+    assert t.aircraft["CWC"]["state"] == "base"                                  # 140 s later it has turned base meanwhile
+    feed(t, 600, f"{CWC_W} descending", [upd(state="descending")])               # stale: an ordinary descent
+    assert t.aircraft["CWC"]["state"] == "descending"
+
+
+def test_a_repeated_leg_report_does_not_restart_the_leg(tmp_path):
+    t, _ = make(tmp_path)
+    feed(t, 0, f"{CWC_W} final", [upd(state="final", runway="28")])
+    feed(t, 30, f"{CWC_W} final", [upd(state="final")])
+    t.clock = lambda: T0 + timedelta(seconds=35)
+    a = t.snapshot()["aircraft"][0]
+    assert a["lat"] != t.ap.locate("final", "28", None, None, 0.0)[0]             # still moving along final, not back at its start
+    assert t.aircraft["CWC"]["leg_ts"] == clip(0, "")["ts_utc"]
+
+
+def test_the_circuit_side_is_kept_only_when_it_was_said(tmp_path):
+    """The model set CSN's circuit side by itself and drew its downwind south of the runway (LLHZ circuits are north)."""
+    t, _ = make(tmp_path)
+    feed(t, 0, f"{CWC_W} downwind", [upd(state="downwind", runway="28", circuit_side="left")])
+    assert "circuit_side" not in t.aircraft["CWC"]
+    feed(t, 300, f"{CWC_W} right downwind", [upd(state="downwind", runway="28", circuit_side="right")])
+    assert t.aircraft["CWC"]["circuit_side"] == "right"
+
+
+def two(t, at, text, updates):
+    """A tower clip addressing CWC and CSN."""
+    msgs = [{"aircraft": [{"callsign": u["callsign"], "role": "addressee", "heard": None}], "text": tx, "reply_to": None, "intent": "x",
+             "summary_en": "s"} for tx, u in zip(text, updates)]
+    ans = {"transmissions": [{"speaker": "tower", "confidence": "high", "airport": {}, "messages": msgs}], "aircraft_updates": updates}
+    return t.ingest(clip(at, " ".join(text)), FakeAPI(ans))
+
+
+def test_number_two_follows_the_aircraft_ahead_and_moves_up_when_it_lands(tmp_path):
+    """The user: when the traffic ahead lands, number two becomes number one. CSN kept "number two" for 5 minutes after CGB,
+    the aircraft ahead, had landed (2026-12-01)."""
+    t, _ = make(tmp_path)
+    feed(t, 0, f"{CWC_W} final", [upd(state="final", runway="28")])
+    two(t, 5, ["Charlie Sierra November, number two, traffic ahead on downwind end", "Charlie Whiskey Charlie, cleared to land"],
+        [upd(cs="CSN", state="downwind", messages=(1,), clearance="number two", runway="28"),
+         upd(cs="CWC", state="final", messages=(2,), clearance="cleared to land 28")])
+    assert t.aircraft["CSN"]["seq"] == 2 and t.aircraft["CSN"]["follows"] == "CWC"
+    t.clock = lambda: T0 + timedelta(seconds=20)
+    csn = next(a for a in t.snapshot()["aircraft"] if a["callsign"] == "CSN")
+    assert csn["sequence"] == "number 2 behind CWC" and "clearance" not in csn
+    t.clock = lambda: T0 + timedelta(seconds=100)                                # CWC has landed (projected rollout)
+    csn = next(a for a in t.snapshot()["aircraft"] if a["callsign"] == "CSN")
+    assert csn["sequence"] == "number 1"
+    api = FakeAPI(answer(f"{CWC_W} x", [upd(state="taxiing")]))
+    t.ingest(clip(100, f"{CWC_W} x"), api)
+    assert "CWC, which was ahead, has landed" in api.prompts[0] or "number 1" in api.prompts[0]
+
+
+def test_a_follower_is_never_pulled_behind_its_own_report(tmp_path):
+    """CSN followed DAV; DAV re-joined at downwind and dragged CSN back to crosswind (2026-12-01)."""
+    t, _ = make(tmp_path)
+    feed(t, 0, f"{CWC_W} base", [upd(state="base", runway="28")])
+    two(t, 10, ["Charlie Sierra November, number two", "Charlie Whiskey Charlie"],
+        [upd(cs="CSN", state="downwind", messages=(1,), clearance="number two", runway="28"),
+         upd(cs="CWC", state="base", confidence="low", messages=(2,), runway="28")])
+    assert t.aircraft["CSN"]["follows"] == "CWC"
+    feed(t, 300, f"{CWC_W} crosswind", [upd(state="crosswind", runway="28")])     # CWC turns up behind (a mis-link)
+    t.clock = lambda: T0 + timedelta(seconds=301)
+    csn = next(a for a in t.snapshot()["aircraft"] if a["callsign"] == "CSN")
+    assert csn["phase"] != "crosswind" and "behind" not in (csn.get("sequence") or "")

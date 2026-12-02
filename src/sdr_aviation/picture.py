@@ -179,10 +179,17 @@ landing); status airborne an airborne one. Altitude and trend tell climbing, lev
   - A message says what the aircraft does or is told to do ("cleared for takeoff": it is lined_up or taking_off; "report downwind": it is \
 joining the circuit). If that cannot be true for this aircraft given its state, the callsign was probably misheard: attribute the message \
 to the aircraft it fits, or keep the current state and set confidence "low".
+  - Where the aircraft IS versus where it goes or where its traffic is. "number two, traffic ahead of you on final" ("מספר שתיים, לפניך \
+בפיינל"): the TRAFFIC is on final; this aircraft is behind it, on downwind or base, never on final. "number two behind traffic on base": it \
+is on downwind. "report downwind/base/final", "join downwind", "to base 28", "descend to 1200 for base", "make left circuit": instructions or \
+intentions, the aircraft is NOT there yet (still on the leg before, climbing, or inbound). Only a pilot report ("downwind", "on base", \
+"final 28") or a tower statement about the aircraft itself ("you are on final") places it on that leg. "extend downwind": downwind. \
+"cleared to land" / "continue approach" without a leg: keep its current leg, or the next one if it was told to report it.
   - confidence: "high" when the words and the transponder agree, "medium" when only the words say it, "low" when they conflict or it is a \
 guess. reason: one short sentence. messages: the numbers (1 = the first message of the clip, counting in order over all transmissions) of the \
 messages that are your evidence. callsign: exactly as in the aircraft list of those messages.
-  - runway (10 or 28; the old numbers 11/29 mean 10/28), clearance ("cleared to land 28", "hold short", "number two", ...), altitude_ft (feet; a \
+  - runway (10 or 28; the old numbers 11/29 mean 10/28), clearance (only one given or read back IN THIS CLIP: "cleared to land 28", "hold \
+short", "number two", ...; never copy the clearance shown in ACTIVE AIRCRAFT), altitude_ft (feet; a \
 pilot may say "one thousand"), position_point (the reporting point code the aircraft is at, over, abeam or reports), distance_nm, \
 circuit_side, origin, destination, aircraft_type, position_note: only what the messages say about THIS aircraft; null otherwise.
 Answer only with the JSON object."""
@@ -327,11 +334,17 @@ class Tracker:
                 targets = [(cs, rec.get("xpdr"))]
             for c, x in targets:
                 self._update_aircraft(c, rec, x, ts, rid)
+            changes = []
             for u in rec.get("updates") or []:                  # state proposals (rows from before aircraft states have none)
                 if (c := norm_callsign(u.get("callsign"))):
                     self._apply_state(c, u, rec, ts, rid)
+                    ac = self.aircraft[c]
+                    changes.append({"callsign": c, "state": ac["state"], "confidence": ac["state_conf"], "flag": (ac.get("flags") or [None])[0]})
 
-            self.feed.append(self._feed_entry(rec, cs))
+            entry = self._feed_entry(rec, cs)
+            if changes:
+                entry["states"] = changes                       # the state change this message caused: shown under it in the radio log
+            self.feed.append(entry)
             self.version += 1
 
     def _apply_state(self, cs: str, u: dict, rec: dict, ts: str, rid: str | None) -> None:
@@ -344,6 +357,13 @@ class Tracker:
         status = (x or {}).get("status") or (transponder.status(x) if x else None)
         prev, prev_ts = ac.get("state"), ac.get("state_ts")
         age = (_parse(ts) - _parse(prev_ts)).total_seconds() if prev_ts else None
+        if state in ("descending", "level") and prev in acft.CIRCUIT and age is not None and age < acft.STALE_S:
+            kept, _ = acft.project(prev, age)
+            if kept in acft.CIRCUIT:
+                # "continue approach" came back as descending, drawn 4 nm out on the extended final (CSN, 2026-12-01):
+                # a descent in the circuit is a height change, the aircraft is still on its leg
+                u = {**u, "state": kept, "reason": f"{state} in the circuit: still {kept}; {u.get('reason') or ''}"}
+                state = kept
         ok, why = acft.validate(prev, age, state, status)
         conf = u.get("confidence") or "medium"
         if not ok:
@@ -351,6 +371,8 @@ class Tracker:
         ac["flags"] = [why] if why else []
         if not (state == prev and conf == "low" and prev_ts):     # a vague "still final" is no new evidence: the state keeps aging
             ac["state_ts"] = ts
+        if state != prev or not ac.get("leg_ts"):
+            ac["leg_ts"] = ts                                       # when it entered this leg: a repeat does not restart the leg
         ac["state"], ac["state_conf"], ac["state_reason"] = state, conf, u.get("reason")
         ac["transitions"] = (ac.get("transitions", []) + [{"ts": ts, "from": prev, "to": state, "confidence": conf, "valid": ok,
                                                             "why": why, "evidence": rec["id"]}])[-30:]
@@ -359,7 +381,22 @@ class Tracker:
         if zone is None:
             ac.pop("zone")
         ac["on_ground"] = state in acft.GROUND_ONLY or state == "taking_off"
-        for k_src, k_dst in (("clearance", "clearance"), ("origin", "origin"), ("destination", "destination"),
+        # a clearance lives while it fits the state (takeoff: until airborne; landing: until rollout; "number two": until it
+        # lands), a new one replaces it; the model often copies the old one from the prompt, so it is checked as well
+        new_clr = u.get("clearance")
+        if new_clr and acft.clearance_fits(new_clr, state):
+            ac["clearance"] = new_clr
+        elif not acft.clearance_fits(ac.get("clearance"), state):
+            ac.pop("clearance", None)
+        n = acft.sequence_number(new_clr) if new_clr and acft.clearance_fits(new_clr, state) else None
+        if n:                                  # "number two": its place in the landing sequence and the aircraft it follows
+            ahead = self._ahead(cs, _parse(ts))
+            ac["seq"], ac["seq_ts"] = n, ts
+            ac["follows"] = (ahead[n - 2] if len(ahead) >= n - 1 else None) if n > 1 else None   # unknown aircraft ahead: no link
+        elif not acft.clearance_fits("number", state):
+            for k in ("seq", "seq_ts", "follows"):
+                ac.pop(k, None)                # it landed or left the circuit: no longer in the sequence
+        for k_src, k_dst in (("origin", "origin"), ("destination", "destination"),
                              ("aircraft_type", "aircraft_type"), ("position_note", "position_note"), ("circuit_side", "circuit_side")):
             if u.get(k_src) is not None:
                 ac[k_dst] = u[k_src]
@@ -373,7 +410,9 @@ class Tracker:
             ac["lat"], ac["lon"], ac["pos_ts"], ac["position_label"] = pt["lat"], pt["lon"], ts, pt["en"]
             ac["point"] = u.get("position_point") or rec.get("position_point")
         elif zone:
-            pos = self.ap.locate(zone, ac.get("runway") or self.airport["runway_in_use"], ac.get("circuit_side"), u.get("distance_nm"))
+            ac.pop("point", None)
+            pos = self.ap.locate(zone, ac.get("runway") or self.airport["runway_in_use"], ac.get("circuit_side"), u.get("distance_nm"),
+                                 0.0 if zone in ("crosswind", "downwind", "base", "final") and not u.get("distance_nm") else None)
             if pos:
                 ac["lat"], ac["lon"], ac["pos_ts"] = pos[0], pos[1], ts
                 ac.pop("position_label", None)
@@ -441,9 +480,20 @@ class Tracker:
         projected, _ = acft.project(ac["state"], age)
         view = {"state": ac["state"], "state_s_ago": int(age), "probably_now": projected if projected != ac["state"] else None,
                 "state_confidence": ac.get("state_conf"), "clearance": ac.get("clearance"), "runway": ac.get("runway"),
+                "sequence": self._sequence_view(ac, now),
                 "last_states": [f'{t["to"]} ({int((now - _parse(t["ts"])).total_seconds())} s ago)' for t in ac.get("transitions", [])[-3:]],
                 "last_messages": [f'{f["speaker"]}: {f["text"][:70]}' for f in recent]}
         return {k: v for k, v in view.items() if v is not None and v != []}
+
+    def _sequence_view(self, ac: dict, now: datetime) -> str | None:
+        if not ac.get("seq"):
+            return None
+        lead = self.aircraft.get(ac.get("follows") or "")
+        if lead is None:
+            return f"number {ac['seq']}"
+        if self._rank(lead, now) is not None:
+            return f"number {ac['seq']} behind {lead['callsign']}"
+        return f"number {max(1, ac['seq'] - 1)} ({lead['callsign']}, which was ahead, has landed)"
 
     def _active_entry(self, r: dict, now: datetime) -> dict:
         """One roster aircraft for the prompt: transponder facts, plus its state and what was said on the radio if it was heard."""
@@ -606,7 +656,8 @@ class Tracker:
         (one letter off) or dropped. One update per aircraft, the last one wins."""
         concerned = {a["callsign"] for t in transmissions for m in t["messages"] for a in m["aircraft"]
                      if a["callsign"] and a["role"] in ("sender", "addressee")}
-        n_msgs = sum(len(t["messages"]) for t in transmissions)
+        msgs = [m for t in transmissions for m in t["messages"]]
+        n_msgs = len(msgs)
         out: dict[str, dict] = {}
         for u in raw:
             cs = norm_callsign(u.get("callsign"))
@@ -614,7 +665,15 @@ class Tracker:
                 cs = phonetic.closest(cs, list(concerned)) if cs else None
             if not cs or u.get("state") not in acft.STATES:
                 continue
-            out[cs] = {**u, "callsign": cs, "messages": [k for k in u.get("messages") or [] if 1 <= k <= n_msgs]}
+            u = {**u, "callsign": cs, "messages": [k for k in u.get("messages") or [] if 1 <= k <= n_msgs]}
+            texts = [msgs[k - 1]["text"] for k in u["messages"]] or [m["text"] for m in msgs if any(a["callsign"] == cs for a in m["aircraft"])]
+            ahead = next((leg for tx in texts if (leg := acft.sequenced_behind(tx))), None)
+            if ahead and (fix := acft.behind(ahead, u["state"])):
+                # "number two, traffic ahead of you on final": the traffic is on final, this aircraft one leg behind it
+                u = {**u, "state": fix, "reason": f"sequenced behind traffic on {ahead} (model said {u['state']}); {u.get('reason') or ''}"}
+            if u.get("circuit_side") and not acft.side_said(u["circuit_side"], texts):
+                u = {**u, "circuit_side": None}                     # not said: the airport's default side
+            out[cs] = u
         return list(out.values())
 
     @staticmethod
@@ -699,24 +758,91 @@ class Tracker:
                     and (now - _parse(radio)).total_seconds() >= acft.STALE_S):
                 continue                     # never seen by the transponder and nothing heard for STALE_S: off the list
             shown.append(ac)
+        self._sequence(shown)
+        for ac in shown:
+            ac.pop("_rank", None)
         return sorted(shown, key=lambda a: a["last_seen"], reverse=True)
 
+    @staticmethod
+    def _leg(ac: dict, now: datetime) -> tuple[str | None, float | None]:
+        """(state now, progress along its leg) from the stored state: a confirmed leg keeps moving from when the aircraft
+        entered it (leg_ts), so a repeated "final" does not put it back at the start of final."""
+        age = (now - _parse(ac["state_ts"])).total_seconds()
+        st, frac = acft.leg_progress(ac["state"], age)
+        if st == ac["state"] and frac is not None and ac.get("leg_ts"):
+            in_leg = (_parse(ac["state_ts"]) - _parse(ac["leg_ts"])).total_seconds() + age
+            frac = min(0.95, max(frac, in_leg / acft.LEG_S[st]))
+        return st, frac
+
+    def _rank(self, ac: dict, now: datetime) -> float | None:
+        if not (ac.get("state") and ac.get("state_ts")) or (now - _parse(ac["state_ts"])).total_seconds() >= acft.STALE_S:
+            return None
+        return acft.rank(*self._leg(ac, now))
+
+    def _ahead(self, cs: str, now: datetime) -> list[str]:
+        """The other aircraft in the circuit now, nearest to landing first: "number N" means the first N-1 of them land
+        before cs, wherever the words put cs itself (they may put it too far along)."""
+        out = [(r, c) for c, a in self.aircraft.items() if c != cs and (r := self._rank(a, now)) is not None]
+        return [c for _, c in sorted(out, reverse=True)]
+
+    def _sequence(self, shown: list[dict]) -> None:
+        """The landing sequence on the map: an aircraft told "number two" follows the aircraft ahead of it. While that one is
+        still in the circuit the follower is drawn behind it (it cannot overtake on the map); once it has landed the
+        follower moves up: number two becomes number one."""
+        by = {a["callsign"]: a for a in shown}
+        for a in sorted(shown, key=lambda a: a.get("_rank") if a.get("_rank") is not None else -1, reverse=True):
+            n = a.get("seq")
+            if not n:
+                continue
+            if not acft.clearance_fits("number", a.get("phase")):
+                continue
+            lead = by.get(a.get("follows") or "")
+            landed = a.get("follows") and (lead is None or lead.get("phase") in ("rollout", "taxiing", "parked", "unknown", None))
+            floor = acft.rank(a.get("state"), 0.0)                  # where its own last report put it: never drawn behind that
+            if lead is not None and lead.get("_rank") is not None and floor is not None and lead["_rank"] <= floor:
+                lead = None                                         # the aircraft it "follows" is behind it: a wrong link
+            if landed:
+                n = max(1, n - 1)                                   # the aircraft ahead has landed: one place up
+            a["sequence"] = f"number {n}" + (f" behind {lead['callsign']}" if lead is not None and not landed else "")
+            if acft.sequence_number(a.get("clearance")):
+                a.pop("clearance")                                  # the sequence line replaces a stale "number two"
+            mine = a.get("_rank")
+            if lead is not None and not landed and lead.get("_rank") is not None and mine is not None and mine > lead["_rank"] - 0.5:
+                to = max(lead["_rank"] - 0.5, floor if floor is not None else 0.0)
+                leg, frac = acft.from_rank(to)                      # keep it behind the aircraft it follows
+                pos = self.ap.locate(acft.STATE_ZONE[leg], a.get("runway") or self.airport["runway_in_use"], a.get("circuit_side"), None, frac)
+                a["phase"], a["state_projected"], a["state_conf"], a["_rank"] = leg, leg, "low", to
+                a["flags"] = [*a.get("flags", []), f"behind {lead['callsign']}"]
+                if pos:
+                    a["zone"], a["lat"], a["lon"] = acft.STATE_ZONE[leg], pos[0], pos[1]
+
     def _project(self, ac: dict, now: datetime) -> None:
-        """Show the state the aircraft is most likely in now (see aircraft.project), with low confidence."""
+        """Show the state the aircraft is most likely in now (see aircraft.project), with low confidence, and where on that
+        state's leg it probably is: an aircraft on downwind moves along downwind over the time a downwind takes, then turns
+        base, instead of standing on one point until the next message."""
         if not (ac.get("state") and ac.get("state_ts")):
             return
-        shown, why = acft.project(ac["state"], (now - _parse(ac["state_ts"])).total_seconds())
-        if not why:
-            return
-        ac["state_projected"], ac["phase"], ac["state_conf"] = shown, shown, "low"
-        ac["flags"] = [*ac.get("flags", []), why]
-        for k in ("point", "position_label"):
-            ac.pop(k, None)
+        age = (now - _parse(ac["state_ts"])).total_seconds()
+        shown, why = acft.project(ac["state"], age)
+        if why:
+            ac["state_projected"], ac["phase"], ac["state_conf"] = shown, shown, "low"
+            ac["flags"] = [*ac.get("flags", []), why]
+            for k in ("point", "position_label"):
+                ac.pop(k, None)
+            if not acft.clearance_fits(ac.get("clearance"), shown):
+                ac.pop("clearance", None)
+        if ac.get("point") or (not why and ac.get("pos_src") == "adsb"):
+            return                                                         # a reported point, or a measured position
+        _, frac = self._leg(ac, now) if shown != "unknown" else (None, None)
+        ac["_rank"] = acft.rank(shown, frac) if age < acft.STALE_S else None
         zone = acft.STATE_ZONE.get(shown)
-        pos = self.ap.locate(zone, ac.get("runway") or self.airport["runway_in_use"], ac.get("circuit_side")) if zone else None
+        if frac is None and not why:
+            return                                                         # not a leg (parked, holding, level): stays where it was put
+        pos = self.ap.locate(zone, ac.get("runway") or self.airport["runway_in_use"], ac.get("circuit_side"), None, frac) if zone else None
         if pos:
             ac["zone"], ac["lat"], ac["lon"] = zone, pos[0], pos[1]
-            ac["pos_ts"] = (now - timedelta(seconds=15)).isoformat()       # a fresh guess along the expected path: ~1 km ring
+            # dead reckoning along the expected path: the ring stays about 1 km instead of growing with the age of the words
+            ac["pos_ts"] = max(_parse(ac["state_ts"]), now - timedelta(seconds=15)).isoformat()
             ac["on_ground"] = shown in acft.GROUND_ONLY
         else:                                                              # unknown: do not draw it where it was minutes ago
             for k in ("zone", "lat", "lon", "pos_ts", "circuit_side"):
