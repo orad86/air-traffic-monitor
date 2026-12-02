@@ -159,5 +159,6 @@ POINTS_FILE = ROOT / "data/reference/llhz_points.json"
 
 @lru_cache(maxsize=1)
 def load_points() -> dict[str, dict]:
-    """The VFR reporting points by code (BAZRA, ...): Hebrew and English names, coordinates. Read once; do not mutate."""
+    """The VFR reporting points by code (BAZRA, ...): Hebrew and English names, coordinates. Read once;
+    do not mutate."""
     return {p["id"]: p for p in read_json(POINTS_FILE)["points"]}

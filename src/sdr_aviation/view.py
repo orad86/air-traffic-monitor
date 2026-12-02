@@ -58,8 +58,8 @@ def ahead(aircraft: dict[str, dict], callsign: str, now: datetime) -> list[str]:
 
 
 def sequence(shown: list[dict], locate: Locate) -> None:
-    """The landing sequence on the map: an aircraft told "number two" follows the aircraft ahead of it. While that one is
-    still in the circuit the follower is drawn behind it (it cannot overtake on the map); once it has landed the
+    """The landing sequence on the map: an aircraft told "number two" follows the aircraft ahead of it. While that one
+    is still in the circuit the follower is drawn behind it (it cannot overtake on the map); once it has landed the
     follower moves up: number two becomes number one."""
     by_callsign = {a["callsign"]: a for a in shown}
     for plane in sorted(shown, key=lambda a: a.get("_rank") if a.get("_rank") is not None else -1, reverse=True):
@@ -133,7 +133,8 @@ def project(plane: dict, now: datetime, locate: Locate) -> None:
 
 
 def merge_transponder(plane: dict, sighting: dict, now: datetime) -> None:
-    """Transponder facts over the radio's: altitude and air/ground while the sighting is recent, ADS-B position, type."""
+    """Transponder facts over the radio's: altitude and air/ground while the sighting is recent, ADS-B position,
+    type."""
     seen_at = now - timedelta(seconds=sighting["age_s"])
     seen = seen_at.isoformat(timespec="seconds")
     plane["xpdr"] = {
@@ -168,7 +169,8 @@ def merge_transponder(plane: dict, sighting: dict, now: datetime) -> None:
 
 
 def ring(plane: dict, now: datetime) -> dict:
-    """pos_unc_m: how far from its drawn position the aircraft may be, growing with the time since the evidence for it."""
+    """pos_unc_m: how far from its drawn position the aircraft may be,
+    growing with the time since the evidence for it."""
     if plane.get("lat") is not None and plane.get("pos_ts") and plane.get("pos_src") != "adsb":
         plane["pos_unc_m"] = round(
             acft.uncertainty_m(

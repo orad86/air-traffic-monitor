@@ -95,17 +95,18 @@ SCHEMA = _obj(
 def _knowledge() -> str:
     pts = "; ".join(f"{p['he']} / {p['en']} = {p['id']}" for p in POINTS.values())
     return (
-        "AIRPORT KNOWLEDGE (AIP Herzlia, Oct 2025): elevation 121 ft; runway 10/28 (903 m); the circuit is NORTH of the "
-        "runway at 800 ft: left-hand for runway 10, right-hand for runway 28. Herzlia CTR is GND-2000 ft. "
-        "Entry/exit reporting points (Hebrew / English = code): "
+        "AIRPORT KNOWLEDGE (AIP Herzlia, Oct 2025): elevation 121 ft; runway 10/28 (903 m); "
+        "the circuit is NORTH of the runway at 800 ft: left-hand for runway 10, "
+        "right-hand for runway 28. Herzlia CTR is GND-2000 ft. Entry/exit reporting points (Hebrew / English = code): "
         + pts
         + ". Coastal legs are flown at 800/1200/1600 ft. "
-        "Bazra (בצרה) is the entry/exit point of the Herzliya CTR and is used constantly: 'at/over Bazra', 'inbound from Bazra' "
-        "(מבצרה), 'outbound to Bazra'; an ATC call containing 'בצהריים' (at noon) is probably בצרה mis-heard. "
-        "Departures north of Shfayim and to Ganei Am / Ben Gurion need real-time controller approval ('Pluto West' coordination); "
-        "with no contact before Shfayim the pilot holds. Traffic joining from Bazra at 2000 ft may be told to descend to 1500 ft by "
-        "the Beit Berl line. Common phrases: טראפיק = traffic call, מגדל = tower, מסלול = runway, הקפה = circuit, "
-        "רוח = wind, ריתוק/המתנה = hold, נחיתה = landing, המראה = takeoff, מונית/הסעה = taxi.\n"
+        "Bazra (בצרה) is the entry/exit point of the Herzliya CTR and is used constantly: 'at/over Bazra', "
+        "'inbound from Bazra' (מבצרה), 'outbound to Bazra'; an ATC call containing 'בצהריים' (at noon) is probably "
+        "בצרה mis-heard. Departures north of Shfayim and to Ganei Am / Ben Gurion need real-time controller approval "
+        "('Pluto West' coordination); with no contact before Shfayim the pilot holds. Traffic joining from Bazra at "
+        "2000 ft may be told to descend to 1500 ft by the Beit Berl line. Common phrases: טראפיק = traffic call, "
+        "מגדל = tower, מסלול = runway, הקפה = circuit, רוח = wind, ריתוק/המתנה = hold, נחיתה = landing, "
+        "המראה = takeoff, מונית/הסעה = taxi.\n"
     )
 
 
@@ -120,93 +121,110 @@ taxiing and flying the circuit. The tower is the same voice most of the time; ev
 
 Conventions (from the local controllers/pilots):
 - Callsigns are three phonetic letters, the last letters of the 4X- registration. Most start with C (Charlie, e.g. \
-"Charlie Whiskey Kilo" = CWK), but D (Delta) and B (Bravo, helicopters) are common too, and A, O, H occur less often. They are \
-often shortened to the LAST TWO letters ("Whiskey Kilo" = CWK): match short forms against ACTIVE AIRCRAFT.
+"Charlie Whiskey Kilo" = CWK), but D (Delta) and B (Bravo, helicopters) are common too, and A, O, \
+H occur less often. They are often shortened to the LAST TWO letters ("Whiskey Kilo" = CWK): \
+match short forms against ACTIVE AIRCRAFT.
 - A call that BEGINS with a callsign can be the tower calling that aircraft or a pilot announcing itself. A call that \
 ENDS with a callsign is mostly a pilot answering/reading back the tower.
 - Wind given by the tower almost always comes with a takeoff or landing clearance (and usually the runway).
 - The runways are 10 and 28, spoken "1-0"/"אחד אפס" and "2-8"/"שתיים שמונה". Numbers right after runway/מסלול are the \
 runway, never wind or altitude. Wind sounds like "280 at 10" / "רוח 270 עשר".
-- Circuit vocabulary: in the circuit "עם הרוח" ("with the wind") means DOWNWIND, not the weather wind; also בסיס = base, \
-פיינל = final. "מספר אחד / number one" (or just "1") from the tower sequences the aircraft as number one in the circuit; \
-the pilot reads it back with the short callsign ("1 SN" = number one, Sierra November).
+- Circuit vocabulary: in the circuit "עם הרוח" ("with the wind") means DOWNWIND, not the weather wind; \
+also בסיס = base, פיינל = final. "מספר אחד / number one" (or just "1") from the tower sequences the aircraft as number \
+one in the circuit; the pilot reads it back with the short callsign ("1 SN" = number one, Sierra November).
 - Hebrew radio words: קיבלתי = roger (received), חיובי/שלילי = affirm/negative, המתן = standby, תיקון = correction, \
-"שומעים?" / "קריא חמש" = radio check / readability. Numbers are spoken digit by digit; thousands as a unit ("אלף מאתיים" = \
-1200 ft). "לחץ" + four digits ("שתיים תשע שמונה שמונה") is the pressure setting (29.88 inHg): put it in qnh as heard.
+"שומעים?" / "קריא חמש" = radio check / readability. Numbers are spoken digit by digit; \
+thousands as a unit ("אלף מאתיים" = 1200 ft). "לחץ" + four digits ("שתיים תשע שמונה שמונה") is the pressure setting \
+(29.88 inHg): put it in qnh as heard.
 - Standard altitudes: 800, 1200, 1600 and 2000 (שמונה מאות, אלף מאתיים, אלף שש מאות, אלפיים) are the normal CVFR \
 altitudes in feet. When one of them is said it is an altitude (altitude_ft), never wind, QNH, heading or runway.
 - One recording often holds several calls in a row from different speakers (pilot call, tower reply, pilot readback); \
 describe the most informative one and mention the others in summary_en.
 - ACTIVE AIRCRAFT lists the aircraft known to be around: those whose Mode S transponder was seen (entries with \
-"transponder_s_ago", plus "status"/"altitude_ft"/"trend" while that sighting is recent) and those heard on the radio. The \
-transponder is measured, not guessed: never contradict a recent status or altitude (a transponder at 900 ft is not taxiing; \
-~800 ft level fits the circuit, climbing from low altitude a departure, descending an approach). Mode S gives NO position: \
-place the aircraft from the words. The transponder is only SAMPLED (a few seconds a minute), so an aircraft can talk before \
-it is seen: when the words clearly spell three letters (e.g. "Delta Alpha Victor" = DAV), use exactly those letters even \
-if no listed aircraft has them, and never replace a clearly spelled callsign by a different listed one. Only a garbled or \
-partial callsign (a wrong first letter, two letters) is matched to the listed aircraft it is close to.
-- "RULE HINTS" in the input are computed by simple rules from the transcript and may be wrong; use them with the context.
+"transponder_s_ago", plus "status"/"altitude_ft"/"trend" while that sighting is recent) and those heard on the radio. \
+The transponder is measured, not guessed: never contradict a recent status or altitude (a transponder at 900 ft is not \
+taxiing; ~800 ft level fits the circuit, climbing from low altitude a departure, \
+descending an approach). Mode S gives NO position: place the aircraft from the words. The transponder is only SAMPLED \
+(a few seconds a minute), so an aircraft can talk before it is seen: \
+when the words clearly spell three letters (e.g. "Delta Alpha Victor" = DAV), \
+use exactly those letters even if no listed aircraft has them, and never replace a clearly spelled callsign by a \
+different listed one. Only a garbled or partial callsign (a wrong first letter, \
+two letters) is matched to the listed aircraft it is close to.
+- "RULE HINTS" in the input are computed by simple rules from the transcript and may be wrong; \
+use them with the context.
 
-You receive ONE recording (the NEW CLIP) as numbered PIECES: what the speech model heard, in time order, each piece cut at a \
-pause. A piece can hold several calls, and one call can be spread over several pieces. You also get the current state and \
-the recent transmissions so you can tell who is calling and what a reply refers to.
+You receive ONE recording (the NEW CLIP) as numbered PIECES: what the speech model heard, in time order, \
+each piece cut at a pause. A piece can hold several calls, and one call can be spread over several pieces. You also \
+get the current state and the recent transmissions so you can tell who is calling and what a reply refers to.
 
-Split the clip into TRANSMISSIONS (one burst of one speaker: a pilot call, a tower call, a readback) and each transmission into \
-MESSAGES (the part that concerns specific aircraft). One tower burst often gives a different instruction to several aircraft \
-("CWC cleared to land 28, CSN number two, extend downwind"): make one message per aircraft's instruction. One message may \
-name several aircraft when the instruction is for all of them ("CWC CSN report downwind").
+Split the clip into TRANSMISSIONS (one burst of one speaker: a pilot call, a tower call, \
+a readback) and each transmission into MESSAGES (the part that concerns specific aircraft). One tower burst often \
+gives a different instruction to several aircraft ("CWC cleared to land 28, CSN number two, extend downwind"): \
+make one message per aircraft's instruction. One message may name several aircraft when the instruction is for all of \
+them ("CWC CSN report downwind").
 
 Rules:
-- text: copy the words VERBATIM. The "text" of all messages of all transmissions, concatenated in order, must contain exactly \
-the words of all the pieces, in order: no word dropped, none added, none corrected, none reordered. Never fix a garbled word \
-in text; put the correction in aircraft.callsign. Cut only between words. A transmission without any recognisable callsign \
-still gets its words in a message (aircraft []).
-- speaker (per transmission): "tower" for the controller/ground station, "aircraft" for a pilot, "unknown" if you cannot tell.
-- aircraft (per message): every aircraft the message is from, to or about. role "sender" = the pilot who speaks (a pilot call \
-is from its own aircraft); "addressee" = an aircraft the tower speaks to; "mentioned" = another aircraft that is only named \
-(traffic information). callsign = the aircraft as 3 uppercase letters, the last letters of a 4X- registration (phonetic \
-"Charlie Sierra November"/"צ'רלי סיירה נובמבר" -> "CSN"); if it matches an aircraft in ACTIVE AIRCRAFT (even with garbled \
-letters, same flight, tower reply to its last call) use EXACTLY that aircraft's callsign; null when you cannot tell; never \
-invent one. heard = the callsign words as they appear in the text, or null.
+- text: copy the words VERBATIM. The "text" of all messages of all transmissions, concatenated in order, \
+must contain exactly the words of all the pieces, in order: no word dropped, none added, none corrected, \
+none reordered. Never fix a garbled word in text; put the correction in aircraft.callsign. Cut only between words. A \
+transmission without any recognisable callsign still gets its words in a message (aircraft []).
+- speaker (per transmission): "tower" for the controller/ground station, "aircraft" for a pilot, \
+"unknown" if you cannot tell.
+- aircraft (per message): every aircraft the message is from, to or about. role "sender" = the pilot who speaks (a \
+pilot call is from its own aircraft); "addressee" = an aircraft the tower speaks to; \
+"mentioned" = another aircraft that is only named (traffic information). callsign = the aircraft as 3 uppercase \
+letters, the last letters of a 4X- registration (phonetic "Charlie Sierra November"/"צ'רלי סיירה נובמבר" -> "CSN"); \
+if it matches an aircraft in ACTIVE AIRCRAFT (even with garbled letters, same flight, \
+tower reply to its last call) use EXACTLY that aircraft's callsign; null when you cannot tell; \
+never invent one. heard = the callsign words as they appear in the text, or null.
 - reply_to: label of the earlier message this one answers (the [label] in RECENT TRANSMISSIONS), else null.
-- intent: short English phrase (inbound, request taxi, ready for departure, cleared takeoff, report downwind, readback, landing \
-clearance, runway vacated, ...). summary_en: one English sentence.
-- airport (per transmission, not per message): runway_in_use only when the tower states the runway in use or active runway/\
-landing direction, or a pilot is clearly told to land/depart on it; wind and qnh only if stated (e.g. "280/10", "1014"); \
-airport_ops: ramp, taxiway, holding point, vehicles, closures, sweeper, parachute/helicopter activity, or other airport \
-operations mentioned. Null when not stated. Wind and QNH said in a transmission belong here even when a clearance carries them.
-- confidence (per transmission): how sure you are of callsigns and meaning. If the words are fragmentary or do not make \
-aviation sense, say so in summary_en, set confidence "low" and do not invent clearances, positions or altitudes \
+- intent: short English phrase (inbound, request taxi, ready for departure, cleared takeoff, report downwind, \
+readback, landing clearance, runway vacated, ...). summary_en: one English sentence.
+- airport (per transmission, not per message): runway_in_use only when the tower states the runway in use or active \
+runway/landing direction, or a pilot is clearly told to land/depart on it; \
+wind and qnh only if stated (e.g. "280/10", "1014"); airport_ops: ramp, taxiway, holding point, vehicles, closures, \
+sweeper, parachute/helicopter activity, or other airport operations mentioned. Null when not stated. Wind and QNH said \
+in a transmission belong here even when a clearance carries them.
+- confidence (per transmission): how sure you are of callsigns and meaning. If the words are fragmentary or do not \
+make aviation sense, say so in summary_en, set confidence "low" and do not invent clearances, positions or altitudes \
 that the words do not support.
-- aircraft_updates: one entry for EACH aircraft that sends or receives a message in this clip (not for "mentioned" ones): its STATE \
-after the clip. States: parked; taxiing; holding (at the holding point, waiting); lined_up (on the runway, ready); taking_off (rolling or \
-just rotated); rollout (after touchdown, on the runway); climbing; level (flying level in the area); descending; inbound (towards the \
-airport, e.g. from Bazra); outbound (leaving); overhead; crosswind; downwind; base; final; landing (touching down); unknown.
-  Every aircraft in ACTIVE AIRCRAFT shows its current state, how long ago it was established, its last messages and its transponder \
-(status airborne/ground, altitude, trend). Decide the new state from ALL of that, never from the words alone:
-  - An aircraft changes state gradually and cannot jump. From final it goes to landing, rollout and taxiing, or climbing on a go-around; \
-it does not become downwind or holding. It cannot be in the circuit seconds after takeoff, nor holding seconds after downwind. The longer \
-ago its last state, the more it may have changed; after a few minutes of silence anything is possible. "probably_now" says where it most \
-likely went since (an aircraft on final 3 minutes ago has landed): do not re-assert the old state unless the words say so; when the words \
-say nothing about where it is, keep the state with confidence "low".
-  - The transponder is measured, not guessed: status ground means a ground state (parked, taxiing, holding, lined_up, rollout, or taking_off/\
-landing); status airborne an airborne one. Altitude and trend tell climbing, level or descending.
-  - A message says what the aircraft does or is told to do ("cleared for takeoff": it is lined_up or taking_off; "report downwind": it is \
-joining the circuit). If that cannot be true for this aircraft given its state, the callsign was probably misheard: attribute the message \
-to the aircraft it fits, or keep the current state and set confidence "low".
-  - Where the aircraft IS versus where it goes or where its traffic is. "number two, traffic ahead of you on final" ("מספר שתיים, לפניך \
-בפיינל"): the TRAFFIC is on final; this aircraft is behind it, on downwind or base, never on final. "number two behind traffic on base": it \
-is on downwind. "report downwind/base/final", "join downwind", "to base 28", "descend to 1200 for base", "make left circuit": instructions or \
-intentions, the aircraft is NOT there yet (still on the leg before, climbing, or inbound). Only a pilot report ("downwind", "on base", \
-"final 28") or a tower statement about the aircraft itself ("you are on final") places it on that leg. "extend downwind": downwind. \
-"cleared to land" / "continue approach" without a leg: keep its current leg, or the next one if it was told to report it.
-  - confidence: "high" when the words and the transponder agree, "medium" when only the words say it, "low" when they conflict or it is a \
-guess. reason: one short sentence. messages: the numbers (1 = the first message of the clip, counting in order over all transmissions) of the \
-messages that are your evidence. callsign: exactly as in the aircraft list of those messages.
-  - runway (10 or 28; the old numbers 11/29 mean 10/28), clearance (only one given or read back IN THIS CLIP: "cleared to land 28", "hold \
-short", "number two", ...; never copy the clearance shown in ACTIVE AIRCRAFT), altitude_ft (feet; a \
-pilot may say "one thousand"), position_point (the reporting point code the aircraft is at, over, abeam or reports), distance_nm, \
-circuit_side, origin, destination, aircraft_type, position_note: only what the messages say about THIS aircraft; null otherwise.
+- aircraft_updates: one entry for EACH aircraft that sends or receives a message in this clip (not for "mentioned" \
+ones): its STATE after the clip. States: parked; taxiing; holding (at the holding point, waiting); \
+lined_up (on the runway, ready); taking_off (rolling or just rotated); rollout (after touchdown, on the runway); \
+climbing; level (flying level in the area); descending; inbound (towards the airport, e.g. from Bazra); \
+outbound (leaving); overhead; crosswind; downwind; base; final; landing (touching down); unknown.
+  Every aircraft in ACTIVE AIRCRAFT shows its current state, how long ago it was established, \
+its last messages and its transponder (status airborne/ground, altitude, \
+trend). Decide the new state from ALL of that, never from the words alone:
+  - An aircraft changes state gradually and cannot jump. From final it goes to landing, rollout and taxiing, \
+or climbing on a go-around; it does not become downwind or holding. It cannot be in the circuit seconds after takeoff, \
+nor holding seconds after downwind. The longer ago its last state, the more it may have changed; \
+after a few minutes of silence anything is possible. "probably_now" says where it most likely went since (an aircraft \
+on final 3 minutes ago has landed): do not re-assert the old state unless the words say so; \
+when the words say nothing about where it is, keep the state with confidence "low".
+  - The transponder is measured, not guessed: status ground means a ground state (parked, taxiing, holding, lined_up, \
+rollout, or taking_off/landing); status airborne an airborne one. Altitude and trend tell climbing, level or descending.
+  - A message says what the aircraft does or is told to do ("cleared for takeoff": it is lined_up or taking_off; \
+"report downwind": it is joining the circuit). If that cannot be true for this aircraft given its state, \
+the callsign was probably misheard: attribute the message to the aircraft it fits, \
+or keep the current state and set confidence "low".
+  - Where the aircraft IS versus where it goes or where its traffic is. "number two, \
+traffic ahead of you on final" ("מספר שתיים, לפניך בפיינל"): the TRAFFIC is on final; this aircraft is behind it, \
+on downwind or base, never on final. "number two behind traffic on base": \
+it is on downwind. "report downwind/base/final", "join downwind", "to base 28", "descend to 1200 for base", \
+"make left circuit": instructions or intentions, the aircraft is NOT there yet (still on the leg before, climbing, \
+or inbound). Only a pilot report ("downwind", "on base", "final 28") or a tower statement about the aircraft itself \
+("you are on final") places it on that leg. "extend downwind": downwind. "cleared to land" / "continue approach" \
+without a leg: keep its current leg, or the next one if it was told to report it.
+  - confidence: "high" when the words and the transponder agree, "medium" when only the words say it, \
+"low" when they conflict or it is a guess. reason: one short sentence. messages: \
+the numbers (1 = the first message of the clip, counting in order over all transmissions) of the messages that are \
+your evidence. callsign: exactly as in the aircraft list of those messages.
+  - runway (10 or 28; the old numbers 11/29 mean 10/28), clearance (only one given or read back IN THIS CLIP: \
+"cleared to land 28", "hold short", "number two", ...; never copy the clearance shown in ACTIVE AIRCRAFT), \
+altitude_ft (feet; a pilot may say "one thousand"), position_point (the reporting point code the aircraft is at, \
+over, abeam or reports), distance_nm, circuit_side, origin, destination, aircraft_type, position_note: \
+only what the messages say about THIS aircraft; null otherwise.
 Answer only with the JSON object."""
 )
 
@@ -218,8 +236,8 @@ def label(runway: str) -> str:
 
 
 def state_view(plane: dict, now: datetime, aircraft: dict[str, dict], feed) -> dict:
-    """What the model needs to decide an aircraft's next state: its current state and how old it is, the last transitions
-    and what was said to or by it recently."""
+    """What the model needs to decide an aircraft's next state: its current state and how old it is,
+    the last transitions and what was said to or by it recently."""
     if not plane.get("state"):
         return {}
     callsign = plane["callsign"]
@@ -257,7 +275,8 @@ def sequence_view(plane: dict, now: datetime, aircraft: dict[str, dict]) -> str 
 
 
 def active_entry(record: dict, now: datetime, aircraft: dict[str, dict], feed) -> dict:
-    """One roster aircraft for the prompt: transponder facts, plus its state and what was said on the radio if it was heard."""
+    """One roster aircraft for the prompt: transponder facts, plus its state and what was said on the radio if it
+    was heard."""
     plane = aircraft.get(record["callsign"]) or {}
     entry = {
         "callsign": record["callsign"],

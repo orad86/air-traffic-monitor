@@ -247,7 +247,8 @@ def test_until_local_keeps_only_what_arrived_by_that_time():
 
 
 def test_simulated_time_stands_still_while_a_clip_is_analysed(tmp_path):
-    """Analysing a clip (speech-to-text + LLM) takes real seconds; at 10x the roster, ages and fading raced ahead of the radio."""
+    """Analysing a clip (speech-to-text + LLM) takes real seconds; at 10x the roster,
+    ages and fading raced ahead of the radio."""
     t = picture.Tracker(CFG, root=tmp_path)
     real = FakeReal()
     seen = []

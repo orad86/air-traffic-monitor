@@ -65,9 +65,9 @@ class Tracker:
         return transponder.traffic_at(ts, self.cfg, self.transponder_root)
 
     def roster(self, ts: datetime, memory: bool = False) -> tuple[list[dict], bool]:
-        """(roster, covered): the transponder roster at ts (aircraft with a callsign seen in the last window_s, or memory_s
-        with memory=True), and whether a burst ran recently. The roster CONFIRMS aircraft (who, how high, air or ground);
-        it is a sample, so an aircraft missing from it may still be on the frequency."""
+        """(roster, covered): the transponder roster at ts (aircraft with a callsign seen in the last window_s,
+        or memory_s with memory=True), and whether a burst ran recently. The roster CONFIRMS aircraft (who, how high,
+        air or ground); it is a sample, so an aircraft missing from it may still be on the frequency."""
         memory_s = self.cfg["transponder"]["memory_s"] if memory else None
         return transponder.roster_at(ts, self.cfg, self.transponder_root, memory_s)
 
@@ -114,8 +114,8 @@ class Tracker:
     )
 
     def _feed_entry(self, record: dict, callsign: str | None) -> dict:
-        """A line of the log: one message. `aircraft` lists who it concerns (sender/addressee) so an aircraft's thread holds
-        exactly its own messages, even when one burst was addressed to several aircraft."""
+        """A line of the log: one message. `aircraft` lists who it concerns (sender/addressee) so an aircraft's thread
+        holds exactly its own messages, even when one burst was addressed to several aircraft."""
         who = [
             {"callsign": norm_callsign(a["callsign"]), "role": a["role"]}
             for a in record.get("aircraft") or []
@@ -175,8 +175,9 @@ class Tracker:
             self.version += 1
 
     def _apply_state(self, callsign: str, update: dict, record: dict, ts: str, runway: str | None) -> None:
-        """Apply one state proposal: check it against the aircraft's previous state and the transponder, accept it (with low
-        confidence and a flag when it is impossible), then place the aircraft. Replaying the log gives the same result."""
+        """Apply one state proposal: check it against the aircraft's previous state and the transponder,
+        accept it (with low confidence and a flag when it is impossible),
+        then place the aircraft. Replaying the log gives the same result."""
         plane = self.aircraft.setdefault(callsign, {"callsign": callsign, "history": []})
         state = update["state"]
         sighting = next(
@@ -232,8 +233,9 @@ class Tracker:
         if zone is None:
             plane.pop("zone")
         plane["on_ground"] = acft.on_ground(state)
-        # a clearance lives while it fits the state (takeoff: until airborne; landing: until rollout; "number two": until it
-        # lands), a new one replaces it; the model often copies the old one from the prompt, so it is checked as well
+        # a clearance lives while it fits the state (takeoff: until airborne; landing: until rollout; "number two":
+        # until it lands), a new one replaces it; the model often copies the old one from the prompt,
+        # so it is checked as well
         new_clr = update.get("clearance")
         if new_clr and acft.clearance_fits(new_clr, state):
             plane["clearance"] = new_clr
@@ -283,7 +285,8 @@ class Tracker:
             self._apply_sighting(plane, sighting, update.get("altitude_ft"), ts)
 
     def _locate(self, plane: dict, zone: str, nm: float | None = None, frac: float | None = None):
-        """(lat, lon) of an aircraft in a zone, on its runway (else the one in use) and circuit side; see Airport.locate."""
+        """(lat, lon) of an aircraft in a zone, on its runway (else the one in use) and circuit side;
+        see Airport.locate."""
         return self.ap.locate(
             zone, plane.get("runway") or self.airport["runway_in_use"], plane.get("circuit_side"), nm, frac
         )
@@ -362,8 +365,8 @@ class Tracker:
         return json.loads(response.choices[0].message.content)
 
     def ingest(self, row: dict, api=None) -> list[dict]:
-        """Analyse one transcribed clip: split it into transmissions and messages, update the picture, log the transcript
-        document. Returns the flat records that were applied (one per message)."""
+        """Analyse one transcribed clip: split it into transmissions and messages, update the picture,
+        log the transcript document. Returns the flat records that were applied (one per message)."""
         pieces = schema.pieces_of(row)
         if not pieces:
             return []
@@ -412,7 +415,8 @@ class Tracker:
         )
 
     def snapshot(self) -> dict:
-        """Everything the dashboard shows, as of the tracker's clock: airport, aircraft list (projected to now), feed."""
+        """Everything the dashboard shows, as of the tracker's clock: airport, aircraft list (projected to now),
+        feed."""
         with self.lock:
             now = self.clock()
             _, covered = self.roster(now)

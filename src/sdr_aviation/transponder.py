@@ -1,8 +1,8 @@
 """Transponder (Mode S / ADS-B) traffic around LLHZ, used as ground truth for transcription and the air picture.
 
 Most local GA has Mode S without ADS-B: the only things heard are address, pressure altitude, the air/ground flag and
-sometimes the flight ID (Comm-B) -- no position. So the data is an *identity + altitude + trend* list, not a map. The few
-ADS-B aircraft also give a position.
+sometimes the flight ID (Comm-B) -- no position. So the data is an *identity + altitude + trend* list,
+not a map. The few ADS-B aircraft also give a position.
 
 One dongle serves both the voice channel and 1090 MHz: `capture.run_capture` pauses the voice stream for a short burst
 (dump1090-fa, fixed gain: tuner auto gain hears nothing at 1090) while the frequency is quiet, and logs each burst to
@@ -244,10 +244,10 @@ def _trend(series: list[tuple[datetime, int]], vrate) -> str | None:
 
 
 def status(sighting: dict, climb: str | None = None) -> str | None:
-    """'ground' / 'airborne' / None (unknown) from a Mode S sighting. GA has no squat switch: the flag is rarely set, so an
-    altitude at field level also means on the ground, unless the aircraft is climbing/descending *right now* (`climb`, from
-    the instantaneous vertical rate). The altitude trend over minutes must not be used: it still says "descending" for
-    minutes after touchdown."""
+    """'ground' / 'airborne' / None (unknown) from a Mode S sighting. GA has no squat switch: the flag is rarely set,
+    so an altitude at field level also means on the ground, unless the aircraft is climbing/descending *right now*
+    (`climb`, from the instantaneous vertical rate). The altitude trend over minutes must not be used:
+    it still says "descending" for minutes after touchdown."""
     if sighting.get("on_ground"):
         return "ground"
     alt = sighting.get("alt_ft")

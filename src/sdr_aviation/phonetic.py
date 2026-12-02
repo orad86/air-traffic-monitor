@@ -1,7 +1,7 @@
 """NATO phonetic alphabet as it comes out of a Hebrew/English speech model, and rule-based callsign detection.
 
-Callsigns at LLHZ are three phonetic letters (mostly C = Charlie; D = Delta and B = Bravo (helicopters) are common, A, O, H rarer),
-often shortened to the last two
+Callsigns at LLHZ are three phonetic letters (mostly C = Charlie; D = Delta and B = Bravo (helicopters) are common, A,
+O, H rarer), often shortened to the last two
 (CWK -> "Whiskey Kilo"). Detection is fuzzy because the transcripts are noisy; results are *hints* for the LLM.
 """
 
@@ -49,7 +49,8 @@ _FORMS = {s: letter for letter, forms in ALPHABET.items() for s in forms}
 
 
 def letter_for(token: str, cutoff: float = 0.8) -> str | None:
-    """The letter a word stands for ("צ'רלי" -> C), allowing small spelling differences; None when it is no letter word."""
+    """The letter a word stands for ("צ'רלי" -> C), allowing small spelling differences;
+    None when it is no letter word."""
     word = strip_token(token)
     if len(word) < 3:
         return None
@@ -169,8 +170,8 @@ def validate(callsign: str | None, text: str, known: dict[str, int]) -> str | No
 
 
 def fallback(text: str, known: dict[str, int]) -> str | None:
-    """Callsign for a call the LLM left blank: exactly one three-letter callsign starting with C/D/B/A/O/H (or a known one)
-    was spelled out in the transcript. Anything ambiguous returns None."""
+    """Callsign for a call the LLM left blank: exactly one three-letter callsign starting with C/D/B/A/O/H (or a known
+    one) was spelled out in the transcript. Anything ambiguous returns None."""
     found = {
         c.letters
         for c in candidates(text)
@@ -216,10 +217,11 @@ def callsign_words(callsign: str) -> str:
 
 
 def closest(callsign: str, roster, max_diff: int = 1) -> str | None:
-    """The roster callsign a mis-heard callsign most likely meant: fewest differing letters (3-letter codes; a 2-letter short
-    form must equal the last two letters). Only a unique best match within max_diff letters counts: on a tie, or when
-    nothing is close, None. One letter, not two: most callsigns start with C, so sharing the first letter proves nothing.
-    The roster is the set of aircraft really around, so a callsign outside it is a mis-hearing."""
+    """The roster callsign a mis-heard callsign most likely meant: fewest differing letters (3-letter codes;
+    a 2-letter short form must equal the last two letters). Only a unique best match within max_diff letters counts:
+    on a tie, or when nothing is close, None. One letter, not two: most callsigns start with C,
+    so sharing the first letter proves nothing. The roster is the set of aircraft really around,
+    so a callsign outside it is a mis-hearing."""
     scored = []
     for sighting in roster:
         if len(callsign) == 3 and len(sighting) == 3:
@@ -238,7 +240,8 @@ def _in_order(heard: str, callsign: str) -> bool:
 
 
 def spelled(text: str) -> list[str]:
-    """The callsign-like letter runs in a text (at least 2 letters: a lone garbled "Charlie" says nothing about who it is)."""
+    """The callsign-like letter runs in a text (at least 2 letters:
+    a lone garbled "Charlie" says nothing about who it is)."""
     return [c.letters for c in candidates(text) if len(c.letters) >= 2]
 
 

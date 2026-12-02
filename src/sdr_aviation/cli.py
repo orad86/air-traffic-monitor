@@ -79,7 +79,8 @@ def xpdr_db_update() -> None:
 
 @app.command()
 def transcribe(wav: str) -> None:
-    """Transcribe one WAV file the way the live path does (every call on its own) and print the text (nothing is logged)."""
+    """Transcribe one WAV file the way the live path does (every call on its own) and print the text (nothing is
+    logged)."""
     from pathlib import Path
 
     from .transcribe import transcribe_clip
@@ -102,7 +103,8 @@ def label(newest_first: bool = True) -> None:
     done = load_labels()
     todo = [e for e in entries if e["id"] not in done][:: -1 if newest_first else 1]
     typer.echo(
-        f"{len(done)} labelled, {len(todo)} to go. Type exactly what you hear (Hebrew/English). Enter = skip, r = replay, q = quit."
+        f"{len(done)} labelled, {len(todo)} to go. Type exactly what you hear (Hebrew/English). "
+        "Enter = skip, r = replay, q = quit."
     )
     for e in todo:
         while True:
@@ -135,9 +137,8 @@ def eval_cmd(
         what = "labelled clip(s) with saved IQ" if demod else "labelled clip(s)"
         typer.echo(f"Only {n} {what}. Capture with save_iq, then run `sdr-aviation label` (aim for 20+).")
         raise typer.Exit(1)
-    typer.echo(
-        f"Scoring on up to {n} labelled clips{' (re-demodulated from IQ)' if demod else ' that have transponder traffic' if xpdr else ''}..."
-    )
+    which = " (re-demodulated from IQ)" if demod else " that have transponder traffic" if xpdr else ""
+    typer.echo(f"Scoring on up to {n} labelled clips{which}...")
     res = evaluate_detail(variants=DEMOD_VARIANTS if demod else XPDR_VARIANTS if xpdr else None)
     import math
 
@@ -167,7 +168,8 @@ def _rf(entry: dict) -> str:
     if "carrier_offset_hz" not in rf:
         return ""
     return (
-        f"   rf: carrier {rf['carrier_offset_hz']:+.0f} Hz (+{rf['carrier_db']:.0f} dB)  mod {rf['mod_depth_rms']:.2f}  "
+        f"   rf: carrier {rf['carrier_offset_hz']:+.0f} Hz (+{rf['carrier_db']:.0f} dB)  "
+        f"mod {rf['mod_depth_rms']:.2f}  "
         f"adc {rf['adc_rms_lsb']:.1f} lsb  clip {rf['adc_clip_pct']:.2f}%  wav {entry['audio_rms_db']:.0f} dB"
     )
 
@@ -204,8 +206,9 @@ def iq_info(
         if metrics["carrier_db"] >= CLEAR_CARRIER_DB:  # only trust clearly visible carriers for the ppm estimate
             ppms.append(metrics["ppm_suggest"])
         typer.echo(
-            f"{path.stem:10} {len(raw) / 2 / meta['rate']:5.1f} {metrics['carrier_offset_hz']:+10.0f} {metrics['carrier_db']:4.0f} "
-            f"{metrics['ppm_suggest']:6.1f} {metrics['mod_depth_rms']:5.2f} {metrics['adc_rms_lsb']:7.1f} {metrics['adc_clip_pct']:6.2f}"
+            f"{path.stem:10} {len(raw) / 2 / meta['rate']:5.1f} {metrics['carrier_offset_hz']:+10.0f} "
+            f"{metrics['carrier_db']:4.0f} {metrics['ppm_suggest']:6.1f} {metrics['mod_depth_rms']:5.2f} "
+            f"{metrics['adc_rms_lsb']:7.1f} {metrics['adc_clip_pct']:6.2f}"
         )
     if ppms:
         typer.echo(
@@ -308,8 +311,8 @@ def _fmt(record: dict) -> str:
 
 def _echo_entry(entry: dict) -> None:
     typer.echo(
-        f"{entry['ts_local']}  {entry['duration_s']:5.1f}s  +{entry['peak_db'] - entry['floor_db']:.0f} dB  {entry['audio']}"
-        + ("\n" + _rf(entry) if _rf(entry) else "")
+        f"{entry['ts_local']}  {entry['duration_s']:5.1f}s  "
+        f"+{entry['peak_db'] - entry['floor_db']:.0f} dB  {entry['audio']}" + ("\n" + _rf(entry) if _rf(entry) else "")
     )
 
 
@@ -340,8 +343,8 @@ def analyze_log(
 def state_check(
     day: str = typer.Option("", help="Only this UTC day, e.g. 2026-12-01 (default: every stored day)"),
 ) -> None:
-    """Replay the stored transcripts' aircraft state updates and list the impossible transitions (a jump the state graph or the
-    transponder rules out). The measure of how often the history contains something impossible."""
+    """Replay the stored transcripts' aircraft state updates and list the impossible transitions (a jump the state
+    graph or the transponder rules out). The measure of how often the history contains something impossible."""
     from datetime import datetime
 
     from . import aircraft, schema

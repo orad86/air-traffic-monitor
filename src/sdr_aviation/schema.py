@@ -19,7 +19,8 @@ Besides the transcript, a document carries `aircraft_updates`: one state proposa
 (see aircraft.py), each naming the messages that are its evidence:
 
      "aircraft_updates": [{"callsign": "CWC", "state": "final", "messages": [1], "confidence": "high", "reason": "...",
-                           "runway": "28", "clearance": "cleared to land", "altitude_ft": 600, "position_point": null, ...}]
+                           "runway": "28", "clearance": "cleared to land", "altitude_ft": 600, "position_point": null,
+                           ...}]
 
 Invariant (`partition_ok`): the message texts, in order, contain exactly the words of the pieces: nothing is dropped
 between aircraft and nothing is invented. Everything the tracker and the dashboard need is derived from this with
@@ -62,8 +63,9 @@ def partition_ok(piece_texts: list[str], transmissions: list[dict]) -> bool:
 
 
 def set_audio_ranges(pieces: list[dict], transmissions: list[dict], duration_s: float) -> None:
-    """Set t0_s / t1_s of every transmission (offsets in the clip) from where its words fall in the pieces, and its text.
-    A transmission spans from the start of the piece holding its first word to the end of the piece holding its last."""
+    """Set t0_s / t1_s of every transmission (offsets in the clip) from where its words fall in the pieces,
+    and its text. A transmission spans from the start of the piece holding its first word to the end of the piece
+    holding its last."""
     starts = [p["start_s"] for p in pieces]
     ends = [p.get("end_s", starts[i + 1] if i + 1 < len(starts) else duration_s) for i, p in enumerate(pieces)]
     cum, n = [], 0
@@ -172,7 +174,8 @@ def flat_records(doc: dict) -> list[dict]:
 
 
 def state_updates(docs: list[dict]) -> list[dict]:
-    """The aircraft state updates of transcript documents as {callsign, ts (epoch s), state, status}, for aircraft.check_updates."""
+    """The aircraft state updates of transcript documents as {callsign, ts (epoch s), state, status},
+    for aircraft.check_updates."""
     out = []
     for doc in docs:
         for record in flat_records(doc):

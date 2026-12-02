@@ -86,7 +86,8 @@ def resolve_aircraft(mention: dict, text: str, radio: dict, near: dict, roster: 
 def complete_transmissions(
     transmissions: list[dict], pieces: list[dict], row: dict, radio: dict, near: dict, roster: list[dict]
 ) -> None:
-    """Checked-and-complete the model's transmissions: resolved aircraft, fallbacks for position/altitude, numbering, audio ranges."""
+    """Checked-and-complete the model's transmissions: resolved aircraft, fallbacks for position/altitude,
+    numbering, audio ranges."""
     for n, transmission in enumerate(transmissions, 1):
         transmission["n"] = n
         transmission["airport"] = {k: (transmission.get("airport") or {}).get(k) for k in schema.AIRPORT_KEYS}
@@ -130,8 +131,9 @@ def complete_transmissions(
 
 
 def resolve_updates(raw: list[dict], transmissions: list[dict]) -> list[dict]:
-    """Keep the state proposals that belong to an aircraft this clip really concerns (sender or addressee after the callsign
-    checks): a proposal for a callsign that did not survive them is a mis-hearing: moved to the nearest concerned aircraft
+    """Keep the state proposals that belong to an aircraft this clip really concerns (sender or addressee after the
+    callsign checks): a proposal for a callsign that did not survive them is a mis-hearing:
+    moved to the nearest concerned aircraft
     (one letter off) or dropped. One update per aircraft: the last one wins, but a snapped proposal never replaces
     the aircraft's own one."""
     concerned = {
@@ -168,7 +170,8 @@ def resolve_updates(raw: list[dict], transmissions: list[dict]) -> list[dict]:
             update = {
                 **update,
                 "state": fix,
-                "reason": f"sequenced behind traffic on {ahead} (model said {update['state']}); {update.get('reason') or ''}",
+                "reason": f"sequenced behind traffic on {ahead} (model said {update['state']}); "
+                f"{update.get('reason') or ''}",
             }
         if update.get("circuit_side") and not acft.side_said(update["circuit_side"], texts):
             update = {**update, "circuit_side": None}  # not said: the airport's default side

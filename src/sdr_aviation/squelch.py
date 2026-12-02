@@ -14,7 +14,8 @@ import numpy as np
 
 @dataclass
 class Segment:
-    """One recorded transmission: its audio, when it started, its levels and (optionally) the raw IQ of the same span."""
+    """One recorded transmission: its audio, when it started, its levels and (optionally) the raw IQ of the same
+    span."""
 
     audio: np.ndarray  # float32 mono
     sample_rate: int
@@ -37,7 +38,8 @@ def block_db(block: np.ndarray) -> float:
 
 
 class Squelch:
-    """Adaptive squelch: learns the noise floor, opens when a block is open_db above it, closes after hang_s of quiet and returns the transmission (with pre-roll and tail) as a Segment."""
+    """Adaptive squelch: learns the noise floor, opens when a block is open_db above it,
+    closes after hang_s of quiet and returns the transmission (with pre-roll and tail) as a Segment."""
 
     def __init__(self, cfg: dict, sample_rate: int, block_s: float = 0.1, clock=lambda: datetime.now(UTC)):
         self.sr, self.block_s, self.clock = sample_rate, block_s, clock

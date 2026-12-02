@@ -34,7 +34,8 @@ DEMOD_DEFAULTS = dict(
 
 
 class AmDemod:
-    """AM demodulator for raw dongle IQ: shift the channel to DC, channel filter, envelope (or sync) detector, carrier removal, voice filter, decimate to audio."""
+    """AM demodulator for raw dongle IQ: shift the channel to DC, channel filter, envelope (or sync) detector,
+    carrier removal, voice filter, decimate to audio."""
 
     def __init__(
         self,

@@ -68,7 +68,8 @@ def split_calls(
     The squelch can stay open through pauses and join several transmissions into one clip (tower, pilot, readback), and
     the speech model then transcribes only one of them. Cuts go in the middle of each pause of at least gap_s, so every
     sample belongs to exactly one piece: nothing is trimmed, and a very short call (a one-word readback) is kept. Only
-    pieces with no speech above the noise (min_speech_s) are skipped, as a noise-only piece makes the model hallucinate."""
+    pieces with no speech above the noise (min_speech_s) are skipped,
+    as a noise-only piece makes the model hallucinate."""
     n = int(sr * win_s)
     if len(samples) < n * 4:
         return [Call(samples, len(samples) / sr, 0.0)]

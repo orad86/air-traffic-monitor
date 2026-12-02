@@ -39,8 +39,9 @@ PROMPT_POINTS = ", ".join(load_points()[p]["he"] for p in _POINT_ORDER)
 
 
 def build_prompt(callsigns: list[str] | None = None) -> str:
-    """Vocabulary and conventions only. No example calls: on weak audio the model echoes or invents what the prompt shows.
-    `callsigns` (transponder traffic, only with [transponder] stt_hints) are named as a possible-aircraft list."""
+    """Vocabulary and conventions only. No example calls: on weak audio the model echoes or invents what the prompt
+    shows. `callsigns` (transponder traffic, only with [transponder] stt_hints) are named as a possible-aircraft
+    list."""
     near = (
         f" מטוסים בקרבת השדה כעת (ייתכן שיוזכרו): {'; '.join(callsign_words(c) for c in callsigns[:6])}."
         if callsigns
@@ -48,12 +49,12 @@ def build_prompt(callsigns: list[str] | None = None) -> str:
     )
     return (
         "תעבורת רדיו של בקרת תעופה בשדה התעופה הרצליה (LLHZ), בעברית עם מונחים באנגלית. "
-        "סימן הקריאה של מטוס הוא שלוש אותיות באלפבית הפונטי, לרוב מתחיל ב'צ'רלי', אבל גם 'דלתא' או 'ברבו' (מסוקים), ולעיתים רחוקות 'אלפא', 'אוסקר' או 'הוטל'; ולפעמים רק שתי האותיות האחרונות. "
-        f"האלפבית: {PROMPT_ALPHABET}. "
+        "סימן הקריאה של מטוס הוא שלוש אותיות באלפבית הפונטי, לרוב מתחיל ב'צ'רלי', אבל גם 'דלתא' או 'ברבו' (מסוקים), "
+        f"ולעיתים רחוקות 'אלפא', 'אוסקר' או 'הוטל'; ולפעמים רק שתי האותיות האחרונות. האלפבית: {PROMPT_ALPHABET}. "
         f"נקודות דיווח: {PROMPT_POINTS}; בצרה היא נקודת הכניסה והיציאה מהאזור. "
-        "מסלול אחד אפס (1-0) או שתיים שמונה (2-8). בהקפה 'עם הרוח' פירושו דאונווינד, וגם בסיס, פיינל. מספר אחד, מספר שתיים. "
-        "רוח, המראה, נחיתה, הסעה, הקפה, שמאל, ימין, קיבלתי, חיובי, שלילי, המתן, תיקון, שומעים, קריא חמש, לחץ, אלף מאתיים, "
-        "מותר לנחות, מותר להמריא, נקודת המתנה, QNH. Herzliya tower and VFR aircraft." + near
+        "מסלול אחד אפס (1-0) או שתיים שמונה (2-8). בהקפה 'עם הרוח' פירושו דאונווינד, וגם בסיס, פיינל. מספר אחד, "
+        "מספר שתיים. רוח, המראה, נחיתה, הסעה, הקפה, שמאל, ימין, קיבלתי, חיובי, שלילי, המתן, תיקון, שומעים, קריא חמש, "
+        "לחץ, אלף מאתיים, מותר לנחות, מותר להמריא, נקודת המתנה, QNH. Herzliya tower and VFR aircraft." + near
     )
 
 
@@ -92,11 +93,12 @@ def usage_today() -> int:
 def transcribe_clip(wav: Path, cfg: dict, api=None, callsigns: list[str] | None = None, one=None) -> tuple[str, dict]:
     """Transcribe every call of a clip: (text, extra log fields).
 
-    A clip can hold several transmissions (the squelch stays open through pauses) and the model then transcribes only one
-    of them, a different one each run. So the clip is cut at the pauses (audio.split_calls), each call is transcribed
-    on its own request, and a call that comes back empty or nearly so is retried (piece_retries times, keeping the
-    longest). Texts are joined in time order, one call per line. A call that is still empty after the retries is
-    counted in `incomplete`, so a possible miss is visible in the log instead of silent."""
+    A clip can hold several transmissions (the squelch stays open through pauses) and the model then transcribes only
+    one of them, a different one each run. So the clip is cut at the pauses (audio.split_calls),
+    each call is transcribed on its own request, and a call that comes back empty or nearly so is retried
+    (piece_retries times, keeping the longest). Texts are joined in time order,
+    one call per line. A call that is still empty after the retries is counted in `incomplete`,
+    so a possible miss is visible in the log instead of silent."""
     from concurrent.futures import ThreadPoolExecutor
 
     from . import audio
@@ -164,9 +166,9 @@ def transcribe_clip(wav: Path, cfg: dict, api=None, callsigns: list[str] | None 
 
 
 def plausible(text: str, speech_s: float, max_wps: float = 6) -> bool:
-    """Can this text have been said in speech_s seconds of speech? A tiny piece of noise comes back from the speech model
-    as a whole, well-formed call ("Charlie Golf Mike, make left circuit" from 0.1 s): it echoes the vocabulary of the
-    prompt. Real radio speech stays under ~6 words per second; one word of slack."""
+    """Can this text have been said in speech_s seconds of speech? A tiny piece of noise comes back from the speech
+    model as a whole, well-formed call ("Charlie Golf Mike, make left circuit" from 0.1 s):
+    it echoes the vocabulary of the prompt. Real radio speech stays under ~6 words per second; one word of slack."""
     return len(text.split()) <= 1 + max_wps * speech_s
 
 

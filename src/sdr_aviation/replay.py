@@ -79,7 +79,8 @@ def from_local(records: list[dict], hhmm: str) -> list[dict]:
 
 
 def until_local(records: list[dict], hhmm: str) -> list[dict]:
-    """The records that have arrived by hh:mm (local time) of the first record's day: replay up to that moment and stop."""
+    """The records that have arrived by hh:mm (local time) of the first record's day:
+    replay up to that moment and stop."""
     hours, minutes = map(int, hhmm.split(":"))
     cutoff = datetime.fromisoformat(records[0]["ts_local"]).replace(hour=hours, minute=minutes, second=0, microsecond=0)
     return [r for r in records if arrival(r) <= cutoff]
@@ -205,9 +206,10 @@ class Replay:
         return self.status()
 
     def prepare(self, apply_fn, log=lambda m: None) -> None:
-        """Analyse every record up front (transcription + LLM take real seconds per clip) and cache the results, then start
-        the clock: playback is instant and follows the chosen speed, instead of crawling at API speed. `apply_fn` works on a
-        separate tracker, so the dashboard stays empty meanwhile; the progress is in status()["preparing"]."""
+        """Analyse every record up front (transcription + LLM take real seconds per clip) and cache the results,
+        then start the clock: playback is instant and follows the chosen speed,
+        instead of crawling at API speed. `apply_fn` works on a separate tracker,
+        so the dashboard stays empty meanwhile; the progress is in status()["preparing"]."""
         with self._lock:
             self.clock.pause()
             self._preparing = [0, len(self.records)]

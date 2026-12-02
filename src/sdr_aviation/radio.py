@@ -30,7 +30,8 @@ def require_exe(*names: str, install: str) -> str:
 def spawned(cmd: list[str], stdout=subprocess.DEVNULL, popen=subprocess.Popen) -> Iterator[subprocess.Popen]:
     """Run a command for the duration of the block, then stop it: terminate, and kill if it has not exited after 3 s.
     Our end of its stdout pipe is closed FIRST: a tool blocked writing into a full pipe never sees SIGTERM otherwise
-    (shutdown used to hang). stderr is discarded: rtl_sdr can print warnings for hours and a full pipe would stall it."""
+    (shutdown used to hang). stderr is discarded: rtl_sdr can print warnings for hours and a full pipe would stall
+    it."""
     proc = popen(cmd, stdout=stdout, stderr=subprocess.DEVNULL)
     try:
         yield proc

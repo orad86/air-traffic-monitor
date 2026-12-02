@@ -18,7 +18,8 @@ LABELS = ROOT / "data/eval/labels.jsonl"
 
 
 def words(text: str) -> list[str]:
-    """Lower-case words. Phonetic-alphabet runs become letters ("Charlie Sierra November" -> "csn"); spoken numbers become digits."""
+    """Lower-case words. Phonetic-alphabet runs become letters ("Charlie Sierra November" -> "csn");
+    spoken numbers become digits."""
     text = drop_apostrophes(text.lower())  # keep צ'רלי in one piece
     toks = re.sub(r"[^\w\s]", " ", text.replace("-", " ")).split()
     out: list[tuple[str, bool]] = []  # (word, is_letter_run)
@@ -37,7 +38,8 @@ _NOT_CALLSIGNS = {"qnh", "vfr", "atc", "ctr", "ifr", "tma", "atis"}
 
 
 def callsign_runs(text: str) -> list[str]:
-    """Callsign-like tokens in a transcript: letter runs (spelled phonetically or typed, e.g. 'csn', 'wk') of 2-3 letters."""
+    """Callsign-like tokens in a transcript: letter runs (spelled phonetically or typed, e.g. 'csn',
+    'wk') of 2-3 letters."""
     return [w for w in words(text) if re.fullmatch(r"[a-z]{2,3}", w) and w not in _NOT_CALLSIGNS]
 
 

@@ -39,5 +39,6 @@ def radio(cfg: dict) -> Radio:
 
 
 def model(kind: str) -> str:
-    """The OpenAI model for a stage ("transcribe" or "extract"): $TRANSCRIBE_MODEL / $EXTRACT_MODEL, else the default."""
+    """The OpenAI model for a stage ("transcribe" or "extract"): $TRANSCRIBE_MODEL / $EXTRACT_MODEL,
+    else the default."""
     return os.environ.get(f"{kind.upper()}_MODEL") or MODEL_DEFAULTS[kind]

@@ -5,7 +5,8 @@ from sdr_aviation import picture, pipeline, prompt, replay, schema
 from sdr_aviation.picture import Tracker
 from tests.test_picture import BASE, CFG, FakeAPI, make, row, xpdr_log
 
-# a tower burst with two instructions, then the first pilot's readback (words are English here to keep the test readable)
+# a tower burst with two instructions, then the first pilot's readback (words are English here to keep the test
+# readable)
 TOWER = "Charlie Whiskey Charlie cleared to land 28 wind 280 at 10. Charlie Sierra November number two extend downwind."
 READBACK = "Charlie Whiskey Charlie cleared to land"
 PIECES = [{"start_s": 0.0, "text": TOWER, "attempts": 1}, {"start_s": 7.0, "text": READBACK, "attempts": 1}]
@@ -387,7 +388,8 @@ def test_short_forms_expand_to_the_one_known_aircraft_and_lone_letters_are_dropp
     assert t.ingest(row(3, "Charlie"), FakeAPI(lone))[0]["aircraft"][0]["callsign"] is None
 
 
-# ---- the replay mismatches: radio says one thing, the aircraft list shows another ---------------------------------------
+# ---- the replay mismatches: radio says one thing, the aircraft list shows another
+# ---------------------------------------
 def only(text, callsign, role="addressee", speaker="tower"):
     return {
         "transmissions": [
@@ -402,7 +404,8 @@ def only(text, callsign, role="addressee", speaker="tower"):
 
 
 def test_a_call_whose_words_spell_another_callsign_is_not_given_to_a_known_aircraft(tmp_path):
-    """'Kilo November, cleared for takeoff' was attributed to CWH, the aircraft that happened to be at the holding point."""
+    """'Kilo November, cleared for takeoff' was attributed to CWH,
+    the aircraft that happened to be at the holding point."""
     t, _ = make(tmp_path)
     t.ingest(
         row(1, "Charlie Whiskey Hotel holding point"),
