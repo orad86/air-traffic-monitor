@@ -135,6 +135,28 @@ def infer(state: str | None, status: str | None, trend: str | None) -> tuple[str
     return state, None
 
 
+# where a state usually leads when nothing more is heard, and after how many seconds (pilots report only some legs)
+_NEXT = {"taking_off": ("climbing", 45), "crosswind": ("downwind", 45), "downwind": ("base", 120), "base": ("final", 45),
+         "final": ("landing", 60), "landing": ("rollout", 20), "rollout": ("taxiing", 60)}
+_KEEPS = {"parked"}                 # a parked aircraft stays parked
+
+
+def project(state: str | None, age_s: float | None, stale_s: float = STALE_S) -> tuple[str | None, str | None]:
+    """The state an aircraft is most likely in now, age_s seconds after its last evidence: (state, why) when that differs
+    from the stored state, else (state, None). Circuit legs move on (downwind -> base -> final -> landing -> rollout ->
+    taxiing), a takeoff becomes a climb; a state that stays unconfirmed for stale_s becomes unknown: the map must not keep
+    drawing an aircraft on final 10 minutes after it was cleared to land."""
+    if not state or state == "unknown" or age_s is None or state in _KEEPS:
+        return state, None
+    s, left = state, age_s
+    while s in _NEXT and left >= _NEXT[s][1]:
+        left -= _NEXT[s][1]
+        s = _NEXT[s][0]
+    if left >= stale_s and s not in _KEEPS:
+        return "unknown", f"nothing heard for {int(age_s)} s (was {state})"
+    return s, (f"was {state} {int(age_s)} s ago, probably {s} now" if s != state else None)
+
+
 def check_updates(updates: list[dict], stale_s: float = STALE_S) -> list[dict]:
     """Replay a list of state updates ({callsign, state, ts (epoch s), status?}) in time order and report the impossible
     ones: [{callsign, ts, prev, new, why}]. Used to measure how often the history contains an impossible jump."""

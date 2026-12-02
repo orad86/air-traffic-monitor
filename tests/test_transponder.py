@@ -167,7 +167,9 @@ def test_roster_needs_a_callsign_and_reports_coverage(tmp_path):
     assert covered and [a["callsign"] for a in roster] == ["AAA"]
     _write(tmp_path, [(-30, [])])                                        # a burst that heard nothing is still coverage
     assert xp.roster_at(T0 + timedelta(seconds=250), CFG, tmp_path)[1] is True      # 280 s after the first burst, 250 s after the empty one
-    assert xp.roster_at(T0 + timedelta(seconds=400), CFG, tmp_path) == ([], False)  # everything older than the 300 s window
+    assert xp.roster_at(T0 + timedelta(seconds=1000), CFG, tmp_path) == ([], False)  # everything older than the 900 s window
+    old, _ = xp.roster_at(T0 + timedelta(seconds=400), CFG, tmp_path)               # still WHO is around, but not how high:
+    assert old[0]["stale"] and old[0]["status"] is None and old[0]["trend"] is None  # older than fresh_s (300 s)
 
 
 def test_landed_aircraft_is_on_the_ground_even_though_its_altitude_trend_is_descending(tmp_path):

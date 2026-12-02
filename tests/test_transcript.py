@@ -65,7 +65,7 @@ def test_transcript_document_is_logged_and_replays_without_the_llm(tmp_path):
     doc = json.loads(next((tmp_path / "l").glob("*.transcript.jsonl")).read_text())
     assert schema.validate(doc) == [] and doc["structure"] == "llm" and doc["clip"] == "2026-11-30T080100Z"
     assert [len(x["messages"]) for x in doc["transmissions"]] == [2, 1]
-    assert doc["transmissions"][0]["messages"][1]["aircraft"][0] == {"callsign": "CSN", "role": "addressee", "heard": None, "match": "exact"}
+    assert doc["transmissions"][0]["messages"][1]["aircraft"][0] == {"callsign": "CSN", "role": "addressee", "heard": None, "match": "exact", "confirmed": False}
     t2 = Tracker(cfg, root=tmp_path)                                               # fresh process
     assert thread(t2.snapshot(), "CSN") == ["Charlie Sierra November number two extend downwind."]
     assert t2.aircraft["CWC"]["phase"] == "landing" and t2.airport["wind"] == "280/10"
@@ -150,13 +150,13 @@ def test_roster_and_snapping_work_per_message(tmp_path):
     t.clock = lambda: datetime(2026, 11, 30, 6, 2, 0, tzinfo=timezone.utc)
     xpdr_log(tmp_path, cfg, [{"hex": "1", "callsign": "CWC", "ga": True, "alt_ft": 650, "msgs": 9, "vrate": 500},
                              {"hex": "2", "callsign": "CSN", "ga": True, "alt_ft": 100, "msgs": 7}])
-    # the tower says "Charlie Sierra Xray" (a mis-hearing of CSN: nobody transponds CSX, CSN is one letter away)
-    first, second = "Charlie Whiskey Charlie cleared to land 28.", "Charlie Sierra Xray number two extend downwind."
+    # the tower uses the short form "Sierra November": CSN is the only aircraft around ending in SN
+    first, second = "Charlie Whiskey Charlie cleared to land 28.", "Sierra November number two extend downwind."
     answer = {"transmissions": [{"speaker": "tower", "confidence": "high", "airport": {},
-              "messages": [msg(first, [aircraft("CWC", "addressee")]), msg(second, [aircraft("CSX", "addressee", "Charlie Sierra Xray")])]}]}
+              "messages": [msg(first, [aircraft("CWC", "addressee")]), msg(second, [aircraft("CSN", "addressee", "Sierra November")])]}]}
     recs = t.ingest(row(1, f"{first} {second}") | {"duration_s": 5.0}, FakeAPI(answer))
     csn = recs[1]["aircraft"][0]
-    assert csn["callsign"] == "CSN" and csn["match"] == "snapped" and csn["heard"] == "Charlie Sierra Xray" and csn["xpdr"]["status"] == "ground"
+    assert csn["callsign"] == "CSN" and csn["match"] == "short_form" and csn["heard"] == "Sierra November" and csn["xpdr"]["status"] == "ground"
     assert recs[0]["aircraft"][0]["xpdr"]["status"] == "airborne"                                          # per-aircraft transponder facts
     by = {a["callsign"]: a for a in t.snapshot()["aircraft"]}
     assert by["CSN"]["on_ground"] is True and by["CWC"]["on_ground"] is False
@@ -266,9 +266,11 @@ def test_match_labels_say_how_the_aircraft_was_found(tmp_path):
     t.ingest(row(1, "Charlie Alpha Uniform radio check"), FakeAPI({"callsign": "CAU"}))
     ok = t.ingest(row(2, "Charlie Alpha Uniform wind calm"), FakeAPI(only("Charlie Alpha Uniform wind calm", "CAU")))[0]
     assert ok["aircraft"][0]["match"] == "exact"
-    close = t.ingest(row(3, "Charlie Yankee Uniform report downwind"), FakeAPI(only("Charlie Yankee Uniform report downwind", "CAU")))[0]
-    assert close["callsign"] == "CAU" and close["aircraft"][0]["match"] == "snapped"                  # one letter off what was said
-    ctx = t.ingest(row(4, "cleared to land"), FakeAPI(only("cleared to land", "CAU")))[0]
+    close = t.ingest(row(3, "Yankee Alpha Uniform report downwind"), FakeAPI(only("Yankee Alpha Uniform report downwind", "CAU")))[0]
+    assert close["callsign"] == "CAU" and close["aircraft"][0]["match"] == "snapped"                  # a garbled first letter, one off
+    clean = t.ingest(row(4, "Charlie Yankee Uniform report downwind"), FakeAPI(only("Charlie Yankee Uniform report downwind", "CAU")))[0]
+    assert clean["callsign"] == "CYU" and clean["aircraft"][0]["match"] == "exact"   # clearly spelled: a different aircraft, never re-assigned
+    ctx = t.ingest(row(5, "cleared to land"), FakeAPI(only("cleared to land", "CAU")))[0]
     assert ctx["callsign"] == "CAU" and ctx["aircraft"][0]["match"] == "context"                      # the words name nobody
 
 

@@ -37,7 +37,7 @@ def test_replay_builds_the_picture_in_order_and_skips_idle_gaps(tmp_path):
     n = run_replay(t, recs, speed=10, idle_cap_s=4, sleep=sleep, real=real)
     assert n == 3 and sum(sleeps) < 15                                           # 2 h at 10x would be 12 min; capped to ~4 s
     s = t.snapshot()
-    assert {a["callsign"] for a in s["aircraft"]} == {"CSN", "CWK"} and len(s["feed"]) == 3
+    assert {a["callsign"] for a in s["aircraft"]} == {"CSN"} and len(s["feed"]) == 3     # CWK: nothing heard for 2 h, faded out
     assert s["replay"]["done"] and s["replay"]["speed"] == 10 and s["replay"]["index"] == 3
     assert s["now"].startswith("2026-11-30T08:00")                               # simulated clock, frozen at the end
 

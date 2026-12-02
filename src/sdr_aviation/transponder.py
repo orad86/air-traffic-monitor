@@ -249,24 +249,29 @@ def traffic_at(ts: datetime | str, cfg: dict, root: Path = ROOT, window_s: float
             latest[a["hex"]] = (bt, a)
             if a.get("alt_ft") is not None:
                 series.setdefault(a["hex"], []).append((bt, a["alt_ft"]))
+    fresh_s = cfg["transponder"].get("fresh_s", 300)
     out = []
     for h, (bt, a) in latest.items():
         v = a.get("vrate")
         climb = (("climbing" if v > 0 else "descending") if isinstance(v, (int, float)) and abs(v) >= 300 else None)
-        out.append(a | {"age_s": int((ts - bt).total_seconds()), "trend": _trend(series.get(h, []), v), "status": status(a, climb)})
+        age = int((ts - bt).total_seconds())
+        e = a | {"age_s": age, "trend": _trend(series.get(h, []), v), "status": status(a, climb)}
+        if age > fresh_s:            # an old sighting still says WHO is around, but no longer where it is or how high
+            e |= {"status": None, "trend": None, "stale": True}
+        out.append(e)
     return sorted(out, key=lambda e: (not e.get("ga"), e["age_s"], -(e.get("msgs") or 0)))
 
 
-def roster_at(ts: datetime | str, cfg: dict, root: Path = ROOT) -> tuple[list[dict], bool]:
-    """(roster, covered): the aircraft with a callsign heard in the window (the baseline of the air picture), and whether
-    any burst ran in that window at all. `covered` False means there is no transponder baseline to judge radio calls by
-    (not running, dongle failure): consumers then fall back to radio-only behaviour. An empty roster with `covered` True
-    means nobody is transmitting a transponder code right now."""
+def roster_at(ts: datetime | str, cfg: dict, root: Path = ROOT, window_s: float | None = None) -> tuple[list[dict], bool]:
+    """(roster, covered): the aircraft with a callsign heard in the window (default `window_s`; `memory_s` for matching
+    callsigns), and whether any burst ran in the last `window_s` at all. The bursts SAMPLE the traffic (a few seconds a
+    minute, and Mode S only answers when a radar interrogates): an aircraft can talk for minutes before a burst sees it,
+    so the roster confirms and enriches what the radio says, it never proves that someone is absent."""
     if "transponder" not in cfg:
         return [], False
     ts = datetime.fromisoformat(ts) if isinstance(ts, str) else ts
     covered = bool(_bursts(ts, _window(cfg, None), cfg, root))
-    return [a for a in traffic_at(ts, cfg, root) if a.get("callsign")], covered
+    return [a for a in traffic_at(ts, cfg, root, window_s) if a.get("callsign")], covered
 
 
 # ---- views for the LLMs ----------------------------------------------------------------

@@ -374,7 +374,7 @@ function renderAircraft(s) {
     const route = (a.origin || a.destination) ? `${a.origin || "?"} → ${a.destination || "?"}` : "";
     const note = a.position_note && a.position_note.length <= 40 && !/^no |not /i.test(a.position_note) ? a.position_note : "";
     const xp = a.xpdr && a.xpdr.alt_ft != null ? `XPDR ${a.xpdr.alt_ft} ft${a.xpdr.trend ? " " + a.xpdr.trend : ""}` : a.xpdr && a.xpdr.on_ground ? "XPDR ground" : "";
-    const bits = [a.heard_radio === false ? "No radio contact yet" : "", a.clearance || "", where, a.runway ? "RWY " + a.runway : "", a.on_ground ? "" : a.altitude_ft ? Math.round(a.altitude_ft) + " ft" : "", xp, route, a.aircraft_type, note].filter(Boolean);
+    const bits = [a.heard_radio === false ? "No radio contact yet" : "", s.baseline && a.confirmed === false ? "No transponder seen yet" : "", a.clearance || "", where, a.runway ? "RWY " + a.runway : "", a.on_ground ? "" : a.altitude_ft ? Math.round(a.altitude_ft) + " ft" : "", xp, route, a.aircraft_type, note].filter(Boolean);
     const st = a.xpdr && a.xpdr.status;
     const phase = (a.phase && a.phase !== "unknown" ? a.phase : st === "ground" ? "on ground" : st === "airborne" ? "airborne" : "").replace(/_/g, " ");
     const unsure = a.state_conf === "low" && a.state ? `<span class="phase unc" title="${esc((a.flags || []).join("; ") || "low confidence")}">UNCERTAIN</span>` : "";
