@@ -9,6 +9,12 @@ altitudes and air/ground.
 
 Status: a working prototype, used daily on one dongle. MIT licensed.
 
+![The dashboard during a replay: map with the runway, circuit, reporting points and aircraft with uncertainty rings;
+side panel with one line per aircraft and the radio conversation](docs/images/dashboard.jpg)
+
+*A replay of 2026-12-01: runway 28 in use, CSN number one on final, CDJ number two on base with a landing clearance,
+CDK rolling out, DAV inbound at Bazra. Each radio message shows the state change it caused.*
+
 ## What you need
 
 - An RTL-SDR dongle (tested: RTL2832U + R820T) and an antenna for the airband. A plain whip extended to about
