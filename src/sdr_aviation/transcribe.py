@@ -1,4 +1,5 @@
 """Speech-to-text for one transmission (OpenAI)."""
+
 from __future__ import annotations
 
 import json
@@ -31,8 +32,10 @@ def client():
     return OpenAI()
 
 
-PROMPT_ALPHABET = ("צ'רלי, וויסקי, קילו, דלתא, ג'ולייט, סיירה, נובמבר, יאנקי, פוקסטרוט, אוסקר, ויקטור, פאפא, "
-                   "גולף, אלפא, ברבו, הוטל, אינדיה, לימה, מייק, רומיאו, טנגו, יוניפורם, זולו, אקו, קוויבק, אקס-ריי")
+PROMPT_ALPHABET = (
+    "צ'רלי, וויסקי, קילו, דלתא, ג'ולייט, סיירה, נובמבר, יאנקי, פוקסטרוט, אוסקר, ויקטור, פאפא, "
+    "גולף, אלפא, ברבו, הוטל, אינדיה, לימה, מייק, רומיאו, טנגו, יוניפורם, זולו, אקו, קוויבק, אקס-ריי"
+)
 
 
 PROMPT_POINTS = "בצרה, שפיים, אפולוניה, ארנה, הצוק, קאנטרי קלאב, גני עם, פרדס, רוקח, וינגייט, בני דרור"
@@ -43,7 +46,11 @@ def build_prompt(callsigns: list[str] | None = None) -> str:
     `callsigns` (transponder traffic, only with [transponder] stt_hints) are named as a possible-aircraft list."""
     from .phonetic import callsign_words
 
-    near = (f" מטוסים בקרבת השדה כעת (ייתכן שיוזכרו): {'; '.join(callsign_words(c) for c in callsigns[:6])}." if callsigns else "")
+    near = (
+        f" מטוסים בקרבת השדה כעת (ייתכן שיוזכרו): {'; '.join(callsign_words(c) for c in callsigns[:6])}."
+        if callsigns
+        else ""
+    )
     return (
         "תעבורת רדיו של בקרת תעופה בשדה התעופה הרצליה (LLHZ), בעברית עם מונחים באנגלית. "
         "סימן הקריאה של מטוס הוא שלוש אותיות באלפבית הפונטי, לרוב מתחיל ב'צ'רלי', אבל גם 'דלתא' או 'ברבו' (מסוקים), ולעיתים רחוקות 'אלפא', 'אוסקר' או 'הוטל'; ולפעמים רק שתי האותיות האחרונות. "
@@ -70,10 +77,17 @@ def _local(wav: Path, cfg: dict, callsigns: list[str] | None = None) -> str:
 
     t = cfg["transcribe"]
     with open(wav, "rb") as f:
-        r = httpx.post(t["whisper_url"].rstrip("/") + "/inference", timeout=300,
-                       files={"file": (wav.name, f, "audio/wav")},
-                       data={"language": t["language"], "response_format": "json", "temperature": "0",
-                             "prompt": build_prompt(callsigns)})
+        r = httpx.post(
+            t["whisper_url"].rstrip("/") + "/inference",
+            timeout=300,
+            files={"file": (wav.name, f, "audio/wav")},
+            data={
+                "language": t["language"],
+                "response_format": "json",
+                "temperature": "0",
+                "prompt": build_prompt(callsigns),
+            },
+        )
     r.raise_for_status()
     return r.json().get("text", "").strip()
 
@@ -94,7 +108,7 @@ def transcribe_clip(wav: Path, cfg: dict, api=None, callsigns: list[str] | None 
     one = one or (lambda p: transcribe(p, cfg, api, callsigns))
     try:
         x, sr = audio.read_wav(wav)
-    except (EOFError, wave.Error):                         # not a readable WAV: nothing to cut, transcribe the file as it is
+    except (EOFError, wave.Error):  # not a readable WAV: nothing to cut, transcribe the file as it is
         return one(wav).strip(), {}
     pieces = audio.split_calls(x, sr, t.get("split_gap_s", 0.6)) if t.get("split_calls", True) else [(x, len(x) / sr)]
     retries = int(t.get("piece_retries", 2))
@@ -102,14 +116,16 @@ def transcribe_clip(wav: Path, cfg: dict, api=None, callsigns: list[str] | None 
 
     def run(item: tuple[np.ndarray, float]) -> tuple[str, int, str | None]:
         piece, speech = item
-        single = len(pieces) == 1                          # the whole clip: its speech estimate is unreliable, no plausibility check
+        single = len(pieces) == 1  # the whole clip: its speech estimate is unreliable, no plausibility check
         ok = (lambda s: True) if single else (lambda s: plausible(s, speech, wps))
         path = wav if single else audio.write_tmp(piece, sr)
         try:
             first, tries = one(path), 1
-            rejected = None if ok(first) else first        # more words than the speech can hold: an invented call
+            rejected = None if ok(first) else first  # more words than the speech can hold: an invented call
             text = first if ok(first) else ""
-            while (len(text.split()) <= 1 and (speech >= 0.5 or rejected)) and tries <= retries:   # a call this long is never one word
+            while (
+                len(text.split()) <= 1 and (speech >= 0.5 or rejected)
+            ) and tries <= retries:  # a call this long is never one word
                 again, tries = one(path), tries + 1
                 if not ok(again):
                     rejected = rejected or again
@@ -132,8 +148,11 @@ def transcribe_clip(wav: Path, cfg: dict, api=None, callsigns: list[str] | None 
         if rej:
             p["rejected"] = rej
         out.append(p)
-    return text, {"pieces": out, "incomplete": sum(1 for tx, _, rej in done if not tx and not rej),
-                  "rejected": sum(1 for *_, rej in done if rej)}
+    return text, {
+        "pieces": out,
+        "incomplete": sum(1 for tx, _, rej in done if not tx and not rej),
+        "rejected": sum(1 for *_, rej in done if rej),
+    }
 
 
 def plausible(text: str, speech_s: float, max_wps: float = 6) -> bool:
@@ -152,7 +171,11 @@ def transcribe(wav: Path, cfg: dict, api=None, callsigns: list[str] | None = Non
     model = os.environ.get("TRANSCRIBE_MODEL", "gpt-4o-transcribe")
     with open(wav, "rb") as f:
         r = api.audio.transcriptions.create(
-            model=model, file=f, language=cfg["transcribe"]["language"],
-            prompt=build_prompt(callsigns), response_format="json")
+            model=model,
+            file=f,
+            language=cfg["transcribe"]["language"],
+            prompt=build_prompt(callsigns),
+            response_format="json",
+        )
     log_usage("transcribe", model, audio=str(wav))
     return r.text.strip()

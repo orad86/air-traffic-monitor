@@ -25,6 +25,7 @@ Invariant (`partition_ok`): the message texts, in order, contain exactly the wor
 between aircraft and nothing is invented. Everything the tracker and the dashboard need is derived from this with
 `flat_records`: one record per message, the shape the tracker applies and the feed shows.
 """
+
 from __future__ import annotations
 
 import bisect
@@ -34,13 +35,43 @@ from datetime import datetime, timedelta
 SCHEMA_VERSION = 1
 SPEAKERS = ("tower", "aircraft", "unknown")
 ROLES = ("sender", "addressee", "mentioned")
-MATCHES = ("exact", "short_form", "snapped", "context", "none")     # context: the words spell no callsign, linked to a known aircraft by context
-FACT_KEYS = ("reply_to", "intent", "summary_en", "phase", "zone", "position_point", "runway", "circuit_side", "distance_nm",
-             "altitude_ft", "origin", "destination", "aircraft_type", "position_note")      # per message (old rows, pre aircraft states)
-MESSAGE_KEYS = ("reply_to", "intent", "summary_en")                                          # per message now: what was said
-UPDATE_KEYS = ("runway", "clearance", "altitude_ft", "position_point", "distance_nm", "circuit_side", "origin", "destination",
-               "aircraft_type", "position_note")                                              # per aircraft state update
-AIRPORT_KEYS = ("runway_in_use", "wind", "qnh", "airport_ops")                               # per transmission: about the airport
+MATCHES = (
+    "exact",
+    "short_form",
+    "snapped",
+    "context",
+    "none",
+)  # context: the words spell no callsign, linked to a known aircraft by context
+FACT_KEYS = (
+    "reply_to",
+    "intent",
+    "summary_en",
+    "phase",
+    "zone",
+    "position_point",
+    "runway",
+    "circuit_side",
+    "distance_nm",
+    "altitude_ft",
+    "origin",
+    "destination",
+    "aircraft_type",
+    "position_note",
+)  # per message (old rows, pre aircraft states)
+MESSAGE_KEYS = ("reply_to", "intent", "summary_en")  # per message now: what was said
+UPDATE_KEYS = (
+    "runway",
+    "clearance",
+    "altitude_ft",
+    "position_point",
+    "distance_nm",
+    "circuit_side",
+    "origin",
+    "destination",
+    "aircraft_type",
+    "position_note",
+)  # per aircraft state update
+AIRPORT_KEYS = ("runway_in_use", "wind", "qnh", "airport_ops")  # per transmission: about the airport
 
 
 def words(text: str) -> list[str]:
@@ -88,7 +119,9 @@ def pieces_of(row: dict) -> list[dict]:
         d = {"text": p["text"].strip(), "attempts": p.get("attempts", 1)}
         if p.get("start_s") is not None:
             d["start_s"] = p["start_s"]
-            d["end_s"] = src[i + 1]["start_s"] if i + 1 < len(src) and src[i + 1].get("start_s") is not None else round(dur, 2)
+            d["end_s"] = (
+                src[i + 1]["start_s"] if i + 1 < len(src) and src[i + 1].get("start_s") is not None else round(dur, 2)
+            )
         out.append(d)
     return out
 
@@ -122,13 +155,23 @@ def flat_records(doc: dict) -> list[dict]:
     for t in doc["transmissions"]:
         for m_i, m in enumerate(t["messages"], 1):
             pr = primary(m["aircraft"])
-            rec = {"id": message_id(doc["clip"], t["n"], m_i), "clip": doc["clip"], "n": t["n"], "m": m_i,
-                   "ts_utc": (t0 + timedelta(seconds=t["t0_s"])).isoformat(),
-                   "ts_local": (l0 + timedelta(seconds=t["t0_s"])).isoformat(),
-                   "duration_s": round(t["t1_s"] - t["t0_s"], 2), "audio": doc["audio"],
-                   "audio_start_s": t["t0_s"], "audio_end_s": t["t1_s"], "text": m["text"], "speaker": t["speaker"],
-                   "confidence": t.get("confidence", "medium"), "aircraft": m["aircraft"],
-                   "callsign": pr["callsign"] if pr else None}
+            rec = {
+                "id": message_id(doc["clip"], t["n"], m_i),
+                "clip": doc["clip"],
+                "n": t["n"],
+                "m": m_i,
+                "ts_utc": (t0 + timedelta(seconds=t["t0_s"])).isoformat(),
+                "ts_local": (l0 + timedelta(seconds=t["t0_s"])).isoformat(),
+                "duration_s": round(t["t1_s"] - t["t0_s"], 2),
+                "audio": doc["audio"],
+                "audio_start_s": t["t0_s"],
+                "audio_end_s": t["t1_s"],
+                "text": m["text"],
+                "speaker": t["speaker"],
+                "confidence": t.get("confidence", "medium"),
+                "aircraft": m["aircraft"],
+                "callsign": pr["callsign"] if pr else None,
+            }
             rec |= {k: m.get(k) for k in FACT_KEYS}
             rec |= {k: (t.get("airport") or {}).get(k) if m_i == 1 else None for k in AIRPORT_KEYS}
             if pr and pr.get("xpdr"):
@@ -136,8 +179,13 @@ def flat_records(doc: dict) -> list[dict]:
             out.append(rec)
     for u in doc.get("aircraft_updates") or []:
         refs = [k - 1 for k in u.get("messages") or [] if 1 <= k <= len(out)]
-        mine = [i for i, r in enumerate(out) if any(a.get("callsign") == u["callsign"] and a.get("role") in ("sender", "addressee")
-                                                    for a in r["aircraft"])]
+        mine = [
+            i
+            for i, r in enumerate(out)
+            if any(
+                a.get("callsign") == u["callsign"] and a.get("role") in ("sender", "addressee") for a in r["aircraft"]
+            )
+        ]
         i = max(refs) if refs else (mine[-1] if mine else len(out) - 1)
         if out:
             out[i].setdefault("updates", []).append(u)
@@ -150,9 +198,21 @@ def state_updates(docs: list[dict]) -> list[dict]:
     for d in docs:
         for r in flat_records(d):
             for u in r.get("updates") or []:
-                x = next((a.get("xpdr") for a in r["aircraft"] if a.get("callsign") == u["callsign"] and a.get("xpdr")), None) or {}
-                out.append({"callsign": u["callsign"], "ts": datetime.fromisoformat(r["ts_utc"]).timestamp(), "state": u["state"],
-                            "status": x.get("status")})
+                x = (
+                    next(
+                        (a.get("xpdr") for a in r["aircraft"] if a.get("callsign") == u["callsign"] and a.get("xpdr")),
+                        None,
+                    )
+                    or {}
+                )
+                out.append(
+                    {
+                        "callsign": u["callsign"],
+                        "ts": datetime.fromisoformat(r["ts_utc"]).timestamp(),
+                        "state": u["state"],
+                        "status": x.get("status"),
+                    }
+                )
     return out
 
 

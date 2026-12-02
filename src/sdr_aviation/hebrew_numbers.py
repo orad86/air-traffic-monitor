@@ -1,14 +1,33 @@
 """Spoken Hebrew numbers -> digits, and the standard CVFR altitudes used on the frequency."""
+
 from __future__ import annotations
 
 import re
 
-STANDARD_ALTITUDES = (800, 1200, 1600, 2000)        # feet: the CVFR levels; on this frequency these numbers are altitudes
+STANDARD_ALTITUDES = (800, 1200, 1600, 2000)  # feet: the CVFR levels; on this frequency these numbers are altitudes
 _STRIP = re.compile(r"[\"'’׳״,.;:!?()\[\]\-]")
 
-_DIGITS = {"אפס": "0", "אחד": "1", "אחת": "1", "שתיים": "2", "שניים": "2", "שתי": "2", "שלוש": "3", "שלושה": "3",
-           "ארבע": "4", "ארבעה": "4", "חמש": "5", "חמישה": "5", "שש": "6", "שישה": "6", "שבע": "7", "שבעה": "7",
-           "שמונה": "8", "תשע": "9", "תשעה": "9"}
+_DIGITS = {
+    "אפס": "0",
+    "אחד": "1",
+    "אחת": "1",
+    "שתיים": "2",
+    "שניים": "2",
+    "שתי": "2",
+    "שלוש": "3",
+    "שלושה": "3",
+    "ארבע": "4",
+    "ארבעה": "4",
+    "חמש": "5",
+    "חמישה": "5",
+    "שש": "6",
+    "שישה": "6",
+    "שבע": "7",
+    "שבעה": "7",
+    "שמונה": "8",
+    "תשע": "9",
+    "תשעה": "9",
+}
 _HUNDREDS = {"מאה": 100, "מאתיים": 200, "מאתים": 200}
 
 
@@ -41,8 +60,6 @@ def numbers(toks: list[str]) -> list[str]:
             out.append(t)
             i += 1
     return out
-
-
 
 
 def altitudes(text: str) -> list[int]:

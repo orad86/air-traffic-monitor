@@ -9,6 +9,7 @@ One dongle serves both the voice channel and 1090 MHz: `capture.run_capture` pau
 data/log/YYYY-MM-DD.xpdr.jsonl. `traffic_at(ts)` is the single read path (live, replay, eval): the aircraft heard in
 the minutes before `ts`.
 """
+
 from __future__ import annotations
 
 import gzip
@@ -27,15 +28,17 @@ from .config import ROOT
 
 REGISTRY_PATH = ROOT / "data/reference/4x_aircraft.json"
 DB_URL = "https://raw.githubusercontent.com/wiedehopf/tar1090-db/csv/aircraft.csv.gz"
-IL_BLOCK = (0x738000, 0x73FFFF)          # ICAO 24-bit addresses allocated to Israel (4X-)
-FIELD_ELEV_FT = 121                      # LLHZ
-NEAR_FIELD_FT = 300                      # a Mode S altitude below this is "at field level" (no squat switch on most GA)
-GROUND_ALT_FT = 250                      # at or below this and not climbing/descending: on the ground
+IL_BLOCK = (0x738000, 0x73FFFF)  # ICAO 24-bit addresses allocated to Israel (4X-)
+FIELD_ELEV_FT = 121  # LLHZ
+NEAR_FIELD_FT = 300  # a Mode S altitude below this is "at field level" (no squat switch on most GA)
+GROUND_ALT_FT = 250  # at or below this and not climbing/descending: on the ground
 _REG = re.compile(r"^4X-([A-Z]{3})$")
 _FLIGHT = re.compile(r"^4X([A-Z]{3})$")
-_AIRLINE_CALL = re.compile(r"^[A-Z]{3}\d")                      # ELY221, ISR047: commercial flight, not LLHZ traffic
-_AIRLINER = re.compile(r"^(A(?:1[89]|2[01]|3[0-5]|38)\d|A2[01]N|B7[0-8]\d|B3[789]M|E[12]\d\d|E\d\dL|CRJ\d|DH8[A-D]|AT[4-7]\d|"
-                       r"F100|MD\d\d|BCS\d|SU95|IL\d\d|AN\d\d)$")    # ICAO type codes of airliners (the registry has the type)
+_AIRLINE_CALL = re.compile(r"^[A-Z]{3}\d")  # ELY221, ISR047: commercial flight, not LLHZ traffic
+_AIRLINER = re.compile(
+    r"^(A(?:1[89]|2[01]|3[0-5]|38)\d|A2[01]N|B7[0-8]\d|B3[789]M|E[12]\d\d|E\d\dL|CRJ\d|DH8[A-D]|AT[4-7]\d|"
+    r"F100|MD\d\d|BCS\d|SU95|IL\d\d|AN\d\d)$"
+)  # ICAO type codes of airliners (the registry has the type)
 
 
 # ---- registry: hex -> registration -----------------------------------------
@@ -60,9 +63,14 @@ def update_registry(path: Path = REGISTRY_PATH, fetch=None) -> int:
             r = httpx.get(DB_URL, timeout=120, follow_redirects=True)
             r.raise_for_status()
             return r.content
+
     new = build_registry(fetch())
     manual = {h: v for h, v in _read_registry(path).items() if v.get("manual")}
-    doc = {"source": DB_URL, "updated": datetime.now(timezone.utc).date().isoformat(), "aircraft": dict(sorted((new | manual).items()))}
+    doc = {
+        "source": DB_URL,
+        "updated": datetime.now(timezone.utc).date().isoformat(),
+        "aircraft": dict(sorted((new | manual).items())),
+    }
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(doc, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
     load_registry.cache_clear()
@@ -84,8 +92,20 @@ def dump1090_cmd(cfg: dict, out_dir: str) -> list[str]:
     if not exe:
         raise RuntimeError("dump1090 not found. Install with: brew install dump1090-fa")
     t, r, ap = cfg["transponder"], cfg["radio"], cfg["airport"]
-    cmd = [exe, "--device", str(r.get("device", 0)), "--lat", str(ap["lat"]), "--lon", str(ap["lon"]),
-           "--quiet", "--write-json", out_dir, "--write-json-every", "1"]
+    cmd = [
+        exe,
+        "--device",
+        str(r.get("device", 0)),
+        "--lat",
+        str(ap["lat"]),
+        "--lon",
+        str(ap["lon"]),
+        "--quiet",
+        "--write-json",
+        out_dir,
+        "--write-json-every",
+        "1",
+    ]
     if t.get("gain"):
         cmd += ["--gain", str(t["gain"])]
     if r.get("ppm"):
@@ -148,7 +168,7 @@ def parse(doc: dict, registry: dict, cfg: dict) -> list[dict]:
         flight = (a.get("flight") or "").strip()
         callsign, reg = callsign_for(h, flight, registry)
         if _AIRLINE_CALL.match(flight.upper()) or _AIRLINER.match((registry.get(h) or {}).get("type") or ""):
-            continue                                      # airliners at Ben Gurion are Mode S too, and have no position to tell them apart
+            continue  # airliners at Ben Gurion are Mode S too, and have no position to tell them apart
         lat, lon = a.get("lat"), a.get("lon")
         d = dist_nm(ap["lat"], ap["lon"], lat, lon) if lat is not None and lon is not None else None
         israeli = IL_BLOCK[0] <= int(h, 16) <= IL_BLOCK[1]
@@ -156,11 +176,30 @@ def parse(doc: dict, registry: dict, cfg: dict) -> list[dict]:
         if not (low and (israeli or (d is not None and d <= t["radius_nm"] and not ground))):
             continue
         vrate = a.get("baro_rate", a.get("geom_rate"))
-        out.append({k: v for k, v in {
-            "hex": h, "callsign": callsign, "reg": reg, "type": (registry.get(h) or {}).get("type"), "flight": flight or None,
-            "alt_ft": alt_ft, "on_ground": True if ground else None, "vrate": vrate, "squawk": a.get("squawk"),
-            "lat": lat, "lon": lon, "dist_nm": None if d is None else round(d, 1), "msgs": a.get("messages"),
-            "rssi": a.get("rssi"), "seen_s": a.get("seen"), "ga": israeli}.items() if v is not None})
+        out.append(
+            {
+                k: v
+                for k, v in {
+                    "hex": h,
+                    "callsign": callsign,
+                    "reg": reg,
+                    "type": (registry.get(h) or {}).get("type"),
+                    "flight": flight or None,
+                    "alt_ft": alt_ft,
+                    "on_ground": True if ground else None,
+                    "vrate": vrate,
+                    "squawk": a.get("squawk"),
+                    "lat": lat,
+                    "lon": lon,
+                    "dist_nm": None if d is None else round(d, 1),
+                    "msgs": a.get("messages"),
+                    "rssi": a.get("rssi"),
+                    "seen_s": a.get("seen"),
+                    "ga": israeli,
+                }.items()
+                if v is not None
+            }
+        )
     return sorted(out, key=lambda e: (not e["ga"], -(e.get("msgs") or 0)))
 
 
@@ -253,16 +292,18 @@ def traffic_at(ts: datetime | str, cfg: dict, root: Path = ROOT, window_s: float
     out = []
     for h, (bt, a) in latest.items():
         v = a.get("vrate")
-        climb = (("climbing" if v > 0 else "descending") if isinstance(v, (int, float)) and abs(v) >= 300 else None)
+        climb = ("climbing" if v > 0 else "descending") if isinstance(v, (int, float)) and abs(v) >= 300 else None
         age = int((ts - bt).total_seconds())
         e = a | {"age_s": age, "trend": _trend(series.get(h, []), v), "status": status(a, climb)}
-        if age > fresh_s:            # an old sighting still says WHO is around, but no longer where it is or how high
+        if age > fresh_s:  # an old sighting still says WHO is around, but no longer where it is or how high
             e |= {"status": None, "trend": None, "stale": True}
         out.append(e)
     return sorted(out, key=lambda e: (not e.get("ga"), e["age_s"], -(e.get("msgs") or 0)))
 
 
-def roster_at(ts: datetime | str, cfg: dict, root: Path = ROOT, window_s: float | None = None) -> tuple[list[dict], bool]:
+def roster_at(
+    ts: datetime | str, cfg: dict, root: Path = ROOT, window_s: float | None = None
+) -> tuple[list[dict], bool]:
     """(roster, covered): the aircraft with a callsign heard in the window (default `window_s`; `memory_s` for matching
     callsigns), and whether any burst ran in the last `window_s` at all. The bursts SAMPLE the traffic (a few seconds a
     minute, and Mode S only answers when a radar interrogates): an aircraft can talk for minutes before a burst sees it,
@@ -307,8 +348,10 @@ def prompt_line(traffic: list[dict], limit: int = 12) -> str:
     """Block for the LLM prompts, or '' when nothing was heard."""
     if not traffic:
         return ""
-    return ("TRANSPONDER TRAFFIC near LLHZ (Mode S replies; no positions except ADS-B; not every aircraft answers):\n"
-            + "\n".join("- " + describe(a) for a in traffic[:limit]))
+    return (
+        "TRANSPONDER TRAFFIC near LLHZ (Mode S replies; no positions except ADS-B; not every aircraft answers):\n"
+        + "\n".join("- " + describe(a) for a in traffic[:limit])
+    )
 
 
 def match(traffic: list[dict], callsign: str | None) -> dict | None:

@@ -5,6 +5,7 @@ callsign). An LLM that sees all hypotheses, the aviation glossary and the callsi
 the consistent reading. It must not invent: it may only choose between / merge hypotheses and fix words to
 phonetically similar glossary terms or known callsigns.
 """
+
 from __future__ import annotations
 
 import json
@@ -17,7 +18,9 @@ from . import transponder
 from .transcribe import PROMPT_ALPHABET, PROMPT_POINTS, build_prompt, client, log_usage
 
 SCHEMA = {
-    "type": "object", "additionalProperties": False, "required": ["text", "confidence"],
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["text", "confidence"],
     "properties": {"text": {"type": "string"}, "confidence": {"type": "string", "enum": ["low", "medium", "high"]}},
 }
 
@@ -45,17 +48,20 @@ honest transcript is better than a complete invented one.
 - Output only the JSON object: the corrected text, and your confidence (low if the hypotheses disagree a lot)."""
 
 
-def hypotheses(wav: Path, cfg: dict, api=None, repeats: int = 2, denoise: bool = True,
-               callsigns: list[str] | None = None) -> list[str]:
+def hypotheses(
+    wav: Path, cfg: dict, api=None, repeats: int = 2, denoise: bool = True, callsigns: list[str] | None = None
+) -> list[str]:
     """Several transcriptions: gpt-4o-transcribe (repeated: it is not deterministic), gpt-transcribe, and
     gpt-4o-transcribe on noise-reduced audio (a different input gives different errors)."""
     api = api or client()
     model = os.environ.get("TRANSCRIBE_MODEL", "gpt-4o-transcribe")
     language = cfg["transcribe"]["language"]
     keywords = [w.strip() for w in PROMPT_ALPHABET.split(",")] + [w.strip() for w in PROMPT_POINTS.split(",")]
-    if callsigns:                                  # [transponder] stt_hints: nearby callsigns as spoken words
+    if callsigns:  # [transponder] stt_hints: nearby callsigns as spoken words
         keywords += [phonetic.callsign_words(c) for c in callsigns[:6]]
-    context = "תעבורת רדיו קצרה בין מגדל הרצליה לטייסי VFR: סימני קריאה של שלוש אותיות פונטיות, מסלול 10 או 28, הקפה, רוח."
+    context = (
+        "תעבורת רדיו קצרה בין מגדל הרצליה לטייסי VFR: סימני קריאה של שלוש אותיות פונטיות, מסלול 10 או 28, הקפה, רוח."
+    )
 
     def one(kind: str) -> str:
         path = wav
@@ -73,8 +79,9 @@ def hypotheses(wav: Path, cfg: dict, api=None, repeats: int = 2, denoise: bool =
             if kind != "second":
                 r = api.audio.transcriptions.create(model=model, file=f, language=language, prompt=build_prompt())
             else:
-                r = api.audio.transcriptions.create(model="gpt-transcribe", file=f, languages=[language, "en"],
-                                                    keywords=keywords, prompt=context)
+                r = api.audio.transcriptions.create(
+                    model="gpt-transcribe", file=f, languages=[language, "en"], keywords=keywords, prompt=context
+                )
         return (r.text or "").strip().replace("\n", " ")
 
     kinds = ["primary"] * repeats + ["second"] + (["denoised"] if denoise else [])
@@ -89,31 +96,44 @@ def hypotheses(wav: Path, cfg: dict, api=None, repeats: int = 2, denoise: bool =
     return uniq
 
 
-def build_user(hyps: list[str], known: list[str] | None = None, recent: list[str] | None = None,
-               traffic: list[dict] | None = None) -> str:
+def build_user(
+    hyps: list[str], known: list[str] | None = None, recent: list[str] | None = None, traffic: list[dict] | None = None
+) -> str:
     parts = []
     if traffic:
         parts.append(transponder.prompt_line(traffic))
     if known:
-        parts.append("ACTIVE CALLSIGNS (aircraft around with a transponder when known; 3-letter codes, most likely first): " + ", ".join(known))
+        parts.append(
+            "ACTIVE CALLSIGNS (aircraft around with a transponder when known; 3-letter codes, most likely first): "
+            + ", ".join(known)
+        )
     if recent:
         parts.append("RECENT CALLS (oldest first):\n" + "\n".join(f"- {t}" for t in recent[-4:]))
     parts.append("TRANSCRIPTIONS OF THE NEW RECORDING:\n" + "\n".join(f"{i + 1}. {h}" for i, h in enumerate(hyps)))
     return "\n\n".join(parts)
 
 
-def fuse(hyps: list[str], known: list[str] | None = None, recent: list[str] | None = None, api=None,
-         model: str | None = None, traffic: list[dict] | None = None) -> dict:
+def fuse(
+    hyps: list[str],
+    known: list[str] | None = None,
+    recent: list[str] | None = None,
+    api=None,
+    model: str | None = None,
+    traffic: list[dict] | None = None,
+) -> dict:
     """LLM fusion of the hypotheses. Returns {"text", "confidence"}; with 0/1 hypothesis nothing needs fusing."""
     if not hyps:
         return {"text": "", "confidence": "low"}
     if len(hyps) == 1:
         return {"text": hyps[0], "confidence": "medium"}
     api = api or client()
-    model = model or os.environ.get("FUSE_MODEL", "gpt-5.4")      # the small model invents text: use the stronger one
+    model = model or os.environ.get("FUSE_MODEL", "gpt-5.4")  # the small model invents text: use the stronger one
     r = api.chat.completions.create(
         model=model,
-        messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": build_user(hyps, known, recent, traffic)}],
+        messages=[
+            {"role": "system", "content": SYSTEM},
+            {"role": "user", "content": build_user(hyps, known, recent, traffic)},
+        ],
         response_format={"type": "json_schema", "json_schema": {"name": "fused", "strict": True, "schema": SCHEMA}},
     )
     log_usage("fuse", model, tokens=getattr(getattr(r, "usage", None), "total_tokens", None))

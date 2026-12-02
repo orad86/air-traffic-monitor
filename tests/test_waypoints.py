@@ -13,7 +13,7 @@ def test_bazra_in_normal_use_and_with_prefixes():
 def test_known_misheard_noon_is_an_uncertain_hint_only():
     m = w.detect("צ'רלי יאנקי שש בצהריים")
     assert [(x.id, x.exact) for x in m] == [("BAZRA", False)]
-    assert w.fallback("צ'רלי יאנקי שש בצהריים") is None            # never forced from a mis-hearing
+    assert w.fallback("צ'רלי יאנקי שש בצהריים") is None  # never forced from a mis-hearing
 
 
 def test_other_points_and_two_word_names():
@@ -28,4 +28,4 @@ def test_unrelated_words_do_not_match():
 
 def test_hints_and_fallback_need_one_clear_point():
     assert "BAZRA (Bazra" in w.hints("בצרה פיינל") and w.fallback("מעל בצרה") == "BAZRA"
-    assert w.fallback("בין בצרה לשפיים") is None                    # two points: ambiguous
+    assert w.fallback("בין בצרה לשפיים") is None  # two points: ambiguous

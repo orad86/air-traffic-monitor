@@ -22,9 +22,12 @@ def test_stream_closes_process_when_consumer_stops(monkeypatch):
     import sys
     import time
 
-    child = [sys.executable, "-c",
-             "import signal,sys,time;signal.signal(signal.SIGTERM,signal.SIG_IGN)\n"
-             "while True: sys.stdout.buffer.write(b'\\0'*3200); sys.stdout.buffer.flush()"]
+    child = [
+        sys.executable,
+        "-c",
+        "import signal,sys,time;signal.signal(signal.SIGTERM,signal.SIG_IGN)\n"
+        "while True: sys.stdout.buffer.write(b'\\0'*3200); sys.stdout.buffer.flush()",
+    ]
     monkeypatch.setattr(radio, "rtl_fm_cmd", lambda r: child)
     t = time.time()
     gen = radio.stream_blocks(config.radio(config.load()))

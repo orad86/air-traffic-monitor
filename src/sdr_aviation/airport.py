@@ -3,6 +3,7 @@
 Everything is approximate: a runway axis through the ARP plus offsets for circuit legs, apron
 and taxiways. Tune the numbers in config.toml [airport].
 """
+
 from __future__ import annotations
 
 import math
@@ -10,8 +11,20 @@ import re
 
 M_PER_NM = 1852.0
 GROUND_ZONES = {"apron", "taxiway", "holding_point", "runway"}
-ZONES = ["apron", "taxiway", "holding_point", "runway", "departure", "crosswind",
-         "downwind", "base", "final", "inbound", "outbound", "overhead"]
+ZONES = [
+    "apron",
+    "taxiway",
+    "holding_point",
+    "runway",
+    "departure",
+    "crosswind",
+    "downwind",
+    "base",
+    "final",
+    "inbound",
+    "outbound",
+    "overhead",
+]
 
 
 class Airport:
@@ -63,16 +76,29 @@ class Airport:
         def at(along: float, cross: float = 0.0):
             return self._enu(d[0] * along + r[0] * cross, d[1] * along + r[1] * cross)
 
-        return [at(half), at(half + 800), at(half + 800, sgn * w), at(-half - 1000, sgn * w), at(-half - 1000), at(-half)]
+        return [
+            at(half),
+            at(half + 800),
+            at(half + 800, sgn * w),
+            at(-half - 1000, sgn * w),
+            at(-half - 1000),
+            at(-half),
+        ]
 
-    def locate(self, zone: str, runway: str | None, side: str | None = None,
-               distance_nm: float | None = None, progress: float | None = None) -> tuple[float, float] | None:
+    def locate(
+        self,
+        zone: str,
+        runway: str | None,
+        side: str | None = None,
+        distance_nm: float | None = None,
+        progress: float | None = None,
+    ) -> tuple[float, float] | None:
         """lat/lon of a zone. With `progress` (0..1, how far along the leg) a circuit leg is a line, not a point: the
         aircraft moves along it from where the leg starts to where it ends (the outline of circuit())."""
         rid = self.norm_runway(runway) or self.ids[-1]
         h = math.radians(self._heading(rid))
-        d = (math.sin(h), math.cos(h))                  # along the landing/takeoff direction
-        r = (math.cos(h), -math.sin(h))                 # to the right of d
+        d = (math.sin(h), math.cos(h))  # along the landing/takeoff direction
+        r = (math.cos(h), -math.sin(h))  # to the right of d
         sgn = -1 if (side or self.circuit_sides.get(rid, "left")) == "left" else 1
         half = self.length / 2
         south = -1 if self.apron_south else 1
@@ -82,9 +108,13 @@ class Airport:
 
         nm = distance_nm if distance_nm else None
         w = sgn * self.downwind
-        legs = {"departure": ((half, 0), (half + 1500, 0)), "crosswind": ((half + 800, 0), (half + 800, w)),
-                "downwind": ((half + 800, w), (-half - 1000, w)), "base": ((-half - 1000, w), (-half - 1000, 0)),
-                "final": ((-half - 1000, 0), (-half, 0))}
+        legs = {
+            "departure": ((half, 0), (half + 1500, 0)),
+            "crosswind": ((half + 800, 0), (half + 800, w)),
+            "downwind": ((half + 800, w), (-half - 1000, w)),
+            "base": ((-half - 1000, w), (-half - 1000, 0)),
+            "final": ((-half - 1000, 0), (-half, 0)),
+        }
         if progress is not None and zone in legs and not (zone == "final" and nm):
             (a0, c0), (a1, c1) = legs[zone]
             f = min(1.0, max(0.0, progress))

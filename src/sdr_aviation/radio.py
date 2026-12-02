@@ -1,4 +1,5 @@
 """Spawn rtl_fm and stream AM-demodulated int16 PCM."""
+
 from __future__ import annotations
 
 import shutil
@@ -14,8 +15,23 @@ def rtl_fm_cmd(r: Radio) -> list[str]:
     exe = shutil.which("rtl_fm")
     if not exe:
         raise RuntimeError("rtl_fm not found. Install with: brew install librtlsdr")
-    cmd = [exe, "-d", str(r.device), "-f", f"{r.frequency_mhz}M", "-M", "am",
-           "-s", str(r.sample_rate), "-r", str(r.sample_rate), "-p", str(r.ppm), "-E", "dc"]
+    cmd = [
+        exe,
+        "-d",
+        str(r.device),
+        "-f",
+        f"{r.frequency_mhz}M",
+        "-M",
+        "am",
+        "-s",
+        str(r.sample_rate),
+        "-r",
+        str(r.sample_rate),
+        "-p",
+        str(r.ppm),
+        "-E",
+        "dc",
+    ]
     if r.gain:
         cmd += ["-g", str(r.gain)]
     return cmd + ["-"]

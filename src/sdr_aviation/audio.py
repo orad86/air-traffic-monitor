@@ -1,4 +1,5 @@
 """Audio helpers: cut a recording at the pauses between calls."""
+
 from __future__ import annotations
 
 import io
@@ -28,8 +29,15 @@ def to_wav_bytes(x: np.ndarray, sr: int) -> io.BytesIO:
     return b
 
 
-def split_on_pauses(x: np.ndarray, sr: int, gap_s: float = 0.5, margin_db: float = 6.0,
-                    min_s: float = 0.5, pad_s: float = 0.2, win_s: float = 0.05) -> list[np.ndarray]:
+def split_on_pauses(
+    x: np.ndarray,
+    sr: int,
+    gap_s: float = 0.5,
+    margin_db: float = 6.0,
+    min_s: float = 0.5,
+    pad_s: float = 0.2,
+    win_s: float = 0.05,
+) -> list[np.ndarray]:
     """Pieces of speech separated by pauses of at least gap_s (louder than the noise floor by margin_db).
 
     Long recordings often hold a pilot call, the tower's reply and a readback; models tend to transcribe only
@@ -38,7 +46,7 @@ def split_on_pauses(x: np.ndarray, sr: int, gap_s: float = 0.5, margin_db: float
     if len(x) < n * 2:
         return [x]
     blocks = x[: len(x) // n * n].reshape(-1, n)
-    db = 20 * np.log10(np.sqrt((blocks ** 2).mean(1)) + 1e-9)
+    db = 20 * np.log10(np.sqrt((blocks**2).mean(1)) + 1e-9)
     quiet = db < np.percentile(db, 15) + margin_db
     pieces, start, qrun = [], None, 0
     for i, q in enumerate(quiet):
@@ -53,12 +61,13 @@ def split_on_pauses(x: np.ndarray, sr: int, gap_s: float = 0.5, margin_db: float
     if start is not None:
         pieces.append((start, len(quiet)))
     pad = int(pad_s * sr)
-    out = [x[max(0, a * n - pad): min(len(x), b * n + pad)] for a, b in pieces if (b - a) * win_s >= min_s]
+    out = [x[max(0, a * n - pad) : min(len(x), b * n + pad)] for a, b in pieces if (b - a) * win_s >= min_s]
     return out or [x]
 
 
-def split_calls(x: np.ndarray, sr: int, gap_s: float = 0.6, margin_db: float = 6.0, min_speech_s: float = 0.15,
-                win_s: float = 0.05) -> list[tuple[np.ndarray, float]]:
+def split_calls(
+    x: np.ndarray, sr: int, gap_s: float = 0.6, margin_db: float = 6.0, min_speech_s: float = 0.15, win_s: float = 0.05
+) -> list[tuple[np.ndarray, float]]:
     """Cut a clip into single calls: (piece, seconds of speech) in time order.
 
     The squelch can stay open through pauses and join several transmissions into one clip (tower, pilot, readback), and
@@ -69,11 +78,11 @@ def split_calls(x: np.ndarray, sr: int, gap_s: float = 0.6, margin_db: float = 6
     if len(x) < n * 4:
         return [(x, len(x) / sr)]
     blocks = x[: len(x) // n * n].reshape(-1, n)
-    db = 20 * np.log10(np.sqrt((blocks ** 2).mean(1)) + 1e-9)
+    db = 20 * np.log10(np.sqrt((blocks**2).mean(1)) + 1e-9)
     voiced = db >= np.percentile(db, 15) + margin_db
     need = max(1, round(gap_s / win_s))
     idx = np.flatnonzero(voiced)
-    cuts = []                                           # block index in the middle of every long pause between speech
+    cuts = []  # block index in the middle of every long pause between speech
     for a, b in zip(idx[:-1], idx[1:]):
         if b - a - 1 >= need:
             cuts.append((a + 1 + b) // 2)
@@ -82,8 +91,8 @@ def split_calls(x: np.ndarray, sr: int, gap_s: float = 0.6, margin_db: float = 6
     for i, (a, b) in enumerate(zip(bounds[:-1], bounds[1:])):
         speech = float(voiced[a:b].sum()) * win_s
         if speech >= min_speech_s:
-            end = len(x) if b == len(voiced) else b * n          # the last piece keeps the remainder after the last block
-            out.append((x[0 if a == 0 else a * n: end], speech))
+            end = len(x) if b == len(voiced) else b * n  # the last piece keeps the remainder after the last block
+            out.append((x[0 if a == 0 else a * n : end], speech))
     return out or [(x, float(voiced.sum()) * win_s)]
 
 
@@ -116,7 +125,7 @@ def denoise(x: np.ndarray, sr: int, strength: float = 1.6, floor: float = 0.12) 
     mag = np.abs(S)
     noise = np.percentile(mag, 15, axis=1, keepdims=True)
     gain = np.clip((mag - strength * noise) / (mag + 1e-9), floor, 1.0)
-    gain = signal.convolve2d(gain, np.ones((3, 3)) / 9, mode="same", boundary="symm")      # smooth: less musical noise
+    gain = signal.convolve2d(gain, np.ones((3, 3)) / 9, mode="same", boundary="symm")  # smooth: less musical noise
     _, y = signal.istft(S * gain, sr, nperseg=n, noverlap=n * 3 // 4)
     return y[: len(x)].astype(np.float32)
 

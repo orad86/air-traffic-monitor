@@ -1,4 +1,5 @@
 """Dashboard server: static page + JSON state + recorded audio."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -19,7 +20,7 @@ def create_app(tracker: Tracker, root: Path = ROOT, replay=None) -> FastAPI:
     audio.mkdir(parents=True, exist_ok=True)
     app.mount("/audio", StaticFiles(directory=audio), name="audio")
 
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")      # fonts, bundled so the page works offline
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")  # fonts, bundled so the page works offline
 
     @app.get("/api/state")
     def state() -> dict:

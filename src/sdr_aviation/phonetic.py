@@ -4,6 +4,7 @@ Callsigns at LLHZ are three phonetic letters (mostly C = Charlie; D = Delta and 
 often shortened to the last two
 (CWK -> "Whiskey Kilo"). Detection is fuzzy because the transcripts are noisy; results are *hints* for the LLM.
 """
+
 from __future__ import annotations
 
 import difflib
@@ -12,18 +13,36 @@ from dataclasses import dataclass
 
 # spellings seen / expected from Hebrew speech models (Hebrew script first, then English)
 ALPHABET: dict[str, list[str]] = {
-    "A": ["אלפא", "אלפה", "alfa", "alpha"], "B": ["ברבו", "בראבו", "bravo"],
-    "C": ["צרלי", "צארלי", "שרלי", "charlie", "charley"], "D": ["דלתא", "delta"],
-    "E": ["אקו", "אכו", "echo"], "F": ["פוקסטרוט", "פוקסטרוד", "פוקסטראט", "foxtrot"],
-    "G": ["גולף", "golf"], "H": ["הוטל", "הוטאל", "hotel"], "I": ["אינדיה", "אינדיא", "india"],
-    "J": ["גולייט", "גוליה", "גוליאט", "ג'ולייט", "ג'וליה", "juliet", "juliett"], "K": ["קילו", "kilo"],
-    "L": ["לימה", "ליימה", "lima"], "M": ["מייק", "מאיק", "mike"], "N": ["נובמבר", "november"],
-    "O": ["אוסקר", "oscar"], "P": ["פאפא", "פפה", "papa"], "Q": ["קוויבק", "קבק", "quebec"],
-    "R": ["רומיאו", "romeo"], "S": ["סיירה", "סירה", "sierra"], "T": ["טנגו", "tango"],
-    "U": ["יוניפורם", "יוניפרם", "uniform"], "V": ["ויקטור", "victor"], "W": ["וויסקי", "ויסקי", "whiskey", "whisky"],
-    "X": ["אקסריי", "אקס-ריי", "xray", "x-ray"], "Y": ["יאנקי", "ינקי", "yankee"], "Z": ["זולו", "zulu"],
+    "A": ["אלפא", "אלפה", "alfa", "alpha"],
+    "B": ["ברבו", "בראבו", "bravo"],
+    "C": ["צרלי", "צארלי", "שרלי", "charlie", "charley"],
+    "D": ["דלתא", "delta"],
+    "E": ["אקו", "אכו", "echo"],
+    "F": ["פוקסטרוט", "פוקסטרוד", "פוקסטראט", "foxtrot"],
+    "G": ["גולף", "golf"],
+    "H": ["הוטל", "הוטאל", "hotel"],
+    "I": ["אינדיה", "אינדיא", "india"],
+    "J": ["גולייט", "גוליה", "גוליאט", "ג'ולייט", "ג'וליה", "juliet", "juliett"],
+    "K": ["קילו", "kilo"],
+    "L": ["לימה", "ליימה", "lima"],
+    "M": ["מייק", "מאיק", "mike"],
+    "N": ["נובמבר", "november"],
+    "O": ["אוסקר", "oscar"],
+    "P": ["פאפא", "פפה", "papa"],
+    "Q": ["קוויבק", "קבק", "quebec"],
+    "R": ["רומיאו", "romeo"],
+    "S": ["סיירה", "סירה", "sierra"],
+    "T": ["טנגו", "tango"],
+    "U": ["יוניפורם", "יוניפרם", "uniform"],
+    "V": ["ויקטור", "victor"],
+    "W": ["וויסקי", "ויסקי", "whiskey", "whisky"],
+    "X": ["אקסריי", "אקס-ריי", "xray", "x-ray"],
+    "Y": ["יאנקי", "ינקי", "yankee"],
+    "Z": ["זולו", "zulu"],
 }
-CALLSIGN_FIRST = "CDBAOH"      # first letters of local callsigns, most common first (4X-C.., 4X-D.., 4X-B.. helicopters, rarely A, O, H)
+CALLSIGN_FIRST = (
+    "CDBAOH"  # first letters of local callsigns, most common first (4X-C.., 4X-D.., 4X-B.. helicopters, rarely A, O, H)
+)
 _FORMS = {s: letter for letter, forms in ALPHABET.items() for s in forms}
 _STRIP = re.compile(r"[\"'’׳״,.;:!?()\[\]\-]")
 
@@ -50,8 +69,8 @@ def _garbled_charlie(token: str) -> bool:
 @dataclass
 class Candidate:
     letters: str
-    at_start: bool      # within the first 3 words of the call
-    at_end: bool        # in the last 3 words and not at the start: a pilot answering
+    at_start: bool  # within the first 3 words of the call
+    at_end: bool  # in the last 3 words and not at the start: a pilot answering
 
     @property
     def call(self) -> str:
@@ -73,10 +92,14 @@ def candidates(text: str) -> list[Candidate]:
             j += 1
         if run:
             letters = "".join(run)
-            groups = [letters[k:k + 3] for k in range(0, len(letters), 3)] if len(letters) % 3 == 0 and len(letters) > 3 else [letters[:3]]
-            for g, letters in enumerate(groups):          # several callsigns back to back: one candidate each
+            groups = (
+                [letters[k : k + 3] for k in range(0, len(letters), 3)]
+                if len(letters) % 3 == 0 and len(letters) > 3
+                else [letters[:3]]
+            )
+            for g, letters in enumerate(groups):  # several callsigns back to back: one candidate each
                 if len(letters) == 2 and i > 0 and _garbled_charlie(toks[i - 1]):
-                    letters = "C" + letters                # callsigns mostly start with C: a mangled "Charlie" before 2 letters
+                    letters = "C" + letters  # callsigns mostly start with C: a mangled "Charlie" before 2 letters
                 if len(letters) >= 2 or letters == "C":
                     first, last = g == 0, g == len(groups) - 1
                     out.append(Candidate(letters, first and i < 3, last and n - j < 3 and i >= 3))
@@ -93,10 +116,16 @@ def resolve(cands: list[Candidate], known: dict[str, int]) -> list[tuple[str, st
             res.append((s, "known"))
         elif len(s) == 2:
             m = [k for k in known if k.endswith(s)]
-            res.append((m[0], "short form of known") if len(m) == 1 else (s, "short form, ambiguous" if m else "short form"))
+            res.append(
+                (m[0], "short form of known") if len(m) == 1 else (s, "short form, ambiguous" if m else "short form")
+            )
         elif len(s) == 3:
             near = [k for k in known if sum(a != b for a, b in zip(k, s)) == 1]
-            res.append((near[0], f"close to known (heard {s})") if len(near) == 1 else (s, "new" if s[0] in CALLSIGN_FIRST else "new, unusual first letter"))
+            res.append(
+                (near[0], f"close to known (heard {s})")
+                if len(near) == 1
+                else (s, "new" if s[0] in CALLSIGN_FIRST else "new, unusual first letter")
+            )
     return res
 
 
@@ -104,7 +133,13 @@ def hints(text: str, known: dict[str, int]) -> str:
     """One line for the LLM prompt, or '' when nothing was detected."""
     parts = []
     for c, (call, how) in zip(candidates(text), resolve(candidates(text), known)):
-        pos = "end of call (usually the pilot answering)" if c.at_end and not c.at_start else "start of call" if c.at_start else "middle of call"
+        pos = (
+            "end of call (usually the pilot answering)"
+            if c.at_end and not c.at_start
+            else "start of call"
+            if c.at_start
+            else "middle of call"
+        )
         parts.append(f"{call} ({how}; {pos})")
     return "; ".join(parts)
 
@@ -130,15 +165,43 @@ def validate(callsign: str | None, text: str, known: dict[str, int]) -> str | No
 def fallback(text: str, known: dict[str, int]) -> str | None:
     """Callsign for a call the LLM left blank: exactly one three-letter callsign starting with C/D/B/A/O/H (or a known one)
     was spelled out in the transcript. Anything ambiguous returns None."""
-    found = {c.letters for c in candidates(text) if len(c.letters) == 3 and (c.letters[0] in CALLSIGN_FIRST or c.letters in known)}
+    found = {
+        c.letters
+        for c in candidates(text)
+        if len(c.letters) == 3 and (c.letters[0] in CALLSIGN_FIRST or c.letters in known)
+    }
     return found.pop() if len(found) == 1 else None
 
 
 # canonical spoken forms (as in the transcription prompt), for naming callsigns to the speech model
-LETTER_WORD = {"A": "אלפא", "B": "ברבו", "C": "צ'רלי", "D": "דלתא", "E": "אקו", "F": "פוקסטרוט", "G": "גולף", "H": "הוטל",
-               "I": "אינדיה", "J": "ג'ולייט", "K": "קילו", "L": "לימה", "M": "מייק", "N": "נובמבר", "O": "אוסקר", "P": "פאפא",
-               "Q": "קוויבק", "R": "רומיאו", "S": "סיירה", "T": "טנגו", "U": "יוניפורם", "V": "ויקטור", "W": "וויסקי",
-               "X": "אקס-ריי", "Y": "יאנקי", "Z": "זולו"}
+LETTER_WORD = {
+    "A": "אלפא",
+    "B": "ברבו",
+    "C": "צ'רלי",
+    "D": "דלתא",
+    "E": "אקו",
+    "F": "פוקסטרוט",
+    "G": "גולף",
+    "H": "הוטל",
+    "I": "אינדיה",
+    "J": "ג'ולייט",
+    "K": "קילו",
+    "L": "לימה",
+    "M": "מייק",
+    "N": "נובמבר",
+    "O": "אוסקר",
+    "P": "פאפא",
+    "Q": "קוויבק",
+    "R": "רומיאו",
+    "S": "סיירה",
+    "T": "טנגו",
+    "U": "יוניפורם",
+    "V": "ויקטור",
+    "W": "וויסקי",
+    "X": "אקס-ריי",
+    "Y": "יאנקי",
+    "Z": "זולו",
+}
 
 
 def callsign_words(callsign: str) -> str:
@@ -156,7 +219,7 @@ def closest(callsign: str, roster, max_diff: int = 1) -> str | None:
         if len(callsign) == 3 and len(r) == 3:
             scored.append((sum(a != b for a, b in zip(callsign, r)), r))
         elif len(callsign) == 2 and len(r) == 3:
-            scored.append((sum(a != b for a, b in zip(callsign, r[1:])) * 3, r))      # one wrong letter of two is too weak
+            scored.append((sum(a != b for a, b in zip(callsign, r[1:])) * 3, r))  # one wrong letter of two is too weak
     scored.sort()
     if scored and scored[0][0] <= max_diff and (len(scored) == 1 or scored[1][0] > scored[0][0]):
         return scored[0][1]

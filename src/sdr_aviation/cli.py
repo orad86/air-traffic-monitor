@@ -36,7 +36,9 @@ def calibrate(seconds: int = typer.Option(60, help="How long to run")) -> None:
 @app.command()
 def capture(
     seconds: float = typer.Option(0, help="Stop after this many seconds (0 = until Ctrl-C)"),
-    transcribe: bool = typer.Option(True, "--transcribe/--no-transcribe", help="Transcribe each transmission as it arrives"),
+    transcribe: bool = typer.Option(
+        True, "--transcribe/--no-transcribe", help="Transcribe each transmission as it arrives"
+    ),
 ) -> None:
     """Listen, save each transmission (WAV + JSONL) and log what was said."""
     from .capture import run_capture
@@ -44,15 +46,21 @@ def capture(
 
     cfg = config.load()
     r = config.radio(cfg)
-    worker = Worker(
-        cfg,
-        on_result=lambda row: typer.echo(f"   {row['ts_local'][11:19]}  {row['text']}"),
-        on_error=lambda e, err: typer.echo(f"   transcription failed for {e['audio']}: {err}", err=True),
-    ) if transcribe else None
+    worker = (
+        Worker(
+            cfg,
+            on_result=lambda row: typer.echo(f"   {row['ts_local'][11:19]}  {row['text']}"),
+            on_error=lambda e, err: typer.echo(f"   transcription failed for {e['audio']}: {err}", err=True),
+        )
+        if transcribe
+        else None
+    )
 
     def on_entry(e: dict) -> None:
-        typer.echo(f"{e['ts_local']}  {e['duration_s']:5.1f}s  peak {e['peak_db']:6.1f} dB  "
-                   f"(+{e['peak_db'] - e['floor_db']:.0f} over floor)  {e['audio']}" + ("\n" + _rf(e) if _rf(e) else ""))
+        typer.echo(
+            f"{e['ts_local']}  {e['duration_s']:5.1f}s  peak {e['peak_db']:6.1f} dB  "
+            f"(+{e['peak_db'] - e['floor_db']:.0f} over floor)  {e['audio']}" + ("\n" + _rf(e) if _rf(e) else "")
+        )
         if worker:
             worker.submit(e)
 
@@ -72,8 +80,10 @@ def _echo_traffic(rec: dict) -> None:
     if rec.get("error"):
         typer.echo(f"   transponder burst failed: {rec['error']}", err=True)
     else:
-        typer.echo(f"   1090 MHz: {len(rec['aircraft'])} aircraft"
-                   + ("  " + "; ".join(transponder.describe(a) for a in rec["aircraft"][:5]) if rec["aircraft"] else ""))
+        typer.echo(
+            f"   1090 MHz: {len(rec['aircraft'])} aircraft"
+            + ("  " + "; ".join(transponder.describe(a) for a in rec["aircraft"][:5]) if rec["aircraft"] else "")
+        )
 
 
 @app.command("xpdr-scan")
@@ -89,8 +99,10 @@ def xpdr_scan(seconds: float = typer.Option(0, help="Dwell on 1090 MHz (0 = [tra
     reg = transponder.load_registry()
     typer.echo(f"{len(rec['aircraft'])} relevant aircraft ({len(reg)} 4X registrations known)")
     for a in rec["aircraft"]:
-        typer.echo(f"  {a['hex']}  {transponder.describe(a)}  [{a.get('msgs', '?')} msgs, rssi {a.get('rssi', '?')}]"
-                   + (f"  reg {a['reg']}" if a.get("reg") else ""))
+        typer.echo(
+            f"  {a['hex']}  {transponder.describe(a)}  [{a.get('msgs', '?')} msgs, rssi {a.get('rssi', '?')}]"
+            + (f"  reg {a['reg']}" if a.get("reg") else "")
+        )
 
 
 @app.command("xpdr-db-update")
@@ -98,7 +110,9 @@ def xpdr_db_update() -> None:
     """Refresh data/reference/4x_aircraft.json (hex -> registration) from the public tar1090-db."""
     from . import transponder
 
-    typer.echo(f"{transponder.update_registry()} Israeli aircraft in {transponder.REGISTRY_PATH.relative_to(config.ROOT)}")
+    typer.echo(
+        f"{transponder.update_registry()} Israeli aircraft in {transponder.REGISTRY_PATH.relative_to(config.ROOT)}"
+    )
 
 
 @app.command()
@@ -124,7 +138,9 @@ def label(newest_first: bool = True) -> None:
     entries = [json.loads(l) for p in sorted(log_dir.glob("????-??-??.jsonl")) for l in p.read_text().splitlines() if l]
     done = load_labels()
     todo = [e for e in entries if e["id"] not in done][:: -1 if newest_first else 1]
-    typer.echo(f"{len(done)} labelled, {len(todo)} to go. Type exactly what you hear (Hebrew/English). Enter = skip, r = replay, q = quit.")
+    typer.echo(
+        f"{len(done)} labelled, {len(todo)} to go. Type exactly what you hear (Hebrew/English). Enter = skip, r = replay, q = quit."
+    )
     for e in todo:
         while True:
             subprocess.run(["afplay", str(config.ROOT / e["audio"])])
@@ -155,8 +171,14 @@ def local_servers_cmd() -> None:
 
 @app.command("eval")
 def eval_cmd(
-    demod: bool = typer.Option(False, "--demod", help="Compare demodulator variants (re-demodulated from saved IQ) instead of transcription variants"),
-    xpdr: bool = typer.Option(False, "--xpdr", help="Compare with/without transponder traffic (only labelled clips that have traffic logged)"),
+    demod: bool = typer.Option(
+        False,
+        "--demod",
+        help="Compare demodulator variants (re-demodulated from saved IQ) instead of transcription variants",
+    ),
+    xpdr: bool = typer.Option(
+        False, "--xpdr", help="Compare with/without transponder traffic (only labelled clips that have traffic logged)"
+    ),
 ) -> None:
     """Score transcription variants on the labelled clips: word error rate and callsign recall."""
     from .evaluate import DEMOD_VARIANTS, XPDR_VARIANTS, evaluate_detail, labels_with_iq, load_labels
@@ -166,10 +188,14 @@ def eval_cmd(
         what = "labelled clip(s) with saved IQ" if demod else "labelled clip(s)"
         typer.echo(f"Only {n} {what}. Capture with save_iq, then run `sdr-aviation label` (aim for 20+).")
         raise typer.Exit(1)
-    typer.echo(f"Scoring on up to {n} labelled clips{' (re-demodulated from IQ)' if demod else ' that have transponder traffic' if xpdr else ''}...")
+    typer.echo(
+        f"Scoring on up to {n} labelled clips{' (re-demodulated from IQ)' if demod else ' that have transponder traffic' if xpdr else ''}..."
+    )
     res = evaluate_detail(variants=DEMOD_VARIANTS if demod else XPDR_VARIANTS if xpdr else None)
     for name, d in sorted(res.items(), key=lambda kv: kv[1]["wer"]):
-        typer.echo(f"  {name:20} WER {d['wer'] * 100:5.1f}%  callsigns found {d['callsign'] * 100:5.1f}%  ({d['n']} clips)")
+        typer.echo(
+            f"  {name:20} WER {d['wer'] * 100:5.1f}%  callsigns found {d['callsign'] * 100:5.1f}%  ({d['n']} clips)"
+        )
 
 
 def _clip(arg: str):
@@ -188,8 +214,10 @@ def _rf(e: dict) -> str:
     rf = e.get("rf") or {}
     if "carrier_offset_hz" not in rf:
         return ""
-    return (f"   rf: carrier {rf['carrier_offset_hz']:+.0f} Hz (+{rf['carrier_db']:.0f} dB)  mod {rf['mod_depth_rms']:.2f}  "
-            f"adc {rf['adc_rms_lsb']:.1f} lsb  clip {rf['adc_clip_pct']:.2f}%  wav {e['audio_rms_db']:.0f} dB")
+    return (
+        f"   rf: carrier {rf['carrier_offset_hz']:+.0f} Hz (+{rf['carrier_db']:.0f} dB)  mod {rf['mod_depth_rms']:.2f}  "
+        f"adc {rf['adc_rms_lsb']:.1f} lsb  clip {rf['adc_clip_pct']:.2f}%  wav {e['audio_rms_db']:.0f} dB"
+    )
 
 
 @app.command("iq-info")
@@ -221,13 +249,17 @@ def iq_info(
         m = analyze(raw, meta)
         if "carrier_offset_hz" not in m:
             continue
-        if m["carrier_db"] >= 20:                          # only trust clearly visible carriers for the ppm estimate
+        if m["carrier_db"] >= 20:  # only trust clearly visible carriers for the ppm estimate
             ppms.append(m["ppm_suggest"])
-        typer.echo(f"{p.stem:10} {len(raw) / 2 / meta['rate']:5.1f} {m['carrier_offset_hz']:+10.0f} {m['carrier_db']:4.0f} "
-                   f"{m['ppm_suggest']:6.1f} {m['mod_depth_rms']:5.2f} {m['adc_rms_lsb']:7.1f} {m['adc_clip_pct']:6.2f}")
+        typer.echo(
+            f"{p.stem:10} {len(raw) / 2 / meta['rate']:5.1f} {m['carrier_offset_hz']:+10.0f} {m['carrier_db']:4.0f} "
+            f"{m['ppm_suggest']:6.1f} {m['mod_depth_rms']:5.2f} {m['adc_rms_lsb']:7.1f} {m['adc_clip_pct']:6.2f}"
+        )
     if ppms:
-        typer.echo(f"Median suggested ppm over {len(ppms)} clip(s) with a clear carrier: {statistics.median(ppms):.1f} "
-                   f"(set [radio] ppm; current {config.radio(cfg).ppm})")
+        typer.echo(
+            f"Median suggested ppm over {len(ppms)} clip(s) with a clear carrier: {statistics.median(ppms):.1f} "
+            f"(set [radio] ppm; current {config.radio(cfg).ppm})"
+        )
 
 
 @app.command()
@@ -253,13 +285,32 @@ def redemod(
     if not cu8.exists():
         typer.echo(f"No IQ saved for {clip} ({cu8}). Only clips captured with save_iq = true have it.")
         raise typer.Exit(1)
-    tag = "-".join(filter(None, ["afc" if afc else "", detector if detector != "envelope" else "",
-                                 f"ch{channel_hz:g}" if channel_hz != 6500 else "",
-                                 f"band{band[0]:g}-{band[1]:g}" if tuple(band) != (250, 3400) else "",
-                                 f"agc{agc_tau:g}" if agc_tau != 0.4 else ""])) or "baseline"
+    tag = (
+        "-".join(
+            filter(
+                None,
+                [
+                    "afc" if afc else "",
+                    detector if detector != "envelope" else "",
+                    f"ch{channel_hz:g}" if channel_hz != 6500 else "",
+                    f"band{band[0]:g}-{band[1]:g}" if tuple(band) != (250, 3400) else "",
+                    f"agc{agc_tau:g}" if agc_tau != 0.4 else "",
+                ],
+            )
+        )
+        or "baseline"
+    )
     dest = Path(out) if out else wav.with_name(f"{wav.stem}.{tag}.wav")
-    x = demod_clip(cu8.read_bytes(), sidecar(cu8), 16_000, afc=afc, detector=detector, channel_hz=channel_hz,
-                   voice_band=band, carrier_tau_s=agc_tau)
+    x = demod_clip(
+        cu8.read_bytes(),
+        sidecar(cu8),
+        16_000,
+        afc=afc,
+        detector=detector,
+        channel_hz=channel_hz,
+        voice_band=band,
+        carrier_tau_s=agc_tau,
+    )
     write_wav(dest, x, 16_000)
     typer.echo(f"Wrote {dest}")
     if play:
@@ -291,9 +342,19 @@ def transcribe_log() -> None:
 
 def _fmt(rec: dict) -> str:
     who = rec["speaker"] + (f" {rec['callsign']}" if rec.get("callsign") else "")
-    bits = [b for b in (rec.get("phase"), rec.get("zone"), f"rwy {rec['runway']}" if rec.get("runway") else None,
-                        f"{rec['altitude_ft']:.0f}ft" if rec.get("altitude_ft") else None) if b]
-    return f"   [{who}] {rec['summary_en']}  ({', '.join(bits)})" + ("  [RWY IN USE " + rec["runway_in_use"] + "]" if rec.get("runway_in_use") else "")
+    bits = [
+        b
+        for b in (
+            rec.get("phase"),
+            rec.get("zone"),
+            f"rwy {rec['runway']}" if rec.get("runway") else None,
+            f"{rec['altitude_ft']:.0f}ft" if rec.get("altitude_ft") else None,
+        )
+        if b
+    ]
+    return f"   [{who}] {rec['summary_en']}  ({', '.join(bits)})" + (
+        "  [RWY IN USE " + rec["runway_in_use"] + "]" if rec.get("runway_in_use") else ""
+    )
 
 
 @app.command("analyze-log")
@@ -313,7 +374,9 @@ def analyze_log() -> None:
 
 
 @app.command("state-check")
-def state_check(day: str = typer.Option("", help="Only this UTC day, e.g. 2026-12-01 (default: every stored day)")) -> None:
+def state_check(
+    day: str = typer.Option("", help="Only this UTC day, e.g. 2026-12-01 (default: every stored day)"),
+) -> None:
     """Replay the stored transcripts' aircraft state updates and list the impossible transitions (a jump the state graph or the
     transponder rules out). The measure of how often the history contains something impossible."""
     import json
@@ -355,12 +418,27 @@ def replay(
     speed: float = typer.Option(10, help="Simulated seconds per real second"),
     idle_cap: float = typer.Option(4, help="Longest real-time pause between calls (quiet stretches are skipped)"),
     day: str = typer.Option("", help="Only this UTC day, e.g. 2026-11-30 (default: everything)"),
-    start: str = typer.Option("", "--from", help="Start at this local time of the first day, e.g. 11:30 (default: from the beginning)"),
-    until: str = typer.Option("", help="Stop at this local time of the first day, e.g. 11:30 (default: play everything)"),
-    fresh: bool = typer.Option(False, "--fresh", help="Re-analyse the stored transcripts with the current rules (uses the LLM)"),
-    retranscribe: bool = typer.Option(False, "--retranscribe", help="Transcribe every recording again with the current prompt, then analyse (uses the API)"),
-    fuse: bool = typer.Option(False, "--fuse", help="With --retranscribe: use the correction step (several transcriptions fused by an LLM; ~6 API calls per call)"),
-    host: str = "127.0.0.1", port: int = 8000,
+    start: str = typer.Option(
+        "", "--from", help="Start at this local time of the first day, e.g. 11:30 (default: from the beginning)"
+    ),
+    until: str = typer.Option(
+        "", help="Stop at this local time of the first day, e.g. 11:30 (default: play everything)"
+    ),
+    fresh: bool = typer.Option(
+        False, "--fresh", help="Re-analyse the stored transcripts with the current rules (uses the LLM)"
+    ),
+    retranscribe: bool = typer.Option(
+        False,
+        "--retranscribe",
+        help="Transcribe every recording again with the current prompt, then analyse (uses the API)",
+    ),
+    fuse: bool = typer.Option(
+        False,
+        "--fuse",
+        help="With --retranscribe: use the correction step (several transcriptions fused by an LLM; ~6 API calls per call)",
+    ),
+    host: str = "127.0.0.1",
+    port: int = 8000,
 ) -> None:
     """Play the recorded traffic from the beginning on the dashboard, as if it were live."""
     import tempfile
@@ -385,23 +463,31 @@ def replay(
     if not records:
         typer.echo("Nothing recorded in that time range.")
         raise typer.Exit(1)
-    tracker = Tracker(cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-")), xpdr_root=config.ROOT)   # empty state, nothing written to real logs
+    tracker = Tracker(
+        cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-")), xpdr_root=config.ROOT
+    )  # empty state, nothing written to real logs
 
     # Analysing a clip (speech-to-text + LLM) takes real seconds. So with --fresh/--retranscribe every clip is analysed UP FRONT
     # on a separate tracker (progress shown on the dashboard), then played from the cache at the chosen speed.
-    prep = Tracker(cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-prep-")), xpdr_root=config.ROOT) if (fresh or retranscribe) else None
+    prep = (
+        Tracker(cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-prep-")), xpdr_root=config.ROOT)
+        if (fresh or retranscribe)
+        else None
+    )
     apply = prep.ingest if fresh else None
     if retranscribe:
-        from .transcribe import transcribe_clip as transcribe_fn      # every call of a clip, like the live pipeline
+        from .transcribe import transcribe_clip as transcribe_fn  # every call of a clip, like the live pipeline
 
-        apply = retranscribing_apply(prep, records, cfg, transcribe_fn, log=lambda m: typer.echo(m, err=True), fuse=fuse)
+        apply = retranscribing_apply(
+            prep, records, cfg, transcribe_fn, log=lambda m: typer.echo(m, err=True), fuse=fuse
+        )
 
     ctrl = Replay(tracker, records, speed, idle_cap)
 
     def analyse(rec: dict):
         from .replay import arrival
 
-        prep.clock = lambda a=arrival(rec): a                          # the simulated moment of this clip (roster, context)
+        prep.clock = lambda a=arrival(rec): a  # the simulated moment of this clip (roster, context)
         return apply(rec)
 
     def play() -> None:
@@ -409,8 +495,10 @@ def replay(
             ctrl.prepare(analyse, log=lambda m: typer.echo(m, err=True))
         ctrl.run(wait_after_done=True)
 
-    typer.echo(f"Replaying {len(records)} transmissions at {speed:g}x ({records[0]['ts_local'][:16]} .. {records[-1]['ts_local'][11:16]}). "
-               f"Dashboard: http://{host}:{port}  (Ctrl-C to stop)")
+    typer.echo(
+        f"Replaying {len(records)} transmissions at {speed:g}x ({records[0]['ts_local'][:16]} .. {records[-1]['ts_local'][11:16]}). "
+        f"Dashboard: http://{host}:{port}  (Ctrl-C to stop)"
+    )
     threading.Thread(target=play, daemon=True).start()
     _serve(tracker, host, port, replay=ctrl)
 
@@ -430,14 +518,26 @@ def run(host: str = "127.0.0.1", port: int = 8000) -> None:
     def on_result(rec: dict) -> None:
         typer.echo(_fmt(rec) if rec.get("_analysed") else f"   {rec['ts_local'][11:19]}  {rec['text']}")
 
-    worker = Worker(cfg, on_result=on_result,
-                    on_error=lambda e, err: typer.echo(f"   failed for {e['audio']}: {err}", err=True),
-                    tracker=tracker)
+    worker = Worker(
+        cfg,
+        on_result=on_result,
+        on_error=lambda e, err: typer.echo(f"   failed for {e['audio']}: {err}", err=True),
+        tracker=tracker,
+    )
 
     def listen() -> None:
         try:
-            run_capture(cfg, on_traffic=_echo_traffic, on_entry=lambda e: (typer.echo(f"{e['ts_local']}  {e['duration_s']:.1f}s  +{e['peak_db'] - e['floor_db']:.0f} dB  {e['audio']}"
-                                                  + ("\n" + _rf(e) if _rf(e) else "")), worker.submit(e)))
+            run_capture(
+                cfg,
+                on_traffic=_echo_traffic,
+                on_entry=lambda e: (
+                    typer.echo(
+                        f"{e['ts_local']}  {e['duration_s']:.1f}s  +{e['peak_db'] - e['floor_db']:.0f} dB  {e['audio']}"
+                        + ("\n" + _rf(e) if _rf(e) else "")
+                    ),
+                    worker.submit(e),
+                ),
+            )
         except Exception as err:
             typer.echo(f"Radio stopped: {err}", err=True)
 
@@ -445,5 +545,7 @@ def run(host: str = "127.0.0.1", port: int = 8000) -> None:
 
     with local_servers(cfg, log=typer.echo):
         threading.Thread(target=listen, daemon=True).start()
-        typer.echo(f"Listening on {config.radio(cfg).frequency_mhz} MHz. Dashboard: http://{host}:{port}  (Ctrl-C to stop)")
+        typer.echo(
+            f"Listening on {config.radio(cfg).frequency_mhz} MHz. Dashboard: http://{host}:{port}  (Ctrl-C to stop)"
+        )
         _serve(tracker, host, port)
