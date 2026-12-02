@@ -8,7 +8,7 @@ Python (uv) project. RTL-SDR → `rtl_fm` (AM, 125.6 MHz LLHZ) → squelch → W
 - Runtime data (`data/audio`, `data/log`) is git-ignored.
 - LLHZ facts (circuit north of runway, 800 ft, point names) are in `docs/llhz-reference.md`; points + coordinates in `data/reference/llhz_points.json` (committed).
 - Never read or print `.env`; tests use a fake OpenAI client.
-- Workflow: issue → feature branch → patch bump in `pyproject.toml` (the only version; `__version__` reads it) → PR with `Closes #N`. CI (`.github/workflows/ci.yml`) runs `ruff check`, `ruff format --check` and `pytest`.
+- Workflow: issue → feature branch → patch bump in `pyproject.toml` (the only version; `__version__` reads it), then `uv lock` (the lockfile records it; CI runs `uv sync --locked`) → PR with `Closes #N`. CI (`.github/workflows/ci.yml`) runs `ruff check`, `ruff format --check` and `pytest`.
 - LLHZ is on 125.6 MHz (not 122.2). Use tuner auto gain (`gain = 0`): measured ~14 dB more raw signal than fixed 20-40 on this dongle.
 - `radio.stream_blocks` must close the rtl_fm pipe before terminating it, otherwise shutdown hangs.
 - Runway is 10/28 (renamed from 11/29 in 2023; old numbers map to new). Chart TWR is 122.20 but we listen on 125.6.
