@@ -1,11 +1,11 @@
-# sdr-aviation
+# Air Traffic Monitor
 
 Live air picture of Herzliya (LLHZ) from its radio: RTL-SDR -> `rtl_sdr` raw IQ -> own AM demod (125.6 MHz) ->
 squelch -> WAV -> OpenAI transcription (Hebrew) -> one LLM analysis per clip, checked by code -> JSONL ->
 FastAPI/Leaflet map. Python with uv. README has the commands, data files and config; `CONTRIBUTING.md` the workflow
 and style; `docs/design/*.md` the reasons and measurements. Read the design note before changing its area.
 
-## Modules (`src/sdr_aviation/`)
+## Modules (`src/air_traffic_monitor/`)
 
 - Capture: `radio.py` (`stream_demod`; `spawned`/`require_exe` start and stop every dongle tool), `iq.py` (AM demod
   with offset tuning, optional sync detector; `analyze`/`demod_clip` for saved `.cu8`), `squelch.py` (pure adaptive

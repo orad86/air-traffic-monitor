@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import numpy as np
 
-from sdr_aviation.squelch import Squelch
+from air_traffic_monitor.squelch import Squelch
 
 SR = 16000
 CFG = dict(

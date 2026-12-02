@@ -2,8 +2,8 @@
 
 import numpy as np
 
-from sdr_aviation import audio, config
-from sdr_aviation import transcribe as tr
+from air_traffic_monitor import audio, config
+from air_traffic_monitor import transcribe as tr
 from tests.fakes import SR, FakeAudio, noise, voice
 
 CFG = config.load()

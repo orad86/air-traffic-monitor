@@ -19,4 +19,4 @@ jobs:
       - name: Format
         run: uv run ruff format --check
       - name: Tests
-        run: uv run pytest --cov=sdr_aviation --cov-report=term-missing:skip-covered
+        run: uv run pytest --cov=air_traffic_monitor --cov-report=term-missing:skip-covered

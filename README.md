@@ -32,8 +32,8 @@ brew install dump1090-fa      # optional: transponder traffic on 1090 MHz
 rtl_test -t                   # should list the dongle
 uv sync
 cp .env.example .env          # set OPENAI_API_KEY (and optionally the model names)
-uv run sdr-aviation calibrate # live level and noise floor: wait for a transmission and watch it jump
-uv run sdr-aviation run       # listen, transcribe, analyse; dashboard at http://127.0.0.1:8000
+uv run air-traffic-monitor calibrate # live level and noise floor: wait for a transmission and watch it jump
+uv run air-traffic-monitor run       # listen, transcribe, analyse; dashboard at http://127.0.0.1:8000
 ```
 
 Settings live in [config.toml](config.toml) (see [Configuration](#configuration)). Use `[radio] ppm` to correct
@@ -94,7 +94,7 @@ What was tried and removed: [docs/experiments.md](docs/experiments.md).
 | `xpdr-scan` | One burst on 1090 MHz: who is around (stop `run` first, one dongle) |
 | `xpdr-db-update` | Refresh `data/reference/4x_aircraft.json` (hex address -> registration) |
 
-All commands: `uv run sdr-aviation <command> --help`.
+All commands: `uv run air-traffic-monitor <command> --help`.
 
 ### Replay controls
 

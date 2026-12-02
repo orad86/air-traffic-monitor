@@ -5,9 +5,9 @@ from datetime import UTC, datetime
 
 import numpy as np
 
-from sdr_aviation import log
-from sdr_aviation.config import Radio
-from sdr_aviation.squelch import Segment
+from air_traffic_monitor import log
+from air_traffic_monitor.config import Radio
+from air_traffic_monitor.squelch import Segment
 from tests.fakes import SR, am_iq, noise, voice
 
 

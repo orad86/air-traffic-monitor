@@ -4,7 +4,7 @@ From radio samples to text: what each step does, and the measurements that set i
 
 ## Demodulator and squelch
 
-Audio comes from our own AM demodulator ([iq.py](../../src/sdr_aviation/iq.py)):
+Audio comes from our own AM demodulator ([iq.py](../../src/air_traffic_monitor/iq.py)):
 
 1. raw samples from `rtl_sdr`;
 2. shift from the tuning offset to 0 Hz;
@@ -21,7 +21,7 @@ shifted down digitally. The RTL-SDR has a DC spike and a raised noise floor at 0
 when tuned straight on. An idle probe (Dec 2026) showed the band around +40 kHz about 2.6 dB quieter and free of the
 spike. That same-capture comparison is the only like-for-like number.
 
-**Squelch** ([squelch.py](../../src/sdr_aviation/squelch.py), `[squelch]`). It works on RF channel power, not on the
+**Squelch** ([squelch.py](../../src/air_traffic_monitor/squelch.py), `[squelch]`). It works on RF channel power, not on the
 audio. It opens when the level is `open_db` above a rolling noise floor, keeps `preroll_s` of audio from before, stays
 open `hang_s` after the signal drops, keeps `tail_s` after the last voiced block, and discards clips shorter than
 `min_duration_s`. The hang is short so a tower call and the pilot's readback stay separate clips when they can.
@@ -86,7 +86,7 @@ audio stays weak. Never trust a single whole-clip run for a multi-call clip.
 
 ## The speech prompt
 
-The transcription prompt ([transcribe.py](../../src/sdr_aviation/transcribe.py)) holds **vocabulary and conventions
+The transcription prompt ([transcribe.py](../../src/air_traffic_monitor/transcribe.py)) holds **vocabulary and conventions
 only**, never sample calls: on weak audio the models echo whatever the prompt says. It contains:
 
 - the NATO alphabet as spelled in Hebrew, generated from `phonetic.LETTER_WORD` in a fixed order;
@@ -102,10 +102,10 @@ model scores 95-100% word error instead of about 70%. The prompt can bias the mo
 
 Other domain knowledge used after transcription:
 
-- [phonetic.py](../../src/sdr_aviation/phonetic.py): finds phonetic runs (fuzzy), maps two-letter short forms to known
+- [phonetic.py](../../src/air_traffic_monitor/phonetic.py): finds phonetic runs (fuzzy), maps two-letter short forms to known
   aircraft, notes whether the callsign is at the start of the call (usually the tower) or the end (usually the
   pilot), and checks that a callsign is supported by the words.
-- [waypoints.py](../../src/sdr_aviation/waypoints.py), [hebrew_numbers.py](../../src/sdr_aviation/hebrew_numbers.py):
+- [waypoints.py](../../src/air_traffic_monitor/waypoints.py), [hebrew_numbers.py](../../src/air_traffic_monitor/hebrew_numbers.py):
   reporting points (with Hebrew prefixes such as מבצרה; "בצהריים" is flagged as a likely mis-hearing of Bazra) and
   altitudes in feet. They fill a blank position or altitude when exactly one is spelled out.
 

@@ -16,7 +16,7 @@ are not retried without new evidence. Numbers are from the dates given; removed 
 | `gpt-audio-1.5` (audio chat model, long instruction) | 94-224% | best structure on multi-call clips but often refuses, returns nothing or invents words |
 | local ivrit.ai Whisper turbo | much worse | frequent "תודה רבה" hallucinations (see below) |
 
-Without the domain prompt the same model scores 95-100%. `uv run sdr-aviation eval` reproduces the comparison.
+Without the domain prompt the same model scores 95-100%. `uv run air-traffic-monitor eval` reproduces the comparison.
 
 ## Analysis model and prompt (Dec 2026)
 

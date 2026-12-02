@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 from . import config, radio, storage
 from .iq import DEMOD_DEFAULTS as DEMOD
 
-app = typer.Typer(help="RTL-SDR aviation monitor (LLHZ 125.6).", no_args_is_help=True)
+app = typer.Typer(help="Air Traffic Monitor: live air picture of Herzliya (LLHZ, 125.6 MHz).", no_args_is_help=True)
 CLEAR_CARRIER_DB = 20  # iq-info: only carriers at least this strong count for the suggested ppm
 
 
@@ -135,7 +135,7 @@ def eval_cmd(
     n = labels_with_iq() if demod else len(load_labels())
     if n < 5:
         what = "labelled clip(s) with saved IQ" if demod else "labelled clip(s)"
-        typer.echo(f"Only {n} {what}. Capture with save_iq, then run `sdr-aviation label` (aim for 20+).")
+        typer.echo(f"Only {n} {what}. Capture with save_iq, then run `air-traffic-monitor label` (aim for 20+).")
         raise typer.Exit(1)
     which = " (re-demodulated from IQ)" if demod else " that have transponder traffic" if xpdr else ""
     typer.echo(f"Scoring on up to {n} labelled clips{which}...")
@@ -416,7 +416,7 @@ def replay(
     except LookupError as err:
         typer.echo(str(err))
         raise typer.Exit(1) from None
-    with tempfile.TemporaryDirectory(prefix="sdr-replay-") as temp:  # removed when the replay ends (Ctrl-C)
+    with tempfile.TemporaryDirectory(prefix="air-traffic-replay-") as temp:  # removed when the replay ends (Ctrl-C)
         tracker, ctrl, play = rp.build(
             cfg, records, speed, idle_cap, Path(temp), fresh, retranscribe, log=lambda m: typer.echo(m, err=True)
         )
@@ -503,4 +503,6 @@ def run(
         if worker:
             typer.echo("Finishing the queued clips...")
             if left := worker.close():  # transcription + analysis of what was already captured
-                typer.echo(f"{left} clip(s) not transcribed yet: run `sdr-aviation transcribe-log` later.", err=True)
+                typer.echo(
+                    f"{left} clip(s) not transcribed yet: run `air-traffic-monitor transcribe-log` later.", err=True
+                )

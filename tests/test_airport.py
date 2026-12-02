@@ -1,7 +1,7 @@
 import math
 
-from sdr_aviation import config
-from sdr_aviation.airport import Airport
+from air_traffic_monitor import config
+from air_traffic_monitor.airport import Airport
 
 ap = Airport(config.load()["airport"])
 

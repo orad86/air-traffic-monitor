@@ -1,6 +1,6 @@
 [project]
-name = "sdr-aviation"
-version = "0.0.29"
+name = "air-traffic-monitor"
+version = "0.0.30"
 description = "Live air picture of Herzliya airport (LLHZ) from its tower frequency: RTL-SDR capture, Hebrew speech-to-text, LLM analysis and a map"
 readme = "README.md"
 license = "MIT"
@@ -27,17 +27,17 @@ dev = [
 ]
 
 [project.urls]
-Repository = "https://github.com/orad86/sdr-aviation"
+Repository = "https://github.com/orad86/air-traffic-monitor"
 
 [project.scripts]
-sdr-aviation = "sdr_aviation.cli:app"
+air-traffic-monitor = "air_traffic_monitor.cli:app"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/sdr_aviation"]
+packages = ["src/air_traffic_monitor"]
 
 [tool.ruff]
 line-length = 120
@@ -51,7 +51,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"src/sdr_aviation/cli.py" = ["B008"]  # typer declares options as call defaults
+"src/air_traffic_monitor/cli.py" = ["B008"]  # typer declares options as call defaults
 "tests/*" = ["E731"]                  # small lambdas as fakes are fine in tests
 
 [tool.pytest.ini_options]

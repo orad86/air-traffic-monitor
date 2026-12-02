@@ -3,7 +3,7 @@ Refactors must leave it byte for byte the same: these fingerprints catch any cha
 
 import hashlib
 
-from sdr_aviation import evaluate, transcribe
+from air_traffic_monitor import evaluate, transcribe
 
 
 def fingerprint(text: str) -> str:

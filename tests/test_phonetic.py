@@ -1,4 +1,4 @@
-from sdr_aviation import phonetic as p
+from air_traffic_monitor import phonetic as p
 
 KNOWN = {"CWK": 5, "CSN": 2, "CDJ": 3, "CAB": 6}
 
@@ -44,7 +44,7 @@ def test_fallback_only_for_one_clear_callsign():
 
 
 def test_callsign_words_and_support():
-    from sdr_aviation import phonetic
+    from air_traffic_monitor import phonetic
 
     assert phonetic.callsign_words("CWK") == "צ'רלי וויסקי קילו"
     t = "צ'רלי וויסקי קילו עם הרוח"
@@ -56,7 +56,7 @@ def test_callsign_words_and_support():
 
 
 def test_callsigns_start_with_c_d_b_and_rarely_a_o_h():
-    from sdr_aviation import phonetic
+    from air_traffic_monitor import phonetic
 
     for first, word in (("C", "צ'רלי"), ("D", "דלתא"), ("B", "ברבו"), ("A", "אלפא"), ("O", "אוסקר"), ("H", "הוטל")):
         assert phonetic.fallback(f"{word} וויסקי קילו", {}) == f"{first}WK", first  # a unique spelled-out callsign
@@ -67,7 +67,7 @@ def test_callsigns_start_with_c_d_b_and_rarely_a_o_h():
 
 
 def test_closest_roster_callsign():
-    from sdr_aviation import phonetic
+    from air_traffic_monitor import phonetic
 
     roster = ["CWC", "CSN", "DAV"]
     assert phonetic.closest("CWX", roster) == "CWC"  # one letter off
@@ -82,7 +82,7 @@ def test_closest_roster_callsign():
 
 
 def test_supported_accepts_dropped_letters_but_not_a_different_callsign():
-    from sdr_aviation import phonetic
+    from air_traffic_monitor import phonetic
 
     assert phonetic.supported("CHA", "צ'רלי אלפא תיקשר")  # "Charlie Alpha": the speech model dropped the Hotel
     assert phonetic.supported("CHA", "צ'רלי הוטל אלפא")

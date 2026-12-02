@@ -1,7 +1,7 @@
 import tomllib
 from pathlib import Path
 
-from sdr_aviation import config
+from air_traffic_monitor import config
 
 
 def keys(path: Path) -> set[str]:

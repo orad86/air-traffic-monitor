@@ -1,7 +1,7 @@
 import pytest
 
-from sdr_aviation import aircraft as ac
-from sdr_aviation.airport import ZONES
+from air_traffic_monitor import aircraft as ac
+from air_traffic_monitor.airport import ZONES
 
 
 def test_graph_uses_only_known_states_and_every_state_can_reach_every_other():

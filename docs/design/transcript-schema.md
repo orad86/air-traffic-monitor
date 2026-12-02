@@ -1,7 +1,7 @@
 # Transcript schema: transmissions and messages
 
-How one analysed clip is stored ([schema.py](../../src/sdr_aviation/schema.py)), and the checks its LLM answer must
-pass ([resolve.py](../../src/sdr_aviation/resolve.py)).
+How one analysed clip is stored ([schema.py](../../src/air_traffic_monitor/schema.py)), and the checks its LLM answer must
+pass ([resolve.py](../../src/air_traffic_monitor/resolve.py)).
 
 ## Why a clip is not one record
 
@@ -30,7 +30,7 @@ transmission's audio range (`audio_start_s` / `audio_end_s`, set by `schema.set_
 ## One LLM call per clip, checked by code
 
 The model (`EXTRACT_MODEL`) gets the speech pieces, the transponder traffic, each known aircraft's state and recent
-messages, and the system prompt ([prompt.py](../../src/sdr_aviation/prompt.py)), and answers in a strict JSON
+messages, and the system prompt ([prompt.py](../../src/air_traffic_monitor/prompt.py)), and answers in a strict JSON
 schema.
 
 **Word check** (`schema.partition_ok`). The message texts, in order, must contain exactly the words of the pieces:

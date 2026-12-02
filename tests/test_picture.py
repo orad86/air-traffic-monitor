@@ -1,8 +1,8 @@
 from datetime import UTC, datetime
 
-from sdr_aviation import resolve
-from sdr_aviation.phonetic import norm_callsign
-from sdr_aviation.picture import Tracker
+from air_traffic_monitor import resolve
+from air_traffic_monitor.phonetic import norm_callsign
+from air_traffic_monitor.picture import Tracker
 from tests.fakes import FakeChat, follow_feed, ingest1, make, row, xpdr_log
 
 

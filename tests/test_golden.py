@@ -12,8 +12,8 @@ import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sdr_aviation import config, schema, transponder
-from sdr_aviation.picture import Tracker
+from air_traffic_monitor import config, schema, transponder
+from air_traffic_monitor.picture import Tracker
 from tests.fakes import FakeChat
 
 GOLDEN = Path(__file__).parent / "golden" / "session.json"

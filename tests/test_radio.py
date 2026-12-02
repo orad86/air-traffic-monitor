@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from sdr_aviation import config, radio
+from air_traffic_monitor import config, radio
 from tests.fakes import am_iq
 
 

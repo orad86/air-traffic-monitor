@@ -18,8 +18,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from sdr_aviation import config, schema
-from sdr_aviation.picture import Tracker
+from air_traffic_monitor import config, schema
+from air_traffic_monitor.picture import Tracker
 
 CFG = config.load()
 BASE = {
@@ -128,7 +128,7 @@ class FakeAudio:
 
 
 def xpdr_log(tmp_path, cfg, aircraft, ts="2026-11-30T06:00:30+00:00"):
-    from sdr_aviation import transponder
+    from air_traffic_monitor import transponder
 
     transponder.log_burst({"ts": ts, "aircraft": aircraft}, cfg, tmp_path)
 

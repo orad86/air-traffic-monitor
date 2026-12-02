@@ -1,6 +1,6 @@
 import json
 
-from sdr_aviation import pipeline, transcribe
+from air_traffic_monitor import pipeline, transcribe
 from tests.fakes import FakeAudio
 
 CFG = {"transcribe": {"language": "he"}, "storage": {"audio_dir": "a", "log_dir": "l"}}

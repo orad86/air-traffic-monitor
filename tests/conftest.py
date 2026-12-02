@@ -23,13 +23,13 @@ os.environ["SDR_CONFIG"] = str(TEST_CONFIG)
 
 @pytest.fixture(autouse=True)
 def _isolated_usage_log(tmp_path, monkeypatch):
-    from sdr_aviation import transcribe
+    from air_traffic_monitor import transcribe
 
     monkeypatch.setattr(transcribe, "USAGE_LOG", tmp_path / "usage.jsonl")
 
 
 @pytest.fixture(autouse=True)
 def _no_dotenv(monkeypatch):
-    from sdr_aviation import cli
+    from air_traffic_monitor import cli
 
     monkeypatch.setattr(cli, "load_dotenv", lambda: None)

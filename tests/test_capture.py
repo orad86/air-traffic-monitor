@@ -1,6 +1,6 @@
 import numpy as np
 
-from sdr_aviation import capture, config
+from air_traffic_monitor import capture, config
 
 CFG = config.load() | {"transponder": dict(config.load()["transponder"], enabled=True, quiet_s=8, interval_s=60)}
 BLOCK = np.zeros(1600, dtype=np.float32)
