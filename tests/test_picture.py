@@ -257,3 +257,4 @@ def test_snapped_callsign_replays_the_same(tmp_path):
     t.ingest(row(1, "יאנקי וויסקי צ'רלי עם הרוח"), FakeAPI({"callsign": "YWC", "zone": "downwind"}))
     t2 = Tracker(cfg, root=tmp_path)                                    # fresh process, replays the transcript log, no LLM
     assert "CWC" in t2.aircraft and "YWC" not in t2.aircraft
+

@@ -669,7 +669,7 @@ class Tracker:
         radio facts and transponder facts merged. Each aircraft is shown as it most likely is NOW: its state is projected
         forward when nothing was heard (aircraft.project: downwind -> base -> final -> landing ...; unknown when stale),
         then checked against a recent transponder sighting (aircraft.infer: said holding, now airborne)."""
-        roster, _ = self.roster(now)
+        roster, covered = self.roster(now)
         show_s = self.cfg.get("transponder", {}).get("window_s", 900)
         out: dict[str, dict] = {}
         for cs, a in self.aircraft.items():
@@ -684,14 +684,22 @@ class Tracker:
             if not ac["heard_radio"] or seen > ac.get("last_seen", ""):
                 ac["last_seen"] = seen
             out[cs] = ac
+        shown = []
         for cs, ac in out.items():
             self._project(ac, now)
             if cs in by_cs:
                 self._merge_xpdr(ac, by_cs[cs], now)
-            elif len(ac.get("history") or []) < 2:          # heard once and never seen by the transponder: maybe a mis-hearing
-                ac["state_conf"] = "low"
+            elif covered and len(ac.get("history") or []) < 2:   # heard once, bursts running, never seen: maybe a mis-hearing,
+                ac["state_conf"] = "low"                    # listed but not drawn
                 ac["flags"] = [*ac.get("flags", []), "heard once, no transponder seen"]
-        return sorted(out.values(), key=lambda a: a["last_seen"], reverse=True)
+                for k in ("lat", "lon", "pos_ts", "zone", "point", "position_label"):
+                    ac.pop(k, None)
+            radio = self.aircraft.get(cs, {}).get("last_seen")
+            if (cs not in by_cs and ac.get("phase") in (None, "unknown") and radio
+                    and (now - _parse(radio)).total_seconds() >= acft.STALE_S):
+                continue                     # never seen by the transponder and nothing heard for STALE_S: off the list
+            shown.append(ac)
+        return sorted(shown, key=lambda a: a["last_seen"], reverse=True)
 
     def _project(self, ac: dict, now: datetime) -> None:
         """Show the state the aircraft is most likely in now (see aircraft.project), with low confidence."""

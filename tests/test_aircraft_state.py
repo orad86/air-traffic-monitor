@@ -203,9 +203,17 @@ def test_the_map_moves_an_unheard_aircraft_on_and_forgets_where_it_was(tmp_path)
     assert a["state_projected"] == "rollout" and a["phase"] == "rollout" and a["state_conf"] == "low" and a["on_ground"]
     assert a["zone"] == "runway" and "lat" in a and any("probably rollout" in f for f in a["flags"])
     t.clock = lambda: T0 + timedelta(seconds=600)
-    a = t.snapshot()["aircraft"][0]
-    assert a["phase"] == "unknown" and "lat" not in a and "zone" not in a       # shown in "no position", not on final
+    assert t.snapshot()["aircraft"] == []                     # unknown, never seen by a transponder: not drawn on final, off the list
     assert t.aircraft["CWC"]["state"] == "final"                                # the stored state (the evidence) is untouched
+
+
+def test_an_unheard_aircraft_the_transponder_saw_stays_listed_without_position(tmp_path):
+    t, cfg = make(tmp_path)
+    xpdr_log(tmp_path, cfg, [{"hex": "1", "callsign": "CWC", "ga": True, "alt_ft": 800, "msgs": 9}], ts=(T0 - timedelta(seconds=30)).isoformat())
+    feed(t, 0, f"{CWC_W} level", [upd(state="level")])
+    t.clock = lambda: T0 + timedelta(seconds=600)
+    a = t.snapshot()["aircraft"][0]
+    assert a["callsign"] == "CWC" and a["phase"] == "unknown" and "lat" not in a       # in "on frequency, no position"
 
 
 def test_the_prompt_says_where_an_unheard_aircraft_probably_is(tmp_path):
@@ -235,3 +243,17 @@ def test_a_transponder_sighting_older_than_the_call_does_not_override_it(tmp_pat
     t.clock = lambda: T0 + timedelta(seconds=100)
     a = t.snapshot()["aircraft"][0]
     assert a["phase"] == "rollout" and "radio_conflict" not in a
+
+
+def test_heard_once_without_transponder_is_listed_not_drawn_and_fades(tmp_path):
+    t, cfg = make(tmp_path)
+    xpdr_log(tmp_path, cfg, [{"hex": "2", "callsign": "CSN", "ga": True, "alt_ft": 100, "msgs": 7}],
+             ts=(T0 - timedelta(seconds=30)).isoformat())                    # bursts run, never saw CWC
+    feed(t, 0, f"{CWC_W} downwind", [upd(state="downwind")])
+    a = next(a for a in t.snapshot()["aircraft"] if a["callsign"] == "CWC")
+    assert "lat" not in a and a["state_conf"] == "low"                       # maybe a mis-hearing: listed, not on the map
+    feed(t, 20, f"{CWC_W} downwind", [upd(state="downwind")])
+    assert "lat" in next(a for a in t.snapshot()["aircraft"] if a["callsign"] == "CWC")      # heard twice: drawn
+    feed(t, 40, f"{CWC_W} level", [upd(state="level")])
+    t.clock = lambda: T0 + timedelta(seconds=40 + 310)
+    assert "CWC" not in [a["callsign"] for a in t.snapshot()["aircraft"]]    # unknown, never seen, 5 min silent: off the list
