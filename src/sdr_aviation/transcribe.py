@@ -95,29 +95,49 @@ def transcribe_clip(wav: Path, cfg: dict, api=None, callsigns: list[str] | None 
         return one(wav).strip(), {}
     pieces = audio.split_calls(x, sr, t.get("split_gap_s", 0.6)) if t.get("split_calls", True) else [(x, len(x) / sr)]
     retries = int(t.get("piece_retries", 2))
+    wps = float(t.get("max_words_per_s", 6))
 
-    def run(item: tuple[np.ndarray, float]) -> tuple[str, int]:
+    def run(item: tuple[np.ndarray, float]) -> tuple[str, int, str | None]:
         piece, speech = item
-        path = wav if len(pieces) == 1 else audio.write_tmp(piece, sr)
+        single = len(pieces) == 1                          # the whole clip: its speech estimate is unreliable, no plausibility check
+        ok = (lambda s: True) if single else (lambda s: plausible(s, speech, wps))
+        path = wav if single else audio.write_tmp(piece, sr)
         try:
-            text, tries = one(path), 1
-            while len(text.split()) <= 1 and speech >= 0.5 and tries <= retries:     # a call this long is never one word
+            first, tries = one(path), 1
+            rejected = None if ok(first) else first        # more words than the speech can hold: an invented call
+            text = first if ok(first) else ""
+            while (len(text.split()) <= 1 and (speech >= 0.5 or rejected)) and tries <= retries:   # a call this long is never one word
                 again, tries = one(path), tries + 1
-                text = again if len(again.split()) > len(text.split()) else text
-            return text.strip(), tries
+                if not ok(again):
+                    rejected = rejected or again
+                elif len(again.split()) > len(text.split()):
+                    text = again
+            return text.strip(), tries, (rejected.strip() if rejected and not text else None)
         finally:
             if path != wav:
                 path.unlink(missing_ok=True)
 
     with ThreadPoolExecutor(min(4, len(pieces))) as ex:
         done = list(ex.map(run, pieces))
-    text = "\n".join(tx for tx, _ in done if tx)
+    text = "\n".join(tx for tx, _, _ in done if tx)
     if len(pieces) == 1 and done[0][1] == 1:
         return text, {}
     starts = np.cumsum([0] + [len(p) for p, _ in pieces[:-1]]) / sr
-    return text, {"pieces": [{"start_s": round(float(s), 2), "speech_s": round(sp, 2), "text": tx, "attempts": a}
-                             for s, (_, sp), (tx, a) in zip(starts, pieces, done)],
-                  "incomplete": sum(1 for tx, _ in done if not tx)}
+    out = []
+    for s, (_, sp), (tx, a, rej) in zip(starts, pieces, done):
+        p = {"start_s": round(float(s), 2), "speech_s": round(sp, 2), "text": tx, "attempts": a}
+        if rej:
+            p["rejected"] = rej
+        out.append(p)
+    return text, {"pieces": out, "incomplete": sum(1 for tx, _, rej in done if not tx and not rej),
+                  "rejected": sum(1 for *_, rej in done if rej)}
+
+
+def plausible(text: str, speech_s: float, max_wps: float = 6) -> bool:
+    """Can this text have been said in speech_s seconds of speech? A tiny piece of noise comes back from the speech model
+    as a whole, well-formed call ("Charlie Golf Mike, make left circuit" from 0.1 s): it echoes the vocabulary of the
+    prompt. Real radio speech stays under ~6 words per second; one word of slack."""
+    return len(text.split()) <= 1 + max_wps * speech_s
 
 
 def transcribe(wav: Path, cfg: dict, api=None, callsigns: list[str] | None = None) -> str:

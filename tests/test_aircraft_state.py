@@ -189,3 +189,71 @@ def test_state_updates_of_documents_feed_the_checker(tmp_path):
     docs = [json.loads(l) for l in next((tmp_path / "l").glob("*.transcript.jsonl")).read_text().splitlines()]
     bad = ac.check_updates(schema.state_updates(docs))
     assert [(b["prev"], b["new"]) for b in bad] == [("final", "downwind")]
+
+
+def test_the_map_moves_an_unheard_aircraft_on_and_forgets_where_it_was(tmp_path):
+    """CDK was cleared to land at 11:39:59 and stayed on final on the map for 9 minutes (2026-12-01)."""
+    t, _ = make(tmp_path)
+    feed(t, 0, f"{CWC_W} cleared to land", [upd(state="final", runway="28")])
+    t.clock = lambda: T0 + timedelta(seconds=10)
+    a = t.snapshot()["aircraft"][0]
+    assert a["phase"] == "final" and "state_projected" not in a and not any("probably" in f for f in a["flags"])
+    t.clock = lambda: T0 + timedelta(seconds=100)
+    a = t.snapshot()["aircraft"][0]
+    assert a["state_projected"] == "rollout" and a["phase"] == "rollout" and a["state_conf"] == "low" and a["on_ground"]
+    assert a["zone"] == "runway" and "lat" in a and any("probably rollout" in f for f in a["flags"])
+    t.clock = lambda: T0 + timedelta(seconds=600)
+    assert t.snapshot()["aircraft"] == []                     # unknown, never seen by a transponder: not drawn on final, off the list
+    assert t.aircraft["CWC"]["state"] == "final"                                # the stored state (the evidence) is untouched
+
+
+def test_an_unheard_aircraft_the_transponder_saw_stays_listed_without_position(tmp_path):
+    t, cfg = make(tmp_path)
+    xpdr_log(tmp_path, cfg, [{"hex": "1", "callsign": "CWC", "ga": True, "alt_ft": 800, "msgs": 9}], ts=(T0 - timedelta(seconds=30)).isoformat())
+    feed(t, 0, f"{CWC_W} level", [upd(state="level")])
+    t.clock = lambda: T0 + timedelta(seconds=600)
+    a = t.snapshot()["aircraft"][0]
+    assert a["callsign"] == "CWC" and a["phase"] == "unknown" and "lat" not in a       # in "on frequency, no position"
+
+
+def test_the_prompt_says_where_an_unheard_aircraft_probably_is(tmp_path):
+    t, _ = make(tmp_path)
+    feed(t, 0, f"{CWC_W} downwind", [upd(state="downwind")])
+    api = FakeAPI(answer(f"{CWC_W} final", [upd(state="final")]))
+    t.ingest(clip(170, f"{CWC_W} final"), api)
+    assert '"probably_now": "final"' in api.prompts[0]                         # downwind 170 s ago: base (120) then final (45)
+
+
+def test_a_vague_repeat_of_the_same_state_does_not_reset_its_age(tmp_path):
+    t, _ = make(tmp_path)
+    feed(t, 0, f"{CWC_W} final", [upd(state="final")])
+    feed(t, 100, f"{CWC_W} garbled", [upd(state="final", confidence="low")])       # "already on final" from habit, not from words
+    assert t.aircraft["CWC"]["state_ts"] == clip(0, "")["ts_utc"]
+    t.clock = lambda: T0 + timedelta(seconds=110)
+    assert t.snapshot()["aircraft"][0]["phase"] == "rollout"
+    feed(t, 120, f"{CWC_W} short final", [upd(state="final", confidence="high")])   # said again clearly: fresh evidence
+    assert t.aircraft["CWC"]["state_ts"] == clip(120, "")["ts_utc"]
+
+
+def test_a_transponder_sighting_older_than_the_call_does_not_override_it(tmp_path):
+    """CDK at 500 ft seen 10 s BEFORE 'cleared to land': later the map must not call it 'level' from that old sighting."""
+    t, cfg = make(tmp_path)
+    xpdr_log(tmp_path, cfg, [{"hex": "1", "callsign": "CWC", "ga": True, "alt_ft": 500, "msgs": 9}], ts=(T0 - timedelta(seconds=10)).isoformat())
+    feed(t, 0, f"{CWC_W} cleared to land", [upd(state="final")])
+    t.clock = lambda: T0 + timedelta(seconds=100)
+    a = t.snapshot()["aircraft"][0]
+    assert a["phase"] == "rollout" and "radio_conflict" not in a
+
+
+def test_heard_once_without_transponder_is_listed_not_drawn_and_fades(tmp_path):
+    t, cfg = make(tmp_path)
+    xpdr_log(tmp_path, cfg, [{"hex": "2", "callsign": "CSN", "ga": True, "alt_ft": 100, "msgs": 7}],
+             ts=(T0 - timedelta(seconds=30)).isoformat())                    # bursts run, never saw CWC
+    feed(t, 0, f"{CWC_W} downwind", [upd(state="downwind")])
+    a = next(a for a in t.snapshot()["aircraft"] if a["callsign"] == "CWC")
+    assert "lat" not in a and a["state_conf"] == "low"                       # maybe a mis-hearing: listed, not on the map
+    feed(t, 20, f"{CWC_W} downwind", [upd(state="downwind")])
+    assert "lat" in next(a for a in t.snapshot()["aircraft"] if a["callsign"] == "CWC")      # heard twice: drawn
+    feed(t, 40, f"{CWC_W} level", [upd(state="level")])
+    t.clock = lambda: T0 + timedelta(seconds=40 + 310)
+    assert "CWC" not in [a["callsign"] for a in t.snapshot()["aircraft"]]    # unknown, never seen, 5 min silent: off the list

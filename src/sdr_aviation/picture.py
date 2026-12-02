@@ -122,15 +122,14 @@ the pilot reads it back with the short callsign ("1 SN" = number one, Sierra Nov
 altitudes in feet. When one of them is said it is an altitude (altitude_ft), never wind, QNH, heading or runway.
 - One recording often holds several calls in a row from different speakers (pilot call, tower reply, pilot readback); \
 describe the most informative one and mention the others in summary_en.
-- When the ACTIVE AIRCRAFT entries carry "status" and "transponder_s_ago", the list is the TRANSPONDER ROSTER: the aircraft \
-whose Mode S transponder was heard in the last minutes. It is the baseline of the picture and it is measured, not guessed: \
-WHO is around, pressure altitude, climbing/level/descending, and status "airborne" or "ground" (GA without a squat switch \
-shows the ground as a low altitude; status already accounts for that). Pick the callsign from this list: a call whose \
-letters are close to a listed callsign (one letter off, or its last two letters) IS that aircraft (garbled "CWX" with CWC \
-listed). Never contradict status or altitude (a transponder at 900 ft is not taxiing; ~800 ft level fits the circuit, \
-climbing from low altitude a departure, descending an approach). Mode S gives NO position: place the aircraft from the \
-words. Every aircraft on the frequency has a transponder, so a callsign that matches nobody on the list is a mis-hearing: \
-use the closest listed callsign if one is plausible, otherwise null. Never invent an aircraft that is not on the list.
+- ACTIVE AIRCRAFT lists the aircraft known to be around: those whose Mode S transponder was seen (entries with \
+"transponder_s_ago", plus "status"/"altitude_ft"/"trend" while that sighting is recent) and those heard on the radio. The \
+transponder is measured, not guessed: never contradict a recent status or altitude (a transponder at 900 ft is not taxiing; \
+~800 ft level fits the circuit, climbing from low altitude a departure, descending an approach). Mode S gives NO position: \
+place the aircraft from the words. The transponder is only SAMPLED (a few seconds a minute), so an aircraft can talk before \
+it is seen: when the words clearly spell three letters (e.g. "Delta Alpha Victor" = DAV), use exactly those letters even \
+if no listed aircraft has them, and never replace a clearly spelled callsign by a different listed one. Only a garbled or \
+partial callsign (a wrong first letter, two letters) is matched to the listed aircraft it is close to.
 - "RULE HINTS" in the input are computed by simple rules from the transcript and may be wrong; use them with the context.
 
 You receive ONE recording (the NEW CLIP) as numbered PIECES: what the speech model heard, in time order, each piece cut at a \
@@ -172,7 +171,9 @@ airport, e.g. from Bazra); outbound (leaving); overhead; crosswind; downwind; ba
 (status airborne/ground, altitude, trend). Decide the new state from ALL of that, never from the words alone:
   - An aircraft changes state gradually and cannot jump. From final it goes to landing, rollout and taxiing, or climbing on a go-around; \
 it does not become downwind or holding. It cannot be in the circuit seconds after takeoff, nor holding seconds after downwind. The longer \
-ago its last state, the more it may have changed; after a few minutes of silence anything is possible.
+ago its last state, the more it may have changed; after a few minutes of silence anything is possible. "probably_now" says where it most \
+likely went since (an aircraft on final 3 minutes ago has landed): do not re-assert the old state unless the words say so; when the words \
+say nothing about where it is, keep the state with confidence "low".
   - The transponder is measured, not guessed: status ground means a ground state (parked, taxiing, holding, lined_up, rollout, or taking_off/\
 landing); status airborne an airborne one. Altitude and trend tell climbing, level or descending.
   - A message says what the aircraft does or is told to do ("cleared for takeoff": it is lined_up or taking_off; "report downwind": it is \
@@ -232,20 +233,21 @@ class Tracker:
         """Transponder traffic heard in the minutes before ts (see transponder.traffic_at)."""
         return transponder.traffic_at(ts, self.cfg, self.xpdr_root)
 
-    def roster(self, ts: datetime) -> tuple[list[dict], bool]:
-        """(roster, gated): the transponder roster at ts (aircraft with a callsign heard in the last window_s: the
-        baseline of the picture), and whether it gates the picture: roster_only and a burst ran recently. Without a
-        recent burst there is no baseline to judge by and the picture is radio-only, as before."""
-        roster, covered = transponder.roster_at(ts, self.cfg, self.xpdr_root)
-        return roster, covered and self.cfg.get("transponder", {}).get("roster_only", True)
+    def roster(self, ts: datetime, memory: bool = False) -> tuple[list[dict], bool]:
+        """(roster, covered): the transponder roster at ts (aircraft with a callsign seen in the last window_s, or memory_s
+        with memory=True), and whether a burst ran recently. The roster CONFIRMS aircraft (who, how high, air or ground);
+        it is a sample, so an aircraft missing from it may still be on the frequency."""
+        xp = self.cfg.get("transponder", {})
+        return transponder.roster_at(ts, self.cfg, self.xpdr_root, xp.get("memory_s", 1800) if memory else None)
 
     def _known(self, now: datetime) -> tuple[dict, dict, list[dict], bool]:
-        """(radio, near, roster, gated). radio: aircraft already linked on the radio (only those still on the roster when
-        gated); near: roster callsigns not heard on the radio yet. Both map callsign -> number of calls."""
-        roster, gated = self.roster(now)
-        cs = transponder.callsigns(roster)
-        radio = {k: len(v["history"]) for k, v in self.aircraft.items() if not gated or k in cs}
-        return radio, {c: 0 for c in cs if c not in radio}, roster, gated
+        """(radio, near, roster, covered). radio: aircraft heard on the radio in the last active_min; near: callsigns the
+        transponder saw in the last memory_s that were not heard on the radio. Both map callsign -> number of calls.
+        roster: the transponder roster over memory_s (for matching callsigns)."""
+        roster, covered = self.roster(now, memory=True)
+        horizon = now - timedelta(minutes=self.cfg["picture"]["active_min"])
+        radio = {k: len(v["history"]) for k, v in self.aircraft.items() if v.get("last_seen") and _parse(v["last_seen"]) >= horizon}
+        return radio, {c: 0 for c in transponder.callsigns(roster) if c not in radio}, roster, covered
 
     def correction_context(self, minutes: int = 30) -> dict:
         """What the correction step should know: the callsigns around (the transponder roster when it is the baseline),
@@ -256,9 +258,9 @@ class Tracker:
             known = [a["callsign"] for a in sorted(active, key=lambda a: -len(a["history"]))][:6]
             recent = [f["text"] for f in self.feed if f.get("confidence") != "low" and f.get("text")][-4:]
         traffic = self.traffic(now)
-        roster, gated = self.roster(now)
+        roster, _ = self.roster(now, memory=True)
         near = transponder.callsigns(roster)
-        known = near[:8] if gated else known + [c for c in near if c not in known][:6]
+        known = known + [c for c in near if c not in known][:6]
         return {"known": known, "recent": recent, "traffic": traffic, "traffic_callsigns": near}
 
     # ---- persistence ----------------------------------------------------
@@ -347,7 +349,9 @@ class Tracker:
         if not ok:
             conf = "low"                     # the history or the proposal is wrong; nothing silently jumps: keep it, say so
         ac["flags"] = [why] if why else []
-        ac["state"], ac["state_ts"], ac["state_conf"], ac["state_reason"] = state, ts, conf, u.get("reason")
+        if not (state == prev and conf == "low" and prev_ts):     # a vague "still final" is no new evidence: the state keeps aging
+            ac["state_ts"] = ts
+        ac["state"], ac["state_conf"], ac["state_reason"] = state, conf, u.get("reason")
         ac["transitions"] = (ac.get("transitions", []) + [{"ts": ts, "from": prev, "to": state, "confidence": conf, "valid": ok,
                                                             "why": why, "evidence": rec["id"]}])[-30:]
         ac["phase"], zone = state, acft.STATE_ZONE.get(state)             # the dashboard reads phase / zone
@@ -433,10 +437,13 @@ class Tracker:
             return {}
         cs = ac["callsign"]
         recent = [f for f in self.feed if any(a.get("callsign") == cs for a in f.get("aircraft") or [])][-3:]
-        return {"state": ac["state"], "state_s_ago": int((now - _parse(ac["state_ts"])).total_seconds()),
+        age = (now - _parse(ac["state_ts"])).total_seconds()
+        projected, _ = acft.project(ac["state"], age)
+        view = {"state": ac["state"], "state_s_ago": int(age), "probably_now": projected if projected != ac["state"] else None,
                 "state_confidence": ac.get("state_conf"), "clearance": ac.get("clearance"), "runway": ac.get("runway"),
                 "last_states": [f'{t["to"]} ({int((now - _parse(t["ts"])).total_seconds())} s ago)' for t in ac.get("transitions", [])[-3:]],
                 "last_messages": [f'{f["speaker"]}: {f["text"][:70]}' for f in recent]}
+        return {k: v for k, v in view.items() if v is not None and v != []}
 
     def _active_entry(self, r: dict, now: datetime) -> dict:
         """One roster aircraft for the prompt: transponder facts, plus its state and what was said on the radio if it was heard."""
@@ -454,17 +461,18 @@ class Tracker:
         now = _parse(row["ts_utc"])
         pc = self.cfg["picture"]
         horizon = now - timedelta(minutes=pc["active_min"])
-        radio, near, roster, gated = self._known(now)
+        radio, near, roster, covered = self._known(now)
         with self.lock:
-            active = [self._active_entry(r, now) for r in roster] if gated else []
-            for ac in ([] if gated else self.aircraft.values()):
-                if _parse(ac["last_seen"]) >= horizon:
+            active = [self._active_entry(r, now) for r in roster]
+            on_roster = {r["callsign"] for r in roster}
+            for ac in self.aircraft.values():
+                if ac["callsign"] not in on_roster and ac.get("last_seen") and _parse(ac["last_seen"]) >= horizon:
                     age = int((now - _parse(ac["last_seen"])).total_seconds())
                     active.append({k: v for k, v in {
-                        "callsign": ac["callsign"], "seen_s_ago": age, "phase": ac.get("phase"),
-                        "zone": ac.get("zone"), "point": ac.get("point"), "runway": ac.get("runway"), "altitude_ft": ac.get("altitude_ft"),
-                        "from": ac.get("origin"), "to": ac.get("destination"), "type": ac.get("aircraft_type"),
-                        "last_intent": ac.get("intent")}.items() if v is not None} | self._state_view(ac, now))
+                        "callsign": ac["callsign"], "transponder": "not seen yet" if covered else None, "radio_seen_s_ago": age,
+                        "phase": ac.get("phase"), "zone": ac.get("zone"), "point": ac.get("point"), "runway": ac.get("runway"),
+                        "altitude_ft": ac.get("altitude_ft"), "from": ac.get("origin"), "to": ac.get("destination"),
+                        "type": ac.get("aircraft_type"), "last_intent": ac.get("intent")}.items() if v is not None} | self._state_view(ac, now))
             a = self.airport
             airport = {k: v for k, v in {"runway_in_use": a["runway_in_use"], "wind": a["wind"], "qnh": a["qnh"],
                                          "recent_ops": [o["text"] for o in a["ops"][-5:]]}.items() if v}
@@ -480,7 +488,7 @@ class Tracker:
         gap_new = f" ({int((now - prev).total_seconds())}s after previous)" if prev else ""
         t_new = now.astimezone()
         known = radio | near
-        xp = "" if gated else transponder.prompt_line(self.traffic(now))     # gated: the roster IS the active-aircraft list
+        xp = "" if roster else transponder.prompt_line(self.traffic(now))     # the roster entries already carry the transponder facts
         text = " ".join(p["text"] for p in pieces)
         hint = phonetic.hints(text, known)
         wp = waypoints.hints(text)
@@ -508,10 +516,14 @@ class Tracker:
         log_usage("picture", model, tokens=getattr(u, "total_tokens", None))
         return json.loads(r.choices[0].message.content)
 
-    def _resolve_aircraft(self, a: dict, text: str, radio: dict, near: dict, roster: list[dict], gated: bool) -> dict:
-        """One aircraft of a message, checked against what is known: the callsign must be supported by the words, and
-        when the transponder roster is the baseline it must be on it (a callsign nobody transponds is a mis-hearing:
-        snapped to the nearest roster callsign if there is one clear match, else dropped). Never a new aircraft."""
+    def _resolve_aircraft(self, a: dict, text: str, radio: dict, near: dict, roster: list[dict], covered: bool = False) -> dict:
+        """One aircraft of a message, checked against what is known (heard on the radio, or seen by the transponder):
+        - the callsign must be supported by the words (the model must not guess from context);
+        - a CLEAN callsign (3 letters spelled in the words, starting with a local first letter) is kept as it is, even when
+          nobody knows it yet: the transponder bursts only sample the traffic, so it is a new aircraft, not a mis-hearing,
+          and it is never re-assigned to a different known aircraft one letter away;
+        - a weak one (garbled first letter, a short form) is snapped to the one known callsign it is close to, else dropped.
+        `confirmed` says whether the transponder has seen the aircraft."""
         role = a.get("role") if a.get("role") in schema.ROLES else "mentioned"
         raw = norm_callsign(a.get("callsign"))
         known = radio | near
@@ -525,6 +537,11 @@ class Tracker:
         cs = phonetic.validate(cs, text, known)
         if cs is None and role != "mentioned":
             cs = phonetic.fallback(text, known)
+        if cs and len(cs) == 3 and cs not in spelled:
+            near_runs = [h for h in spelled if len(h) == 3 and h[0] in phonetic.CALLSIGN_FIRST
+                         and sum(x != y for x, y in zip(h, cs)) == 1]
+            if len(near_runs) == 1:
+                cs = near_runs[0]  # the words clearly spell "CDK": that is the aircraft, not the known CDJ one letter away
         if cs and len(cs) < 3:                                 # a short form: expand it when exactly one known aircraft ends so
             ext = [k for k in known if k.endswith(cs)]
             cs = ext[0] if len(ext) == 1 else (cs if len(cs) == 2 else None)       # a lone letter is not a callsign
@@ -533,7 +550,8 @@ class Tracker:
             match = "context"      # no callsign in the words (a short reply): linked to the aircraft by context
         elif cs and cs not in spelled and cs in known:
             match = "snapped"      # one letter off what was said (a close call), e.g. spoken CYU -> CAU
-        if gated and cs and cs not in known:
+        clean = bool(cs) and len(cs) == 3 and cs[0] in phonetic.CALLSIGN_FIRST and cs in spelled
+        if cs and cs not in known and not clean:
             heard = heard or cs
             cs = phonetic.closest(cs, list(known))
             match = "snapped" if cs else "none"
@@ -544,20 +562,24 @@ class Tracker:
         else:
             match = "none"
         out = {"callsign": cs, "role": role, "heard": heard, "match": match}
-        if cs and role != "mentioned" and (x := transponder.match(roster, cs)):
-            out["xpdr"] = {k: x[k] for k in ("alt_ft", "trend", "on_ground", "status", "lat", "lon", "dist_nm", "age_s") if x.get(k) is not None}
+        x = transponder.match(roster, cs) if cs else None
+        if cs:
+            out["confirmed"] = bool(x)
+        if x and role != "mentioned":
+            keys = ("age_s", "stale") if x.get("stale") else ("alt_ft", "trend", "on_ground", "status", "lat", "lon", "dist_nm", "age_s")
+            out["xpdr"] = {k: x[k] for k in keys if x.get(k) is not None}
         return out
 
     def _finish(self, transmissions: list[dict], pieces: list[dict], row: dict, ctx: tuple) -> None:
         """Checked-and-complete the model's transmissions: resolved aircraft, fallbacks for position/altitude, numbering, audio ranges."""
-        radio, near, roster, gated = ctx
+        radio, near, roster, covered = ctx
         for n, t in enumerate(transmissions, 1):
             t["n"] = n
             t["airport"] = {k: (t.get("airport") or {}).get(k) for k in schema.AIRPORT_KEYS}
             for m in t["messages"]:
                 seen, ac = set(), []
                 for a in m.get("aircraft") or []:
-                    r = self._resolve_aircraft(a, m["text"], radio, near, roster, gated)
+                    r = self._resolve_aircraft(a, m["text"], radio, near, roster, covered)
                     if (r["callsign"], r["role"]) not in seen:
                         seen.add((r["callsign"], r["role"]))
                         ac.append(r)
@@ -565,7 +587,7 @@ class Tracker:
                     cs = phonetic.fallback(m["text"], radio | near)
                     if cs:
                         role = "sender" if t.get("speaker") == "aircraft" else "addressee"
-                        ac.append(self._resolve_aircraft({"callsign": cs, "role": role}, m["text"], radio, near, roster, gated))
+                        ac.append(self._resolve_aircraft({"callsign": cs, "role": role}, m["text"], radio, near, roster, covered))
                 m["aircraft"] = ac
                 if not m.get("position_point"):
                     m["position_point"] = waypoints.fallback(m["text"])        # an unambiguous spelled point the LLM left blank
@@ -642,60 +664,109 @@ class Tracker:
         return flat
 
     # ---- view -------------------------------------------------------------
-    def _roster_view(self, now: datetime, roster: list[dict]) -> list[dict]:
-        """The aircraft list when the transponder is the baseline: every roster aircraft, with what was said on the radio
-        merged in. Aircraft that left the roster (landed and switched off, flew away) are gone, whatever the radio said."""
-        out = []
-        for r in roster:
-            cs = r["callsign"]
-            ac = dict(self.aircraft.get(cs) or {"callsign": cs, "history": []})
+    def _view(self, now: datetime) -> list[dict]:
+        """The aircraft list: everyone with evidence in the last window_s (heard on the radio or seen by the transponder),
+        radio facts and transponder facts merged. Each aircraft is shown as it most likely is NOW: its state is projected
+        forward when nothing was heard (aircraft.project: downwind -> base -> final -> landing ...; unknown when stale),
+        then checked against a recent transponder sighting (aircraft.infer: said holding, now airborne)."""
+        roster, covered = self.roster(now)
+        show_s = self.cfg.get("transponder", {}).get("window_s", 900)
+        out: dict[str, dict] = {}
+        for cs, a in self.aircraft.items():
+            if a.get("last_seen") and (now - _parse(a["last_seen"])).total_seconds() <= show_s:
+                out[cs] = dict(a) | {"heard_radio": True, "confirmed": False}
+        by_cs = {r["callsign"]: r for r in roster}
+        for cs, r in by_cs.items():
+            ac = out.get(cs) or dict(self.aircraft.get(cs) or {"callsign": cs, "history": []})
+            ac["heard_radio"] = bool(ac.get("history")) and cs in out
+            ac["confirmed"] = True
             seen = (now - timedelta(seconds=r["age_s"])).isoformat(timespec="seconds")
-            ac.setdefault("last_seen", seen)
-            ac["heard_radio"] = bool(ac["history"])
-            ac["xpdr"] = {k: r[k] for k in ("alt_ft", "trend", "on_ground", "status", "lat", "lon", "dist_nm", "age_s") if r.get(k) is not None}
-            airborne_zone = ac.get("zone") not in GROUND_ZONES and ac.get("zone") is not None
-            shown, why = acft.infer(ac.get("state"), r.get("status"), r.get("trend")) if ac.get("state") else (None, None)
-            if why:
-                # Between messages the transponder moved the aircraft on: said holding, now airborne (it took off), or said
-                # downwind, now on the ground (it landed). Show what the transponder implies, with low confidence, and do not
-                # draw the position from the old words.
-                ac["state_inferred"], ac["phase"], ac["state_conf"] = shown, shown, "low"
-                ac["flags"] = [*ac.get("flags", []), why]
-                for k in ("zone", "point", "lat", "lon", "pos_ts", "position_label", "circuit_side"):
+            if not ac["heard_radio"] or seen > ac.get("last_seen", ""):
+                ac["last_seen"] = seen
+            out[cs] = ac
+        shown = []
+        for cs, ac in out.items():
+            self._project(ac, now)
+            if cs in by_cs:
+                self._merge_xpdr(ac, by_cs[cs], now)
+            elif covered and len(ac.get("history") or []) < 2:   # heard once, bursts running, never seen: maybe a mis-hearing,
+                ac["state_conf"] = "low"                    # listed but not drawn
+                ac["flags"] = [*ac.get("flags", []), "heard once, no transponder seen"]
+                for k in ("lat", "lon", "pos_ts", "zone", "point", "position_label"):
                     ac.pop(k, None)
-                ac["radio_conflict"] = True
-            elif ac.get("state") is None and ((r.get("status") == "airborne" and ac.get("zone") in GROUND_ZONES)
-                                              or (r.get("status") == "ground" and airborne_zone)):
-                # What was last said contradicts the transponder now (said "holding point", transponder 2400 ft; said "downwind",
-                # transponder on the ground): the words are stale or wrong, so do not draw or describe the aircraft by them.
-                for k in ("zone", "phase", "point", "lat", "lon", "pos_ts", "position_label", "circuit_side"):
-                    ac.pop(k, None)
-                ac["radio_conflict"] = True
-            if r.get("status"):
-                ac["on_ground"] = r["status"] == "ground"
-            if r.get("status") == "ground":
-                ac.pop("altitude_ft", None)
-            elif r.get("alt_ft") is not None:
-                ac["altitude_ft"] = r["alt_ft"]
-            if r.get("lat") is not None:
-                ac["lat"], ac["lon"], ac["pos_ts"], ac["pos_src"] = r["lat"], r["lon"], seen, "adsb"
-                ac.pop("position_label", None)
-            if r.get("type") and not ac.get("aircraft_type"):
-                ac["aircraft_type"] = r["type"]
-            out.append(ac)
-        return sorted(out, key=lambda a: a["last_seen"], reverse=True)
+            radio = self.aircraft.get(cs, {}).get("last_seen")
+            if (cs not in by_cs and ac.get("phase") in (None, "unknown") and radio
+                    and (now - _parse(radio)).total_seconds() >= acft.STALE_S):
+                continue                     # never seen by the transponder and nothing heard for STALE_S: off the list
+            shown.append(ac)
+        return sorted(shown, key=lambda a: a["last_seen"], reverse=True)
+
+    def _project(self, ac: dict, now: datetime) -> None:
+        """Show the state the aircraft is most likely in now (see aircraft.project), with low confidence."""
+        if not (ac.get("state") and ac.get("state_ts")):
+            return
+        shown, why = acft.project(ac["state"], (now - _parse(ac["state_ts"])).total_seconds())
+        if not why:
+            return
+        ac["state_projected"], ac["phase"], ac["state_conf"] = shown, shown, "low"
+        ac["flags"] = [*ac.get("flags", []), why]
+        for k in ("point", "position_label"):
+            ac.pop(k, None)
+        zone = acft.STATE_ZONE.get(shown)
+        pos = self.ap.locate(zone, ac.get("runway") or self.airport["runway_in_use"], ac.get("circuit_side")) if zone else None
+        if pos:
+            ac["zone"], ac["lat"], ac["lon"] = zone, pos[0], pos[1]
+            ac["pos_ts"] = (now - timedelta(seconds=15)).isoformat()       # a fresh guess along the expected path: ~1 km ring
+            ac["on_ground"] = shown in acft.GROUND_ONLY
+        else:                                                              # unknown: do not draw it where it was minutes ago
+            for k in ("zone", "lat", "lon", "pos_ts", "circuit_side"):
+                ac.pop(k, None)
+
+    def _merge_xpdr(self, ac: dict, r: dict, now: datetime) -> None:
+        """Transponder facts over the radio's: altitude and air/ground while the sighting is recent, ADS-B position, type."""
+        seen = (now - timedelta(seconds=r["age_s"])).isoformat(timespec="seconds")
+        ac["xpdr"] = {k: r[k] for k in ("alt_ft", "trend", "on_ground", "status", "lat", "lon", "dist_nm", "age_s", "stale") if r.get(k) is not None}
+        state = ac.get("state_projected") or ac.get("state")
+        newer = not ac.get("state_ts") or seen > _parse(ac["state_ts"]).isoformat(timespec="seconds")   # an older sighting says nothing new
+        shown, why = acft.infer(state, r.get("status"), r.get("trend")) if state and newer else (state, None)
+        if why:
+            # Between messages the transponder moved the aircraft on: said holding, now airborne (it took off), or said
+            # downwind, now on the ground (it landed). Show what the transponder implies, with low confidence, and do not
+            # draw the position from the old words.
+            ac["state_inferred"], ac["phase"], ac["state_conf"] = shown, shown, "low"
+            ac["flags"] = [*ac.get("flags", []), why]
+            for k in ("zone", "point", "lat", "lon", "pos_ts", "position_label", "circuit_side"):
+                ac.pop(k, None)
+            ac["radio_conflict"] = True
+        elif not state and ((r.get("status") == "airborne" and ac.get("zone") in GROUND_ZONES)
+                            or (r.get("status") == "ground" and ac.get("zone") not in GROUND_ZONES and ac.get("zone") is not None)):
+            # what was last said (old rows without a state) contradicts the transponder now: do not draw it by the words
+            for k in ("zone", "phase", "point", "lat", "lon", "pos_ts", "position_label", "circuit_side"):
+                ac.pop(k, None)
+            ac["radio_conflict"] = True
+        if r.get("status"):
+            ac["on_ground"] = r["status"] == "ground"
+        if r.get("status") == "ground":
+            ac.pop("altitude_ft", None)
+        elif r.get("alt_ft") is not None and not r.get("stale"):
+            ac["altitude_ft"] = r["alt_ft"]
+        if r.get("lat") is not None and not r.get("stale"):
+            ac["lat"], ac["lon"], ac["pos_ts"], ac["pos_src"] = r["lat"], r["lon"], seen, "adsb"
+            ac.pop("position_label", None)
+        if r.get("type") and not ac.get("aircraft_type"):
+            ac["aircraft_type"] = r["type"]
 
     @staticmethod
     def _ring(ac: dict, now: datetime) -> dict:
         """pos_unc_m: how far from its drawn position the aircraft may be, growing with the time since the evidence for it."""
         if ac.get("lat") is not None and ac.get("pos_ts") and ac.get("pos_src") != "adsb":
-            ac["pos_unc_m"] = round(acft.uncertainty_m(ac.get("state") or ac.get("phase"), (now - _parse(ac["pos_ts"])).total_seconds()))
+            ac["pos_unc_m"] = round(acft.uncertainty_m(ac.get("state_projected") or ac.get("state") or ac.get("phase"), (now - _parse(ac["pos_ts"])).total_seconds()))
         return ac
 
     def snapshot(self) -> dict:
         with self.lock:
             now = self.clock()
-            roster, gated = self.roster(now)
+            _, covered = self.roster(now)
             usage = 0
             up = self._log_dir() / "usage.jsonl"
             if up.exists():
@@ -704,15 +775,14 @@ class Tracker:
             return {
                 "version": self.version,
                 "now": now.isoformat(timespec="seconds"),
-                "baseline": gated,
+                "baseline": covered,
                 "replay": self.replay() if callable(self.replay) else self.replay,
                 "airport": {**self.airport, "icao": self.ap.cfg["icao"], "lat": self.ap.lat, "lon": self.ap.lon,
                             "runway": self.ap.runway_line(), "runway_ids": self.ap.ids,
                             "frequency": self.cfg["radio"]["frequency_mhz"],
                             "circuits": {rid: self.ap.circuit(rid) for rid in self.ap.ids},
                             "points": list(POINTS.values())},
-                "aircraft": [self._ring(a, now) for a in (self._roster_view(now, roster) if gated else
-                             sorted((dict(a) for a in self.aircraft.values()), key=lambda a: a["last_seen"], reverse=True))],
+                "aircraft": [self._ring(a, now) for a in self._view(now)],
                 "feed": list(self.feed),
                 "traffic": self.traffic(now),
                 "api_calls_today": usage,

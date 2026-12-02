@@ -112,3 +112,17 @@ def test_no_shortcut_after_takeoff_or_go_around():
     assert ac.min_seconds("final", "crosswind") >= 90 and ac.min_seconds("final", "downwind") >= 120 and ac.min_seconds("final", "base") >= 120
     assert ac.min_seconds("landing", "downwind") >= 120
     assert ac.min_seconds("holding", "downwind") >= 120 and ac.min_seconds("taxiing", "final") >= 150
+
+
+def test_project_moves_an_unheard_aircraft_along_its_expected_path():
+    assert ac.project("downwind", 30) == ("downwind", None)
+    assert ac.project("downwind", 130)[0] == "base"
+    assert ac.project("final", 70)[0] == "landing"
+    assert ac.project("final", 150)[0] == "taxiing"                  # landed (60) -> rollout (20) -> taxiing (60)
+    assert ac.project("taking_off", 50)[0] == "climbing"
+    assert ac.project("level", 320)[0] == "unknown"                  # nothing heard for STALE_S: unknown, not "still level"
+    assert ac.project("final", 600)[0] == "unknown"                  # a final 10 minutes ago is not drawn on final
+    assert ac.project("parked", 3600) == ("parked", None)
+    assert ac.project(None, 100) == (None, None) and ac.project("unknown", 999) == ("unknown", None)
+    st, why = ac.project("base", 60)
+    assert st == "final" and "base" in why

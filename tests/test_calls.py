@@ -133,3 +133,43 @@ def test_unreadable_wav_is_transcribed_as_is(tmp_path):
     p = tmp_path / "bad.wav"
     p.write_bytes(b"RIFF")
     assert tr.transcribe_clip(p, CFG, one=lambda path: "text") == ("text", {})
+
+
+def test_plausible_words_for_the_speech():
+    assert tr.plausible("צ'רלי ג'ולייט עם הרוח", 0.65)                     # 4 words in 0.65 s of speech: real
+    assert not tr.plausible("צ'רלי גולף מייק, תבצע הקפה שמאלית.", 0.15)     # 6 words from 0.15 s: invented (seen 2026-12-01)
+    assert tr.plausible("קיבלתי", 0.1) and tr.plausible("", 0.0)
+
+
+def test_invented_call_from_a_tiny_piece_is_retried_then_dropped(tmp_path):
+    x = np.concatenate([voice(2.0), noise(1.2), voice(0.15), noise(1.0)])
+    wav = clip_file(tmp_path, x)
+    tiny = len(audio.split_calls(x, SR, 0.4)[1][0])
+    calls = []
+
+    def one(path):
+        n = len(audio.read_wav(path)[0])
+        calls.append(n)
+        return "צ'רלי גולף מייק, תבצע הקפה שמאלית" if n == tiny else "first call words here"
+
+    text, extra = tr.transcribe_clip(wav, CFG | {"transcribe": {**CFG["transcribe"], "split_gap_s": 0.4}}, one=one)
+    assert text == "first call words here"                                   # the invented callsign never reaches the analysis
+    assert extra["pieces"][1]["text"] == "" and extra["pieces"][1]["rejected"].startswith("צ'רלי גולף מייק")
+    assert extra["rejected"] == 1 and extra["incomplete"] == 0 and calls.count(tiny) == 1 + CFG["transcribe"]["piece_retries"]
+
+
+def test_a_plausible_retry_replaces_an_invented_answer(tmp_path):
+    x = np.concatenate([voice(2.0), noise(1.2), voice(0.15), noise(1.0)])
+    wav = clip_file(tmp_path, x)
+    tiny = len(audio.split_calls(x, SR, 0.4)[1][0])
+    seen = []
+
+    def one(path):
+        n = len(audio.read_wav(path)[0])
+        if n != tiny:
+            return "first call words here"
+        seen.append(n)
+        return "Herzliya tower and VFR aircraft." if len(seen) == 1 else "קיבלתי"
+
+    text, extra = tr.transcribe_clip(wav, CFG | {"transcribe": {**CFG["transcribe"], "split_gap_s": 0.4}}, one=one)
+    assert text == "first call words here\nקיבלתי" and "rejected" not in extra["pieces"][1] and extra["rejected"] == 0
