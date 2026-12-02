@@ -1,6 +1,5 @@
-from types import SimpleNamespace
-
 from sdr_aviation import evaluate as ev
+from tests.fakes import FakeAudio
 
 
 def test_wer_basics():
@@ -16,9 +15,7 @@ def test_label_roundtrip_and_evaluate(tmp_path):
         wav.parent.mkdir(exist_ok=True)
         wav.write_bytes(b"RIFF")
         ev.save_label({"id": f"id{i}", "audio": f"a/{i}.wav"}, t, tmp_path / "data/eval/labels.jsonl")
-    api = SimpleNamespace(
-        audio=SimpleNamespace(transcriptions=SimpleNamespace(create=lambda **kw: SimpleNamespace(text="אחד שתיים")))
-    )
+    api = FakeAudio("אחד שתיים")
     res = ev.evaluate_detail(tmp_path, {"v": dict(model="m", language="he", prompt=False, prep=None)}, api)
     assert abs(res["v"]["wer"] - 0.5) < 1e-9  # clip 1 exact (0%), clip 2: one reference word, one wrong word (100%)
 
@@ -37,7 +34,7 @@ def test_spoken_numbers_become_digits():
 def test_demod_variants_use_saved_iq_and_skip_clips_without_it(tmp_path):
     import json
 
-    from tests.test_iq import am_iq
+    from tests.fakes import am_iq
 
     for i in range(2):
         wav = tmp_path / "a" / f"{i}.wav"
@@ -50,11 +47,11 @@ def test_demod_variants_use_saved_iq_and_skip_clips_without_it(tmp_path):
     )
     seen = []
 
-    def create(file, **kw):
+    def answer(file, **kw):
         seen.append(file.read()[:4])
-        return SimpleNamespace(text="אחד")
+        return "אחד"
 
-    api = SimpleNamespace(audio=SimpleNamespace(transcriptions=SimpleNamespace(create=create)))
+    api = FakeAudio(answer)
     res = ev.evaluate_detail(
         tmp_path, {"d": dict(model="m", language="he", prompt=False, prep=None, demod=dict(afc=True))}, api
     )
@@ -106,13 +103,8 @@ def test_clip_ts_from_path():
 def test_gpt_transcribe_variant_uses_its_own_api_shape(tmp_path):
     wav = tmp_path / "c.wav"
     wav.write_bytes(b"RIFF")
-    seen = {}
-
-    def create(file, **kw):
-        seen.update(kw)
-        return SimpleNamespace(text="x")
-
-    api = SimpleNamespace(audio=SimpleNamespace(transcriptions=SimpleNamespace(create=create)))
+    api = FakeAudio("x")
     ev.run_variant(wav, ev.VARIANTS["gpt-transcribe"], api, tmp_path)
+    seen = api.calls[0]
     assert seen["model"] == "gpt-transcribe" and seen["languages"] == ["he", "en"] and "language" not in seen
     assert "צ'רלי" in seen["keywords"] and seen["prompt"] == ev.GPT_TRANSCRIBE_CONTEXT

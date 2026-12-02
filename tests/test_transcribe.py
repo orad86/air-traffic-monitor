@@ -1,59 +1,10 @@
+"""transcribe.py: every call of a clip transcribed on its own, retries, invented calls, the speech prompt."""
+
 import numpy as np
 
 from sdr_aviation import audio, config
 from sdr_aviation import transcribe as tr
-
-SR = 16000
-rng = np.random.default_rng(1)
-
-
-def noise(sec, amp=0.002):
-    return (rng.standard_normal(int(SR * sec)) * amp).astype(np.float32)
-
-
-def voice(sec, amp=0.1):
-    t = np.arange(int(SR * sec)) / SR
-    return (amp * np.sin(2 * np.pi * 700 * t) + noise(sec)).astype(np.float32)
-
-
-def test_split_calls_cuts_in_the_middle_of_pauses_and_loses_no_sample():
-    x = np.concatenate([voice(1.5), noise(1.2), voice(0.4), noise(1.0), voice(2.0), noise(0.5)])
-    pieces = audio.split_calls(x, SR, gap_s=0.6)
-    assert len(pieces) == 3
-    assert sum(len(p) for p, *_ in pieces) == len(x)  # nothing trimmed: every sample is in a piece
-    assert np.array_equal(np.concatenate([p for p, *_ in pieces]), x)  # and in order
-    assert [round(p.speech_s, 1) for p in pieces] == [1.5, 0.4, 2.0]  # the 0.4 s readback is kept
-    first_cut = len(pieces[0][0]) / SR
-    assert 1.5 < first_cut < 2.7  # inside the 1.2 s pause (1.5 s .. 2.7 s)
-
-
-def test_split_calls_keeps_a_phrase_together_across_a_short_pause():
-    x = np.concatenate([voice(1.0), noise(0.3), voice(1.0), noise(0.5)])
-    assert len(audio.split_calls(x, SR, gap_s=0.6)) == 1  # 0.3 s: within a call
-    assert len(audio.split_calls(x, SR, gap_s=0.2)) == 2  # a stricter gap cuts there
-
-
-def test_split_calls_skips_noise_only_pieces_but_not_short_speech():
-    x = np.concatenate([noise(3.0), voice(1.0), noise(3.0)])
-    assert len(audio.split_calls(x, SR, gap_s=0.6)) == 1  # leading/trailing noise stays attached, no empty piece
-    only_noise = noise(4.0)
-    assert len(audio.split_calls(only_noise, SR)) == 1  # never returns nothing: the clip is still transcribed
-
-
-def test_split_calls_start_times_after_a_skipped_noise_piece():
-    # call 1, a 0.1 s click (a noise-only piece, skipped), call 2: call 2 starts where it really is in the clip
-    x = np.concatenate([voice(1.0), noise(1.0), voice(0.1), noise(1.0), voice(1.0)])
-    calls = audio.split_calls(x, SR, gap_s=0.6)
-    assert len(calls) == 2
-    second = calls[1]
-    start = round(second.start_s * SR)
-    assert np.array_equal(x[start : start + len(second.audio)], second.audio)
-    assert 2.1 < second.start_s < 3.1  # cut in the pause before call 2 (it starts at 3.1 s)
-
-
-def test_split_calls_tiny_clip():
-    assert len(audio.split_calls(noise(0.1), SR)) == 1
-
+from tests.fakes import SR, FakeAudio, noise, voice
 
 CFG = config.load()
 
@@ -198,3 +149,41 @@ def test_a_plausible_retry_replaces_an_invented_answer(tmp_path):
 
     text, extra = tr.transcribe_clip(wav, CFG | {"transcribe": {**CFG["transcribe"], "split_gap_s": 0.4}}, one=one)
     assert text == "first call words here\nקיבלתי" and "rejected" not in extra["pieces"][1] and extra["rejected"] == 0
+
+
+def test_transcribe_passes_hebrew_and_aviation_prompt(tmp_path, monkeypatch):
+    monkeypatch.setattr(tr, "log_usage", lambda *a, **k: None)
+    api = FakeAudio(pad=True, text="שלום")
+    wav = tmp_path / "x.wav"
+    wav.write_bytes(b"RIFF")
+    assert tr.transcribe(wav, CFG, api) == "שלום"
+    call = api.calls[0]
+    assert call["language"] == "he" and "LLHZ" in call["prompt"]
+
+
+def test_prompt_has_alphabet_runway_and_hebrew_radio_words():
+    p = tr.build_prompt()
+    for w in ("צ'רלי", "וויסקי", "אחד אפס", "עם הרוח", "קיבלתי", "LLHZ"):
+        assert w in p
+
+
+def test_prompt_names_bazra_as_the_ctr_entry_and_exit_point():
+    p = tr.build_prompt()
+    assert "בצרה" in p and "הכניסה והיציאה" in p
+
+
+def test_usage_today_counts_todays_calls_and_reads_only_new_lines(tmp_path, monkeypatch):
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    log = tmp_path / "usage.jsonl"
+    monkeypatch.setattr(tr, "USAGE_LOG", log)
+    today = datetime.now(UTC)
+    rows = [{"ts": (today - timedelta(days=1)).isoformat(), "kind": "x"}, {"ts": today.isoformat(), "kind": "x"}]
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert tr.usage_today() == 1
+    tr.log_usage("picture", "m")
+    assert tr.usage_today() == 2
+    with open(log, "a") as f:
+        f.write('{"ts": "' + today.isoformat())  # a line still being written is not counted yet
+    assert tr.usage_today() == 2

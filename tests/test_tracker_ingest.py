@@ -3,7 +3,7 @@ from datetime import UTC
 
 from sdr_aviation import config, picture, pipeline, prompt, replay, schema
 from sdr_aviation.picture import Tracker
-from tests.test_picture import BASE, CFG, FakeAPI, make, row, xpdr_log
+from tests.fakes import BASE, CFG, FakeChat, make, row, xpdr_log
 
 # a tower burst with two instructions, then the first pilot's readback (words are English here to keep the test
 # readable)
@@ -70,7 +70,7 @@ def thread(snapshot, cs):
 
 def test_one_tower_burst_to_two_aircraft_each_thread_holds_only_its_own_message(tmp_path):
     t, _ = make(tmp_path)
-    recs = t.ingest(clip(), FakeAPI(GOOD))
+    recs = t.ingest(clip(), FakeChat(GOOD))
     assert [r["id"] for r in recs] == ["2026-11-30T080100Z.1.1", "2026-11-30T080100Z.1.2", "2026-11-30T080100Z.2.1"]
     s = t.snapshot()
     assert thread(s, "CWC") == ["Charlie Whiskey Charlie cleared to land 28 wind 280 at 10.", READBACK]
@@ -85,7 +85,7 @@ def test_one_tower_burst_to_two_aircraft_each_thread_holds_only_its_own_message(
 
 def test_each_message_plays_its_transmissions_audio_range(tmp_path):
     t, _ = make(tmp_path)
-    t.ingest(clip(), FakeAPI(GOOD))
+    t.ingest(clip(), FakeChat(GOOD))
     f = t.snapshot()["feed"]
     assert [(x["audio_start_s"], x["audio_end_s"]) for x in f] == [
         (0.0, 7.0),
@@ -97,7 +97,7 @@ def test_each_message_plays_its_transmissions_audio_range(tmp_path):
 
 def test_transcript_document_is_logged_and_replays_without_the_llm(tmp_path):
     t, cfg = make(tmp_path)
-    t.ingest(clip(), FakeAPI(GOOD))
+    t.ingest(clip(), FakeChat(GOOD))
     doc = json.loads(next((tmp_path / "l").glob("*.transcript.jsonl")).read_text())
     assert (
         doc["schema_version"] == schema.SCHEMA_VERSION
@@ -134,7 +134,7 @@ def test_mentioned_aircraft_are_not_tracked_and_not_in_their_thread(tmp_path):
             }
         ]
     }
-    t.ingest(row(1, "Charlie Whiskey Charlie traffic Charlie Sierra November on base"), FakeAPI(answer))
+    t.ingest(row(1, "Charlie Whiskey Charlie traffic Charlie Sierra November on base"), FakeChat(answer))
     assert (
         "CSN" not in t.aircraft
         and thread(t.snapshot(), "CSN") == []
@@ -144,7 +144,7 @@ def test_mentioned_aircraft_are_not_tracked_and_not_in_their_thread(tmp_path):
 
 def test_prompt_lists_the_pieces_and_labels_messages(tmp_path):
     t, _ = make(tmp_path)
-    api = FakeAPI(GOOD, {"callsign": "CWC"})
+    api = FakeChat(GOOD, {"callsign": "CWC"})
     t.ingest(clip(1), api)
     t.ingest(clip(2, [{"start_s": 0.0, "text": "Charlie Whiskey Charlie report"}], 3.0), api)
     p = api.prompts[0]
@@ -166,7 +166,7 @@ def drop_a_word(doc):
 
 def test_an_answer_that_drops_words_is_retried_then_accepted(tmp_path):
     t, _ = make(tmp_path)
-    api = FakeAPI(drop_a_word(GOOD), GOOD)
+    api = FakeChat(drop_a_word(GOOD), GOOD)
     recs = t.ingest(clip(), api)
     assert (
         len(api.prompts) == 2
@@ -177,7 +177,7 @@ def test_an_answer_that_drops_words_is_retried_then_accepted(tmp_path):
 
 def test_an_answer_that_never_matches_falls_back_and_keeps_every_word(tmp_path):
     t, _ = make(tmp_path)
-    api = FakeAPI(drop_a_word(GOOD), drop_a_word(GOOD))
+    api = FakeChat(drop_a_word(GOOD), drop_a_word(GOOD))
     recs = t.ingest(clip(), api)
     assert [r["text"] for r in recs] == [TOWER, READBACK]  # one message per piece, nothing lost
     assert all(r["confidence"] == "low" and r["aircraft"] == [] and r["speaker"] == "unknown" for r in recs)
@@ -211,14 +211,14 @@ def test_words_added_by_the_model_are_rejected(tmp_path):
     t, _ = make(tmp_path)
     bad = json.loads(json.dumps(GOOD))
     bad["transmissions"][1]["messages"][0]["text"] = READBACK + " roger"  # invented word
-    recs = t.ingest(clip(), FakeAPI(bad, bad))
+    recs = t.ingest(clip(), FakeChat(bad, bad))
     assert [r["text"] for r in recs] == [TOWER, READBACK]
 
 
 def test_old_transcription_rows_without_pieces_are_split_by_line(tmp_path):
     t, _ = make(tmp_path)
     old = row(1, f"{TOWER}\n{READBACK}") | {"duration_s": 10.0}  # a row from before per-call transcription
-    recs = t.ingest(old, FakeAPI(GOOD))
+    recs = t.ingest(old, FakeChat(GOOD))
     assert len(recs) == 3 and (recs[0]["audio_start_s"], recs[2]["audio_end_s"]) == (
         0.0,
         10.0,
@@ -227,7 +227,7 @@ def test_old_transcription_rows_without_pieces_are_split_by_line(tmp_path):
 
 def test_empty_text_is_skipped(tmp_path):
     t, _ = make(tmp_path)
-    assert t.ingest(row(1, "  \n "), FakeAPI()) == []
+    assert t.ingest(row(1, "  \n "), FakeChat()) == []
 
 
 def test_roster_and_snapping_work_per_message(tmp_path):
@@ -258,7 +258,7 @@ def test_roster_and_snapping_work_per_message(tmp_path):
             }
         ]
     }
-    recs = t.ingest(row(1, f"{first} {second}") | {"duration_s": 5.0}, FakeAPI(answer))
+    recs = t.ingest(row(1, f"{first} {second}") | {"duration_s": 5.0}, FakeChat(answer))
     csn = recs[1]["aircraft"][0]
     assert (
         csn["callsign"] == "CSN"
@@ -284,7 +284,7 @@ def test_letters_the_model_invented_are_replaced_by_what_was_heard(tmp_path):
             }
         ]
     }  # the model wrote CSX, the words say CSN
-    assert t.ingest(row(1, text), FakeAPI(answer))[0]["callsign"] == "CSN"
+    assert t.ingest(row(1, text), FakeChat(answer))[0]["callsign"] == "CSN"
 
 
 def test_pending_picture_counts_a_transcribed_clip_as_done(tmp_path):
@@ -294,14 +294,14 @@ def test_pending_picture_counts_a_transcribed_clip_as_done(tmp_path):
     tx.write_text("\n".join(json.dumps(clip(n)) for n in (1, 2)) + "\n")
     assert [r["id"] for r in pipeline.pending_picture(cfg, tmp_path)] == ["2026-11-30T080100Z", "2026-11-30T080200Z"]
     t = Tracker(cfg, root=tmp_path)
-    t.ingest(clip(1), FakeAPI(GOOD))
+    t.ingest(clip(1), FakeChat(GOOD))
     assert [r["id"] for r in pipeline.pending_picture(cfg, tmp_path)] == ["2026-11-30T080200Z"]
 
 
 def test_replay_loads_flat_records_from_transcripts_only(tmp_path):
     cfg = CFG | {"storage": {"audio_dir": "a", "log_dir": "l"}}
     t = Tracker(cfg, root=tmp_path)
-    t.ingest(clip(2), FakeAPI(GOOD))
+    t.ingest(clip(2), FakeChat(GOOD))
     old = BASE | {"id": "2026-11-30T070000Z", "ts_utc": "2026-11-30T05:00:00+00:00", "callsign": "OLD"}
     (tmp_path / "l" / "2026-11-30.picture.jsonl").write_text(json.dumps(old) + "\n")  # archived format: ignored
     recs = replay.load_records(cfg, tmp_path, day="2026-11-30")
@@ -361,7 +361,7 @@ def test_prompt_describes_transmissions_messages_and_the_verbatim_rule():
 
 def test_short_forms_expand_to_the_one_known_aircraft_and_lone_letters_are_dropped(tmp_path):
     t, _ = make(tmp_path)
-    t.ingest(row(1, "Charlie Whiskey Kilo downwind"), FakeAPI({"callsign": "CWK", "state": "downwind"}))
+    t.ingest(row(1, "Charlie Whiskey Kilo downwind"), FakeChat({"callsign": "CWK", "state": "downwind"}))
     text = "Whiskey Kilo number two"  # the short form of CWK
     ans = {
         "transmissions": [
@@ -373,7 +373,7 @@ def test_short_forms_expand_to_the_one_known_aircraft_and_lone_letters_are_dropp
             }
         ]
     }
-    a = t.ingest(row(2, text), FakeAPI(ans))[0]["aircraft"][0]
+    a = t.ingest(row(2, text), FakeChat(ans))[0]["aircraft"][0]
     assert a["callsign"] == "CWK" and a["match"] == "short_form"
     lone = {
         "transmissions": [
@@ -385,7 +385,7 @@ def test_short_forms_expand_to_the_one_known_aircraft_and_lone_letters_are_dropp
             }
         ]
     }
-    assert t.ingest(row(3, "Charlie"), FakeAPI(lone))[0]["aircraft"][0]["callsign"] is None
+    assert t.ingest(row(3, "Charlie"), FakeChat(lone))[0]["aircraft"][0]["callsign"] is None
 
 
 # ---- the replay mismatches: radio says one thing, the aircraft list shows another
@@ -409,10 +409,10 @@ def test_a_call_whose_words_spell_another_callsign_is_not_given_to_a_known_aircr
     t, _ = make(tmp_path)
     t.ingest(
         row(1, "Charlie Whiskey Hotel holding point"),
-        FakeAPI({"callsign": "CWH", "state": "holding"}),
+        FakeChat({"callsign": "CWH", "state": "holding"}),
     )
     r = t.ingest(
-        row(2, "Kilo November cleared for takeoff"), FakeAPI(only("Kilo November cleared for takeoff", "CWH"))
+        row(2, "Kilo November cleared for takeoff"), FakeChat(only("Kilo November cleared for takeoff", "CWH"))
     )[0]
     assert r["callsign"] is None and r["aircraft"][0]["match"] == "none"
     assert (
@@ -423,20 +423,23 @@ def test_a_call_whose_words_spell_another_callsign_is_not_given_to_a_known_aircr
 
 def test_match_labels_say_how_the_aircraft_was_found(tmp_path):
     t, _ = make(tmp_path)
-    t.ingest(row(1, "Charlie Alpha Uniform radio check"), FakeAPI({"callsign": "CAU"}))
-    ok = t.ingest(row(2, "Charlie Alpha Uniform wind calm"), FakeAPI(only("Charlie Alpha Uniform wind calm", "CAU")))[0]
+    t.ingest(row(1, "Charlie Alpha Uniform radio check"), FakeChat({"callsign": "CAU"}))
+    ok = t.ingest(row(2, "Charlie Alpha Uniform wind calm"), FakeChat(only("Charlie Alpha Uniform wind calm", "CAU")))[
+        0
+    ]
     assert ok["aircraft"][0]["match"] == "exact"
     close = t.ingest(
-        row(3, "Yankee Alpha Uniform report downwind"), FakeAPI(only("Yankee Alpha Uniform report downwind", "CAU"))
+        row(3, "Yankee Alpha Uniform report downwind"), FakeChat(only("Yankee Alpha Uniform report downwind", "CAU"))
     )[0]
     assert close["callsign"] == "CAU" and close["aircraft"][0]["match"] == "snapped"  # a garbled first letter, one off
     clean = t.ingest(
-        row(4, "Charlie Yankee Uniform report downwind"), FakeAPI(only("Charlie Yankee Uniform report downwind", "CAU"))
+        row(4, "Charlie Yankee Uniform report downwind"),
+        FakeChat(only("Charlie Yankee Uniform report downwind", "CAU")),
     )[0]
     assert (
         clean["callsign"] == "CYU" and clean["aircraft"][0]["match"] == "exact"
     )  # clearly spelled: a different aircraft, never re-assigned
-    ctx = t.ingest(row(5, "cleared to land"), FakeAPI(only("cleared to land", "CAU")))[0]
+    ctx = t.ingest(row(5, "cleared to land"), FakeChat(only("cleared to land", "CAU")))[0]
     assert ctx["callsign"] == "CAU" and ctx["aircraft"][0]["match"] == "context"  # the words name nobody
 
 
@@ -455,9 +458,9 @@ def test_a_state_the_transponder_contradicts_is_flagged_and_the_measured_facts_w
     )  # on the ground
     t.ingest(
         row(1, "Charlie Whiskey Hotel holding point"),
-        FakeAPI({"callsign": "CWH", "state": "holding"}),
+        FakeChat({"callsign": "CWH", "state": "holding"}),
     )
-    t.ingest(row(1, "Charlie Sierra November downwind"), FakeAPI({"callsign": "CSN", "state": "downwind"}))
+    t.ingest(row(1, "Charlie Sierra November downwind"), FakeChat({"callsign": "CSN", "state": "downwind"}))
     by = {a["callsign"]: a for a in t.snapshot()["aircraft"]}
     assert by["CWH"]["state_conf"] == "low" and by["CWH"]["flags"] == ["holding, but the transponder says airborne"]
     assert by["CSN"]["state_conf"] == "low" and by["CSN"]["flags"] == [
@@ -473,6 +476,6 @@ def test_consistent_radio_and_transponder_keep_the_position(tmp_path):
     t, cfg = make(tmp_path)
     t.clock = lambda: datetime(2026, 11, 30, 6, 2, 0, tzinfo=UTC)
     xpdr_log(tmp_path, cfg, [{"hex": "1", "callsign": "CWC", "ga": True, "alt_ft": 800, "msgs": 9}])
-    t.ingest(row(1, "Charlie Whiskey Charlie downwind"), FakeAPI({"callsign": "CWC", "state": "downwind"}))
+    t.ingest(row(1, "Charlie Whiskey Charlie downwind"), FakeChat({"callsign": "CWC", "state": "downwind"}))
     a = t.snapshot()["aircraft"][0]
     assert a["zone"] == "downwind" and "lat" in a and "radio_conflict" not in a
