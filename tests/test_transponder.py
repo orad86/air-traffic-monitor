@@ -153,7 +153,7 @@ def test_prompt_line_and_describe():
 
 
 def test_burst_runs_dump1090_and_always_stops_it(tmp_path, monkeypatch):
-    monkeypatch.setattr(xp.shutil, "which", lambda n: "/bin/dump1090" if n == "dump1090" else None)
+    monkeypatch.setattr("shutil.which", lambda n: "/bin/dump1090" if n == "dump1090" else None)
     seen = {}
 
     class Proc:
@@ -180,7 +180,7 @@ def test_burst_runs_dump1090_and_always_stops_it(tmp_path, monkeypatch):
 
 
 def test_burst_failure_still_terminates(monkeypatch):
-    monkeypatch.setattr(xp.shutil, "which", lambda n: "/bin/dump1090")
+    monkeypatch.setattr("shutil.which", lambda n: "/bin/dump1090")
     seen = {}
 
     class Dead:

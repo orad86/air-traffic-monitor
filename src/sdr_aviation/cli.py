@@ -7,7 +7,8 @@ import numpy as np
 import typer
 from dotenv import load_dotenv
 
-from . import config, radio
+from . import config, radio, storage
+from .iq import DEMOD_DEFAULTS as DEMOD
 
 app = typer.Typer(help="RTL-SDR aviation monitor (LLHZ 125.6).", no_args_is_help=True)
 
@@ -91,19 +92,12 @@ def transcribe(wav: str) -> None:
 @app.command()
 def label(newest_first: bool = True) -> None:
     """Listen to captured clips and type what was said (Enter = skip, q = quit). Builds data/eval/labels.jsonl."""
-    import json
     import subprocess
 
     from .evaluate import load_labels, save_label
 
     cfg = config.load()
-    log_dir = config.ROOT / cfg["storage"]["log_dir"]
-    entries = [
-        json.loads(line)
-        for p in sorted(log_dir.glob("????-??-??.jsonl"))
-        for line in p.read_text().splitlines()
-        if line
-    ]
+    entries = storage.read_days(cfg, storage.CAPTURE)
     done = load_labels()
     todo = [e for e in entries if e["id"] not in done][:: -1 if newest_first else 1]
     typer.echo(
@@ -223,10 +217,10 @@ def iq_info(
 def redemod(
     clip: str = typer.Argument(..., help="Clip id (2026-12-01T074423Z) or path to its .wav/.cu8"),
     afc: bool = typer.Option(False, "--afc", help="Measure the carrier and centre it exactly first"),
-    detector: str = typer.Option("envelope", help="envelope | sync (synchronous; use with --afc)"),
-    channel_hz: float = typer.Option(6500, help="One-sided channel filter width"),
-    band: tuple[float, float] = typer.Option((250, 3400), help="Voice band-pass, Hz"),
-    agc_tau: float = typer.Option(0.4, help="Carrier AGC time constant, s"),
+    detector: str = typer.Option(DEMOD["detector"], help="envelope | sync (synchronous; use with --afc)"),
+    channel_hz: float = typer.Option(DEMOD["channel_hz"], help="One-sided channel filter width"),
+    band: tuple[float, float] = typer.Option(DEMOD["voice_band"], help="Voice band-pass, Hz"),
+    agc_tau: float = typer.Option(DEMOD["carrier_tau_s"], help="Carrier AGC time constant, s"),
     out: str = typer.Option("", help="Output WAV (default: next to the clip, <stamp>.<variant>.wav)"),
     play: bool = typer.Option(False, "--play", help="Play the original and then the new audio"),
     transcribe: bool = typer.Option(False, "--transcribe", help="Transcribe the original and the new audio"),
@@ -235,8 +229,8 @@ def redemod(
     import subprocess
     from pathlib import Path
 
+    from .audio import write_wav
     from .iq import demod_clip, sidecar
-    from .log import write_wav
 
     wav, cu8 = _clip(clip)
     if not cu8.exists():
@@ -248,10 +242,10 @@ def redemod(
                 None,
                 [
                     "afc" if afc else "",
-                    detector if detector != "envelope" else "",
-                    f"ch{channel_hz:g}" if channel_hz != 6500 else "",
-                    f"band{band[0]:g}-{band[1]:g}" if tuple(band) != (250, 3400) else "",
-                    f"agc{agc_tau:g}" if agc_tau != 0.4 else "",
+                    detector if detector != DEMOD["detector"] else "",
+                    f"ch{channel_hz:g}" if channel_hz != DEMOD["channel_hz"] else "",
+                    f"band{band[0]:g}-{band[1]:g}" if tuple(band) != DEMOD["voice_band"] else "",
+                    f"agc{agc_tau:g}" if agc_tau != DEMOD["carrier_tau_s"] else "",
                 ],
             )
         )
@@ -347,16 +341,12 @@ def state_check(
 ) -> None:
     """Replay the stored transcripts' aircraft state updates and list the impossible transitions (a jump the state graph or the
     transponder rules out). The measure of how often the history contains something impossible."""
-    import json
     from datetime import datetime
 
     from . import aircraft, schema
 
     cfg = config.load()
-    docs = []
-    for p in sorted((config.ROOT / cfg["storage"]["log_dir"]).glob("????-??-??.transcript.jsonl")):
-        if not day or p.name.startswith(day):
-            docs += [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line]
+    docs = [d for d in storage.read_days(cfg, storage.TRANSCRIPT) if d["clip"].startswith(day)]
     ups = schema.state_updates(docs)
     bad = aircraft.check_updates(ups)
     typer.echo(f"{len(docs)} clip(s), {len(ups)} state update(s), {len(bad)} impossible transition(s)")

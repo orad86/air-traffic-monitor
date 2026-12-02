@@ -19,18 +19,37 @@ class Call(NamedTuple):
     start_s: float  # where it starts in the clip
 
 
+def rms_db(x: np.ndarray, floor: float = 1e-9) -> float:
+    """RMS level in dB relative to full scale (1.0)."""
+    return 20 * float(np.log10(max(float(np.sqrt(np.mean(np.square(x, dtype=np.float64)))), floor)))
+
+
 def read_wav(path) -> tuple[np.ndarray, int]:
+    """(samples in -1..1 as float32, sample rate) of a 16-bit mono WAV."""
     with wave.open(str(path)) as w:
+        if w.getsampwidth() != 2 or w.getnchannels() != 1:
+            raise ValueError(f"{path}: expected 16-bit mono WAV")
         return np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(np.float32) / 32768, w.getframerate()
 
 
-def to_wav_bytes(x: np.ndarray, sr: int) -> io.BytesIO:
-    b = io.BytesIO()
-    with wave.open(b, "wb") as w:
+def _write(target, x: np.ndarray, sr: int) -> None:
+    with wave.open(target, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(sr)
         w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
+
+
+def write_wav(path: Path, x: np.ndarray, sr: int) -> None:
+    """Write samples (-1..1) as a 16-bit mono WAV file (creating its folder)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _write(str(path), x, sr)
+
+
+def to_wav_bytes(x: np.ndarray, sr: int) -> io.BytesIO:
+    """The same WAV in memory, named so the OpenAI client accepts it as a file."""
+    b = io.BytesIO()
+    _write(b, x, sr)
     b.seek(0)
     b.name = "a.wav"
     return b

@@ -22,7 +22,7 @@ REOPEN_WAIT_S = 1.0  # first wait; it grows with each try
 def _prune(cfg: dict) -> None:
     from .evaluate import load_labels
 
-    prune_iq(cfg["storage"], keep_ids=set(load_labels()))
+    prune_iq(cfg, keep_ids=set(load_labels()))
 
 
 def run_capture(
@@ -40,8 +40,8 @@ def run_capture(
     on_traffic gets each burst record ({"ts", "aircraft"}) or {"error": text} when a burst failed."""
     r = config.radio(cfg)
     sq = Squelch(cfg["squelch"], r.sample_rate, block_s=BLOCK_S)
-    xp = cfg.get("transponder", {})
-    bursts_on = bool(xp.get("enabled"))
+    xp = cfg["transponder"]
+    bursts_on = xp["enabled"]
     stream_factory = stream_factory or radio.stream_demod
     burst_fn = burst_fn or (lambda c: transponder.scan(c))
     max_blocks = int(max_seconds / BLOCK_S) if max_seconds else None
@@ -60,7 +60,7 @@ def run_capture(
                 got_block, reopen_tries = True, 0
                 seg = sq.feed(block, level, raw)
                 if seg:
-                    on_entry(save_segment(seg, cfg["storage"], radio=r))
+                    on_entry(save_segment(seg, cfg, radio=r))
                     saved += 1
                     if saved % 50 == 0:
                         _prune(cfg)

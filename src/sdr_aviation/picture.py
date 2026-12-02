@@ -11,8 +11,6 @@ data/log/YYYY-MM-DD.transcript.jsonl so the state can be rebuilt by replaying th
 from __future__ import annotations
 
 import json
-import os
-import re
 import threading
 from collections import deque
 from collections.abc import Callable
@@ -20,9 +18,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from . import aircraft as acft
-from . import hebrew_numbers, phonetic, schema, transponder, waypoints
-from .airport import GROUND_ZONES, Airport, load_points
+from . import config, hebrew_numbers, phonetic, schema, storage, transponder, waypoints
+from .airport import Airport, load_points
 from .config import ROOT
+from .phonetic import norm_callsign
 from .transcribe import client, log_usage, usage_today
 
 POINTS = load_points()
@@ -222,15 +221,6 @@ Answer only with the JSON object."""
 )
 
 
-def norm_callsign(s) -> str | None:
-    if not s:
-        return None
-    t = re.sub(r"[^A-Z0-9]", "", str(s).upper())
-    if t.startswith("4X") and len(t) > 2:
-        t = t[2:]
-    return t or None
-
-
 def label(rid: str) -> str:
     """Short id of a message in the prompt: 094451 for a clip, 094451.1.2 for message 2 of transmission 1."""
     clip, _, rest = rid.partition(".")
@@ -239,6 +229,11 @@ def label(rid: str) -> str:
 
 def _parse(ts: str) -> datetime:
     return datetime.fromisoformat(ts)
+
+
+def _age_s(iso: str, now: datetime) -> float:
+    """Seconds from an ISO time to now."""
+    return (now - _parse(iso)).total_seconds()
 
 
 class Tracker:
@@ -271,8 +266,8 @@ class Tracker:
         """(roster, covered): the transponder roster at ts (aircraft with a callsign seen in the last window_s, or memory_s
         with memory=True), and whether a burst ran recently. The roster CONFIRMS aircraft (who, how high, air or ground);
         it is a sample, so an aircraft missing from it may still be on the frequency."""
-        xp = self.cfg.get("transponder", {})
-        return transponder.roster_at(ts, self.cfg, self.xpdr_root, xp.get("memory_s", 1800) if memory else None)
+        memory_s = self.cfg["transponder"]["memory_s"] if memory else None
+        return transponder.roster_at(ts, self.cfg, self.xpdr_root, memory_s)
 
     def _known(self, now: datetime) -> tuple[dict, dict, list[dict], bool]:
         """(radio, near, roster). radio: aircraft heard on the radio in the last active_min; near: callsigns the
@@ -293,26 +288,11 @@ class Tracker:
         return transponder.callsigns(roster)
 
     # ---- persistence ----------------------------------------------------
-    def _log_dir(self) -> Path:
-        return self.root / self.cfg["storage"]["log_dir"]
-
     def _load(self) -> None:
-        """Replay the transcript documents, day by day, oldest first."""
-        for day in sorted(p.name[:10] for p in self._log_dir().glob("????-??-??.transcript.jsonl")):
-            for rec in self.stored_records(day):
+        """Replay the transcript documents, oldest first."""
+        for doc in storage.read_days(self.cfg, storage.TRANSCRIPT, self.root):
+            for rec in schema.flat_records(doc):
                 self._apply(rec)
-
-    def stored_records(self, day: str) -> list[dict]:
-        """The applied records of a day, oldest first: one flat record per message of each transcript document."""
-        path = self._log_dir() / f"{day}.transcript.jsonl"
-        if not path.exists():
-            return []
-        return [
-            r
-            for line in path.read_text(encoding="utf-8").splitlines()
-            if line
-            for r in schema.flat_records(json.loads(line))
-        ]
 
     # ---- state update (pure, no LLM) ------------------------------------
     FEED_KEYS = (
@@ -402,9 +382,9 @@ class Tracker:
             (a["xpdr"] for a in rec.get("aircraft") or [] if norm_callsign(a.get("callsign")) == cs and a.get("xpdr")),
             None,
         )
-        status = (x or {}).get("status") or (transponder.status(x) if x else None)
+        status = transponder.sighting_status(x)
         prev, prev_ts = ac.get("state"), ac.get("state_ts")
-        age = (_parse(ts) - _parse(prev_ts)).total_seconds() if prev_ts else None
+        age = _age_s(prev_ts, _parse(ts)) if prev_ts else None
         if state in ("descending", "level") and prev in acft.CIRCUIT and age is not None and age < acft.STALE_S:
             kept, _ = acft.project(prev, age)
             if kept in acft.CIRCUIT:
@@ -442,7 +422,7 @@ class Tracker:
         ac["zone"] = zone
         if zone is None:
             ac.pop("zone")
-        ac["on_ground"] = state in acft.GROUND_ONLY or state == "taking_off"
+        ac["on_ground"] = acft.on_ground(state)
         # a clearance lives while it fits the state (takeoff: until airborne; landing: until rollout; "number two": until it
         # lands), a new one replaces it; the model often copies the old one from the prompt, so it is checked as well
         new_clr = u.get("clearance")
@@ -480,23 +460,22 @@ class Tracker:
             ac["point"] = u.get("position_point") or rec.get("position_point")
         elif zone:
             ac.pop("point", None)
-            pos = self.ap.locate(
-                zone,
-                ac.get("runway") or self.airport["runway_in_use"],
-                ac.get("circuit_side"),
-                u.get("distance_nm"),
-                0.0 if zone in ("crosswind", "downwind", "base", "final") and not u.get("distance_nm") else None,
-            )
+            nm = u.get("distance_nm")
+            pos = self._locate(ac, zone, nm, 0.0 if zone in acft.CIRCUIT and not nm else None)
             if pos:
                 ac["lat"], ac["lon"], ac["pos_ts"] = pos[0], pos[1], ts
                 ac.pop("position_label", None)
         if x:  # measured facts last: altitude, ADS-B position, air/ground
             self._apply_xpdr(ac, x, u.get("altitude_ft"), ts)
 
+    def _locate(self, ac: dict, zone: str, nm: float | None = None, frac: float | None = None):
+        """(lat, lon) of an aircraft in a zone, on its runway (else the one in use) and circuit side; see Airport.locate."""
+        return self.ap.locate(zone, ac.get("runway") or self.airport["runway_in_use"], ac.get("circuit_side"), nm, frac)
+
     def _apply_xpdr(self, ac: dict, x: dict, said_alt, ts: str) -> None:
         """Measured transponder facts over the words: air/ground, altitude, ADS-B position."""
         ac["xpdr"] = x
-        st = x.get("status") or transponder.status(x)
+        st = transponder.sighting_status(x)
         if st:
             ac["on_ground"] = st == "ground"
         if st == "ground":
@@ -524,9 +503,7 @@ class Tracker:
         if pt:
             ac["lat"], ac["lon"], ac["pos_ts"] = pt["lat"], pt["lon"], ts
             ac["position_label"] = pt["en"]
-        ac["on_ground"] = (
-            ac.get("zone") in GROUND_ZONES if ac.get("zone") else ac.get("phase") in ("parked", "taxiing", "holding")
-        )
+        ac["on_ground"] = acft.on_ground(ac.get("state"))
         if ac["on_ground"] and rec.get("altitude_ft") is None:
             ac.pop("altitude_ft", None)  # a stale airborne altitude must not stick to a parked/taxiing aircraft
         if x:  # the transponder is the baseline: measured facts beat words, applied last
@@ -540,7 +517,7 @@ class Tracker:
             return {}
         cs = ac["callsign"]
         recent = [f for f in self.feed if any(a.get("callsign") == cs for a in f.get("aircraft") or [])][-3:]
-        age = (now - _parse(ac["state_ts"])).total_seconds()
+        age = _age_s(ac["state_ts"], now)
         projected, _ = acft.project(ac["state"], age)
         view = {
             "state": ac["state"],
@@ -550,10 +527,7 @@ class Tracker:
             "clearance": ac.get("clearance"),
             "runway": ac.get("runway"),
             "sequence": self._sequence_view(ac, now),
-            "last_states": [
-                f"{t['to']} ({int((now - _parse(t['ts'])).total_seconds())} s ago)"
-                for t in ac.get("transitions", [])[-3:]
-            ],
+            "last_states": [f"{t['to']} ({int(_age_s(t['ts'], now))} s ago)" for t in ac.get("transitions", [])[-3:]],
             "last_messages": [f"{f['speaker']}: {f['text'][:70]}" for f in recent],
         }
         return {k: v for k, v in view.items() if v is not None and v != []}
@@ -581,7 +555,7 @@ class Tracker:
         }
         if ac.get("last_seen"):
             d |= {
-                "radio_seen_s_ago": int((now - _parse(ac["last_seen"])).total_seconds()),
+                "radio_seen_s_ago": int(_age_s(ac["last_seen"], now)),
                 "phase": ac.get("phase"),
                 "zone": ac.get("zone"),
                 "point": ac.get("point"),
@@ -603,7 +577,7 @@ class Tracker:
             on_roster = {r["callsign"] for r in roster}
             for ac in self.aircraft.values():
                 if ac["callsign"] not in on_roster and ac.get("last_seen") and _parse(ac["last_seen"]) >= horizon:
-                    age = int((now - _parse(ac["last_seen"])).total_seconds())
+                    age = int(_age_s(ac["last_seen"], now))
                     active.append(
                         {
                             k: v
@@ -674,7 +648,7 @@ class Tracker:
     def extract(self, context: str, api=None) -> dict:
         """One LLM call: the clip analysis as a dict (strict JSON schema)."""
         api = api or client()
-        model = os.environ.get("EXTRACT_MODEL", "gpt-5.4-mini")
+        model = config.model("extract")
         r = api.chat.completions.create(
             model=model,
             messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": context}],
@@ -894,10 +868,7 @@ class Tracker:
             "transmissions": trs,
             "aircraft_updates": updates,
         }
-        path = self._log_dir() / f"{row['id'][:10]}.transcript.jsonl"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(doc, ensure_ascii=False) + "\n")
+        storage.append_jsonl(storage.day_file(self.cfg, row["id"][:10], storage.TRANSCRIPT, self.root), doc)
         flat = schema.flat_records(doc)
         for rec in flat:
             self._apply(rec)
@@ -910,10 +881,10 @@ class Tracker:
         forward when nothing was heard (aircraft.project: downwind -> base -> final -> landing ...; unknown when stale),
         then checked against a recent transponder sighting (aircraft.infer: said holding, now airborne)."""
         roster, covered = self.roster(now)
-        show_s = self.cfg.get("transponder", {}).get("window_s", 900)
+        show_s = self.cfg["transponder"]["window_s"]
         out: dict[str, dict] = {}
         for cs, a in self.aircraft.items():
-            if a.get("last_seen") and (now - _parse(a["last_seen"])).total_seconds() <= show_s:
+            if a.get("last_seen") and _age_s(a["last_seen"], now) <= show_s:
                 out[cs] = dict(a) | {"heard_radio": True, "confirmed": False}
         by_cs = {r["callsign"]: r for r in roster}
         for cs, r in by_cs.items():
@@ -941,7 +912,7 @@ class Tracker:
                 cs not in by_cs
                 and ac.get("phase") in (None, "unknown")
                 and radio
-                and (now - _parse(radio)).total_seconds() >= acft.STALE_S
+                and _age_s(radio, now) >= acft.STALE_S
             ):
                 continue  # never seen by the transponder and nothing heard for STALE_S: off the list
             shown.append(ac)
@@ -954,18 +925,15 @@ class Tracker:
     def _leg(ac: dict, now: datetime) -> tuple[str | None, float | None]:
         """(state now, progress along its leg) from the stored state: a confirmed leg keeps moving from when the aircraft
         entered it (leg_ts), so a repeated "final" does not put it back at the start of final."""
-        age = (now - _parse(ac["state_ts"])).total_seconds()
+        age = _age_s(ac["state_ts"], now)
         st, frac = acft.leg_progress(ac["state"], age)
         if st == ac["state"] and frac is not None and ac.get("leg_ts"):
-            in_leg = (_parse(ac["state_ts"]) - _parse(ac["leg_ts"])).total_seconds() + age
+            in_leg = _age_s(ac["leg_ts"], _parse(ac["state_ts"])) + age
             frac = min(0.95, max(frac, in_leg / acft.LEG_S[st]))
         return st, frac
 
     def _rank(self, ac: dict, now: datetime) -> float | None:
-        if (
-            not (ac.get("state") and ac.get("state_ts"))
-            or (now - _parse(ac["state_ts"])).total_seconds() >= acft.STALE_S
-        ):
+        if not (ac.get("state") and ac.get("state_ts")) or _age_s(ac["state_ts"], now) >= acft.STALE_S:
             return None
         return acft.rank(*self._leg(ac, now))
 
@@ -1008,13 +976,7 @@ class Tracker:
             ):
                 to = max(lead["_rank"] - 0.5, floor if floor is not None else 0.0)
                 leg, frac = acft.from_rank(to)  # keep it behind the aircraft it follows
-                pos = self.ap.locate(
-                    acft.STATE_ZONE[leg],
-                    a.get("runway") or self.airport["runway_in_use"],
-                    a.get("circuit_side"),
-                    None,
-                    frac,
-                )
+                pos = self._locate(a, acft.STATE_ZONE[leg], frac=frac)
                 a["phase"], a["state_projected"], a["state_conf"], a["_rank"] = leg, leg, "low", to
                 a["flags"] = [*a.get("flags", []), f"behind {lead['callsign']}"]
                 if pos:
@@ -1026,7 +988,7 @@ class Tracker:
         base, instead of standing on one point until the next message."""
         if not (ac.get("state") and ac.get("state_ts")):
             return
-        age = (now - _parse(ac["state_ts"])).total_seconds()
+        age = _age_s(ac["state_ts"], now)
         shown, why = acft.project(ac["state"], age)
         if why:
             ac["state_projected"], ac["phase"], ac["state_conf"] = shown, shown, "low"
@@ -1042,16 +1004,12 @@ class Tracker:
         zone = acft.STATE_ZONE.get(shown)
         if frac is None and not why:
             return  # not a leg (parked, holding, level): stays where it was put
-        pos = (
-            self.ap.locate(zone, ac.get("runway") or self.airport["runway_in_use"], ac.get("circuit_side"), None, frac)
-            if zone
-            else None
-        )
+        pos = self._locate(ac, zone, frac=frac) if zone else None
         if pos:
             ac["zone"], ac["lat"], ac["lon"] = zone, pos[0], pos[1]
             # dead reckoning along the expected path: the ring stays about 1 km instead of growing with the age of the words
             ac["pos_ts"] = max(_parse(ac["state_ts"]), now - timedelta(seconds=15)).isoformat()
-            ac["on_ground"] = shown in acft.GROUND_ONLY
+            ac["on_ground"] = acft.on_ground(shown)
         else:  # unknown: do not draw it where it was minutes ago
             for k in ("zone", "lat", "lon", "pos_ts", "circuit_side"):
                 ac.pop(k, None)
@@ -1097,7 +1055,7 @@ class Tracker:
             ac["pos_unc_m"] = round(
                 acft.uncertainty_m(
                     ac.get("state_projected") or ac.get("state") or ac.get("phase"),
-                    (now - _parse(ac["pos_ts"])).total_seconds(),
+                    _age_s(ac["pos_ts"], now),
                 )
             )
         return ac

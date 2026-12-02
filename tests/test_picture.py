@@ -4,7 +4,8 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from sdr_aviation import config, schema
-from sdr_aviation.picture import Tracker, norm_callsign
+from sdr_aviation.phonetic import norm_callsign
+from sdr_aviation.picture import Tracker
 
 CFG = config.load()
 BASE = {

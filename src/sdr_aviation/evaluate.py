@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import json
-import os
 import re
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 from . import audio
 from .config import ROOT
 from .hebrew_numbers import numbers as _numbers
 from .phonetic import letter_for
+from .storage import append_jsonl, clip_id_of_audio, clip_time, read_jsonl
+from .text import drop_apostrophes
 from .transcribe import PROMPT_ALPHABET, PROMPT_POINTS, build_prompt, client
 
 LABELS = ROOT / "data/eval/labels.jsonl"
@@ -19,7 +19,7 @@ LABELS = ROOT / "data/eval/labels.jsonl"
 
 def words(text: str) -> list[str]:
     """Lower-case words. Phonetic-alphabet runs become letters ("Charlie Sierra November" -> "csn"); spoken numbers become digits."""
-    text = text.lower().replace("'", "").replace("\u2019", "").replace("\u05f3", "")  # keep צ'רלי in one piece
+    text = drop_apostrophes(text.lower())  # keep צ'רלי in one piece
     toks = re.sub(r"[^\w\s]", " ", text.replace("-", " ")).split()
     out: list[tuple[str, bool]] = []  # (word, is_letter_run)
     for t in _numbers(toks):
@@ -68,15 +68,12 @@ def wer(ref: str, hyp: str) -> float:
 
 
 def load_labels(path: Path = LABELS) -> dict[str, dict]:
-    if not path.exists():
-        return {}
-    return {r["id"]: r for r in map(json.loads, filter(None, path.read_text(encoding="utf-8").splitlines()))}
+    """Hand-typed transcripts by clip id (data/eval/labels.jsonl)."""
+    return {r["id"]: r for r in read_jsonl(path)}
 
 
 def save_label(entry: dict, text: str, path: Path = LABELS) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"id": entry["id"], "audio": entry["audio"], "text": text}, ensure_ascii=False) + "\n")
+    append_jsonl(path, {"id": entry["id"], "audio": entry["audio"], "text": text})
 
 
 def _wav_file(path: Path, prep: str | None):
@@ -149,7 +146,7 @@ def redemod_wav(path: Path, params: dict, sr: int = 16_000) -> Path:
 
 def clip_ts(path: Path) -> datetime:
     """UTC time of a clip from its path (data/audio/2026-11-30/064339.wav -> 2026-11-30 06:43:39Z)."""
-    return datetime.strptime(f"{path.parent.name} {path.stem[:6]}", "%Y-%m-%d %H%M%S").replace(tzinfo=UTC)
+    return clip_time(clip_id_of_audio(path))
 
 
 def clip_traffic(path: Path, root: Path = ROOT) -> list[dict]:
@@ -175,7 +172,7 @@ def run_variant(path: Path, v: dict, api=None, root: Path = ROOT) -> str:
         cfg = {**cfg, "transcribe": {**cfg["transcribe"], "split_calls": True, "split_gap_s": v["calls"]}}
         return tr.transcribe_clip(path, cfg, api)[0]
     traffic = clip_traffic(path, root) if v.get("xpdr") else None  # transponder-aware variant
-    kw = {"model": v["model"] or os.environ.get("TRANSCRIBE_MODEL", "gpt-4o-transcribe")}
+    kw = {"model": v["model"] or config.model("transcribe")}
     if v.get("language"):
         kw["language"] = v["language"]
     if v.get("languages"):  # gpt-transcribe: list of expected languages instead of `language`

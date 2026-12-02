@@ -9,7 +9,11 @@ import wave
 from datetime import UTC, datetime
 from pathlib import Path
 
+from . import config
+from .airport import load_points
 from .config import ROOT
+from .phonetic import LETTER_WORD, callsign_words
+from .storage import append_jsonl
 
 OPENAI_TIMEOUT_S = 60  # one stuck request must not hold the single worker thread for the SDK's 10-minute default
 USAGE_LOG = ROOT / "data" / "log" / "usage.jsonl"  # one row per paid API call (tests point this elsewhere)
@@ -24,20 +28,17 @@ def client():
     return OpenAI(timeout=OPENAI_TIMEOUT_S)
 
 
-PROMPT_ALPHABET = (
-    "צ'רלי, וויסקי, קילו, דלתא, ג'ולייט, סיירה, נובמבר, יאנקי, פוקסטרוט, אוסקר, ויקטור, פאפא, "
-    "גולף, אלפא, ברבו, הוטל, אינדיה, לימה, מייק, רומיאו, טנגו, יוניפורם, זולו, אקו, קוויבק, אקס-ריי"
-)
-
-
-PROMPT_POINTS = "בצרה, שפיים, אפולוניה, ארנה, הצוק, קאנטרי קלאב, גני עם, פרדס, רוקח, וינגייט, בני דרור"
+# The prompt vocabulary, generated from the tables so a renamed letter or point cannot drift. The order is part of the
+# prompt (most frequent first) and must not change without an eval (tests/test_stt_prompt.py).
+_ALPHABET_ORDER = "CWKDJSNYFOVPGABHILMRTUZEQX"
+_POINT_ORDER = ("BAZRA", "SFAIM", "APOLN", "ARENA", "HTZUK", "KNTRY", "GNYAM", "PARDS", "ROKCH", "VINGT", "DEROR")
+PROMPT_ALPHABET = ", ".join(LETTER_WORD[c] for c in _ALPHABET_ORDER)
+PROMPT_POINTS = ", ".join(load_points()[p]["he"] for p in _POINT_ORDER)
 
 
 def build_prompt(callsigns: list[str] | None = None) -> str:
     """Vocabulary and conventions only. No example calls: on weak audio the model echoes or invents what the prompt shows.
     `callsigns` (transponder traffic, only with [transponder] stt_hints) are named as a possible-aircraft list."""
-    from .phonetic import callsign_words
-
     near = (
         f" מטוסים בקרבת השדה כעת (ייתכן שיוזכרו): {'; '.join(callsign_words(c) for c in callsigns[:6])}."
         if callsigns
@@ -56,11 +57,9 @@ def build_prompt(callsigns: list[str] | None = None) -> str:
 
 def log_usage(kind: str, model: str, **extra) -> None:
     """Append one API call to the usage log (one log per machine, also for replays)."""
-    path = USAGE_LOG
-    path.parent.mkdir(parents=True, exist_ok=True)
-    row = {"ts": datetime.now(UTC).isoformat(timespec="seconds"), "kind": kind, "model": model, **extra}
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(row) + "\n")
+    append_jsonl(
+        USAGE_LOG, {"ts": datetime.now(UTC).isoformat(timespec="seconds"), "kind": kind, "model": model, **extra}
+    )
 
 
 _usage = {"path": None, "day": None, "pos": 0, "count": 0}  # what usage_today() has read so far
@@ -104,14 +103,18 @@ def transcribe_clip(wav: Path, cfg: dict, api=None, callsigns: list[str] | None 
     one = one or (lambda p: transcribe(p, cfg, api, callsigns))
     try:
         x, sr = audio.read_wav(wav)
-    except (EOFError, wave.Error):  # not a readable WAV: nothing to cut, transcribe the file as it is
+    except (
+        EOFError,
+        ValueError,
+        wave.Error,
+    ):  # not a readable 16-bit mono WAV: nothing to cut, transcribe the file as it is
         return one(wav).strip(), {}
-    if t.get("split_calls", True):
-        pieces = audio.split_calls(x, sr, t.get("split_gap_s", 0.6))
+    if t["split_calls"]:
+        pieces = audio.split_calls(x, sr, t["split_gap_s"])
     else:
         pieces = [audio.Call(x, len(x) / sr, 0.0)]
-    retries = int(t.get("piece_retries", 2))
-    wps = float(t.get("max_words_per_s", 6))
+    retries = int(t["piece_retries"])
+    wps = float(t["max_words_per_s"])
 
     def run(call: audio.Call) -> tuple[str, int, str | None]:
         piece, speech = call.audio, call.speech_s
@@ -163,7 +166,7 @@ def plausible(text: str, speech_s: float, max_wps: float = 6) -> bool:
 def transcribe(wav: Path, cfg: dict, api=None, callsigns: list[str] | None = None) -> str:
     """One speech-to-text request for a WAV file (Hebrew, vocabulary prompt)."""
     api = api or client()
-    model = os.environ.get("TRANSCRIBE_MODEL", "gpt-4o-transcribe")
+    model = config.model("transcribe")
     with open(wav, "rb") as f:
         r = api.audio.transcriptions.create(
             model=model,

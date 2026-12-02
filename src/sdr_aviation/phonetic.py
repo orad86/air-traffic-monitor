@@ -11,6 +11,8 @@ import difflib
 import re
 from dataclasses import dataclass
 
+from .text import hamming, strip_token
+
 # spellings seen / expected from Hebrew speech models (Hebrew script first, then English)
 ALPHABET: dict[str, list[str]] = {
     "A": ["אלפא", "אלפה", "alfa", "alpha"],
@@ -44,15 +46,10 @@ CALLSIGN_FIRST = (
     "CDBAOH"  # first letters of local callsigns, most common first (4X-C.., 4X-D.., 4X-B.. helicopters, rarely A, O, H)
 )
 _FORMS = {s: letter for letter, forms in ALPHABET.items() for s in forms}
-_STRIP = re.compile(r"[\"'’׳״,.;:!?()\[\]\-]")
-
-
-def _norm(tok: str) -> str:
-    return _STRIP.sub("", tok.lower().replace("'", ""))
 
 
 def letter_for(token: str, cutoff: float = 0.8) -> str | None:
-    t = _norm(token)
+    t = strip_token(token)
     if len(t) < 3:
         return None
     if t in _FORMS:
@@ -62,7 +59,7 @@ def letter_for(token: str, cutoff: float = 0.8) -> str | None:
 
 
 def _garbled_charlie(token: str) -> bool:
-    t = _norm(token)
+    t = strip_token(token)
     return len(t) >= 3 and t[0] in "צש" and difflib.SequenceMatcher(None, t, "צרלי").ratio() >= 0.5
 
 
@@ -116,7 +113,7 @@ def resolve(cands: list[Candidate], known: dict[str, int]) -> list[tuple[str, st
                 (m[0], "short form of known") if len(m) == 1 else (s, "short form, ambiguous" if m else "short form")
             )
         elif len(s) == 3:
-            near = [k for k in known if sum(a != b for a, b in zip(k, s)) == 1]
+            near = [k for k in known if hamming(k, s) == 1]
             res.append(
                 (near[0], f"close to known (heard {s})")
                 if len(near) == 1
@@ -140,14 +137,22 @@ def hints(text: str, known: dict[str, int]) -> str:
     return "; ".join(parts)
 
 
+def norm_callsign(s) -> str | None:
+    """'4X-CSN', 'csn' -> 'CSN' (registration prefix and punctuation dropped); None for nothing."""
+    if not s:
+        return None
+    t = re.sub(r"[^A-Z0-9]", "", str(s).upper())
+    if t.startswith("4X") and len(t) > 2:
+        t = t[2:]
+    return t or None
+
+
 def validate(callsign: str | None, text: str, known: dict[str, int]) -> str | None:
     """Reject a callsign the transcript does not support (LLMs like to complete or invent letters).
 
     Known aircraft are always accepted. Otherwise the letters must have been heard: equal to a detected run,
     or its short form. If the model added letters that were not heard, fall back to what was heard."""
-    if not callsign:
-        return None
-    cs = re.sub(r"[^A-Z]", "", callsign.upper().replace("4X", ""))
+    cs = norm_callsign(callsign)
     if not cs:
         return None
     if cs in known:
@@ -213,9 +218,9 @@ def closest(callsign: str, roster, max_diff: int = 1) -> str | None:
     scored = []
     for r in roster:
         if len(callsign) == 3 and len(r) == 3:
-            scored.append((sum(a != b for a, b in zip(callsign, r)), r))
+            scored.append((hamming(callsign, r), r))
         elif len(callsign) == 2 and len(r) == 3:
-            scored.append((sum(a != b for a, b in zip(callsign, r[1:])) * 3, r))  # one wrong letter of two is too weak
+            scored.append((hamming(callsign, r[1:]) * 3, r))  # one wrong letter of two is too weak
     scored.sort()
     if scored and scored[0][0] <= max_diff and (len(scored) == 1 or scored[1][0] > scored[0][0]):
         return scored[0][1]
@@ -240,6 +245,6 @@ def supported(callsign: str, text: str) -> bool:
     for h in spelled(text):
         if callsign == h or callsign.endswith(h) or (len(h) < len(callsign) and _in_order(h, callsign)):
             return True
-        if len(h) == 3 and len(callsign) == 3 and sum(a != b for a, b in zip(h, callsign)) == 1:
+        if len(h) == 3 and len(callsign) == 3 and hamming(h, callsign) == 1:
             return True
     return False

@@ -13,10 +13,8 @@ the minutes before `ts`.
 from __future__ import annotations
 
 import gzip
-import json
 import math
 import re
-import shutil
 import subprocess
 import tempfile
 import time
@@ -24,7 +22,9 @@ from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 
+from . import storage
 from .config import ROOT
+from .radio import require_exe, spawned
 
 REGISTRY_PATH = ROOT / "data/reference/4x_aircraft.json"
 DB_URL = "https://raw.githubusercontent.com/wiedehopf/tar1090-db/csv/aircraft.csv.gz"
@@ -69,14 +69,13 @@ def update_registry(path: Path = REGISTRY_PATH, fetch=None) -> int:
         "updated": datetime.now(UTC).date().isoformat(),
         "aircraft": dict(sorted((new | manual).items())),
     }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(doc, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
+    storage.write_json(path, doc, indent=0)
     load_registry.cache_clear()
     return len(doc["aircraft"])
 
 
 def _read_registry(path: Path) -> dict[str, dict]:
-    return json.loads(path.read_text(encoding="utf-8"))["aircraft"] if path.exists() else {}
+    return storage.read_json(path)["aircraft"] if path.exists() else {}
 
 
 @lru_cache(maxsize=4)
@@ -86,14 +85,12 @@ def load_registry(path: Path = REGISTRY_PATH) -> dict[str, dict]:
 
 # ---- one burst on 1090 MHz ---------------------------------------------------
 def dump1090_cmd(cfg: dict, out_dir: str) -> list[str]:
-    exe = shutil.which("dump1090") or shutil.which("dump1090-fa")
-    if not exe:
-        raise RuntimeError("dump1090 not found. Install with: brew install dump1090-fa")
+    exe = require_exe("dump1090", "dump1090-fa", install="brew install dump1090-fa")
     t, r, ap = cfg["transponder"], cfg["radio"], cfg["airport"]
     cmd = [
         exe,
         "--device",
-        str(r.get("device", 0)),
+        str(r["device"]),
         "--lat",
         str(ap["lat"]),
         "--lon",
@@ -104,9 +101,9 @@ def dump1090_cmd(cfg: dict, out_dir: str) -> list[str]:
         "--write-json-every",
         "1",
     ]
-    if t.get("gain"):
+    if t["gain"]:
         cmd += ["--gain", str(t["gain"])]
-    if r.get("ppm"):
+    if r["ppm"]:
         cmd += ["--ppm", str(r["ppm"])]
     return cmd
 
@@ -114,8 +111,7 @@ def dump1090_cmd(cfg: dict, out_dir: str) -> list[str]:
 def burst(cfg: dict, popen=subprocess.Popen, sleep=time.sleep) -> dict:
     """Run dump1090 for dwell_s on 1090 MHz and return its aircraft.json. The dongle must not be in use."""
     with tempfile.TemporaryDirectory() as d:
-        proc = popen(dump1090_cmd(cfg, d), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
+        with spawned(dump1090_cmd(cfg, d), popen=popen) as proc:
             deadline, step = cfg["transponder"]["dwell_s"], 0.25
             waited = 0.0
             while waited < deadline:
@@ -123,17 +119,10 @@ def burst(cfg: dict, popen=subprocess.Popen, sleep=time.sleep) -> dict:
                 waited += step
                 if proc.poll() is not None:
                     raise RuntimeError("dump1090 stopped (is the dongle busy or unplugged?)")
-        finally:
-            proc.terminate()
-            try:
-                proc.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
         f = Path(d) / "aircraft.json"
         if not f.exists():
             raise RuntimeError("dump1090 wrote no aircraft.json (dwell too short?)")
-        return json.loads(f.read_text())
+        return storage.read_json(f)
 
 
 # ---- parsing (pure) -------------------------------------------------------------
@@ -209,15 +198,8 @@ def scan(cfg: dict, registry: dict | None = None, now: datetime | None = None, *
 
 
 # ---- log + lookup ------------------------------------------------------------------
-def log_path(day: str, cfg: dict, root: Path = ROOT) -> Path:
-    return root / cfg["storage"]["log_dir"] / f"{day}.xpdr.jsonl"
-
-
 def log_burst(rec: dict, cfg: dict, root: Path = ROOT) -> None:
-    p = log_path(rec["ts"][:10], cfg, root)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    with open(p, "a", encoding="utf-8") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    storage.append_jsonl(storage.day_file(cfg, rec["ts"][:10], storage.XPDR, root), rec)
 
 
 _cache: dict[Path, tuple[float, int, list[dict]]] = {}
@@ -230,14 +212,25 @@ def _read(p: Path) -> list[dict]:
     hit = _cache.get(p)
     if hit and hit[0] == st.st_mtime and hit[1] == st.st_size:
         return hit[2]
-    rows = [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line]
+    rows = storage.read_jsonl(p)
     _cache[p] = (st.st_mtime, st.st_size, rows)
     return rows
 
 
-def _trend(series: list[tuple[datetime, int]], vrate) -> str | None:
-    if isinstance(vrate, (int, float)) and abs(vrate) >= 300:
+CLIMB_FPM = 300  # a vertical rate at least this big (ft/min) means climbing or descending right now
+
+
+def _climb(vrate) -> str | None:
+    """'climbing' / 'descending' from the instantaneous vertical rate, None when level or unknown."""
+    if isinstance(vrate, (int, float)) and abs(vrate) >= CLIMB_FPM:
         return "climbing" if vrate > 0 else "descending"
+    return None
+
+
+def _trend(series: list[tuple[datetime, int]], vrate) -> str | None:
+    """Altitude trend: the vertical rate if it says so, else the altitude change over the window (+-100 ft)."""
+    if climb := _climb(vrate):
+        return climb
     if len(series) >= 2:
         delta = series[-1][1] - series[0][1]
         return "climbing" if delta >= 100 else "descending" if delta <= -100 else "level"
@@ -257,11 +250,18 @@ def status(a: dict, climb: str | None = None) -> str | None:
     return "ground" if alt <= GROUND_ALT_FT and climb is None else "airborne"
 
 
+def sighting_status(x: dict | None) -> str | None:
+    """The air/ground status of a sighting: the one stored with it, else derived from its fields (see status)."""
+    if not x:
+        return None
+    return x.get("status") or status(x)
+
+
 def _bursts(ts: datetime, window: timedelta, cfg: dict, root: Path) -> list[tuple[datetime, dict]]:
     days = {(ts - window).date().isoformat(), ts.date().isoformat()}
     out = []
     for day in sorted(days):
-        for b in _read(log_path(day, cfg, root)):
+        for b in _read(storage.day_file(cfg, day, storage.XPDR, root)):
             bt = datetime.fromisoformat(b["ts"])
             if ts - window <= bt <= ts:
                 out.append((bt, b))
@@ -269,15 +269,13 @@ def _bursts(ts: datetime, window: timedelta, cfg: dict, root: Path) -> list[tupl
 
 
 def _window(cfg: dict, window_s: float | None) -> timedelta:
-    return timedelta(seconds=window_s or cfg.get("transponder", {}).get("window_s", 300))
+    return timedelta(seconds=window_s or cfg["transponder"]["window_s"])
 
 
 def traffic_at(ts: datetime | str, cfg: dict, root: Path = ROOT, window_s: float | None = None) -> list[dict]:
     """Aircraft heard in the `window_s` before `ts` (latest sighting each, with age_s, an altitude trend and the
     air/ground status). Works for the present and for any logged past moment, so live runs, replays and eval see the
     same thing."""
-    if "transponder" not in cfg:
-        return []
     ts = datetime.fromisoformat(ts) if isinstance(ts, str) else ts
     latest: dict[str, tuple[datetime, dict]] = {}
     series: dict[str, list[tuple[datetime, int]]] = {}
@@ -286,13 +284,12 @@ def traffic_at(ts: datetime | str, cfg: dict, root: Path = ROOT, window_s: float
             latest[a["hex"]] = (bt, a)
             if a.get("alt_ft") is not None:
                 series.setdefault(a["hex"], []).append((bt, a["alt_ft"]))
-    fresh_s = cfg["transponder"].get("fresh_s", 300)
+    fresh_s = cfg["transponder"]["fresh_s"]
     out = []
     for h, (bt, a) in latest.items():
         v = a.get("vrate")
-        climb = ("climbing" if v > 0 else "descending") if isinstance(v, (int, float)) and abs(v) >= 300 else None
         age = int((ts - bt).total_seconds())
-        e = a | {"age_s": age, "trend": _trend(series.get(h, []), v), "status": status(a, climb)}
+        e = a | {"age_s": age, "trend": _trend(series.get(h, []), v), "status": status(a, _climb(v))}
         if age > fresh_s:  # an old sighting still says WHO is around, but no longer where it is or how high
             e |= {"status": None, "trend": None, "stale": True}
         out.append(e)

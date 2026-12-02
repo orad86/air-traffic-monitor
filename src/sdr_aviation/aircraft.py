@@ -40,6 +40,13 @@ STATES = (
 )
 
 GROUND_ONLY = {"parked", "taxiing", "holding", "lined_up", "rollout"}  # cannot be airborne
+
+
+def on_ground(state: str | None) -> bool:
+    """Is an aircraft in this state on the ground? The ground-only states, and taking_off (still rolling)."""
+    return state in GROUND_ONLY or state == "taking_off"
+
+
 AIR_ONLY = {
     "climbing",
     "level",
@@ -190,7 +197,7 @@ def uncertainty_m(state: str | None, age_s: float) -> float:
     age = max(0.0, age_s)
     if state == "parked":
         return min(100.0, 40 + 1 * age)
-    if state in GROUND_ONLY or state in ("taking_off",):
+    if on_ground(state):
         return min(500.0, 80 + 5 * age)
     return min(8000.0, 400 + 45 * age)
 

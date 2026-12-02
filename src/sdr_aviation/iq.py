@@ -13,11 +13,12 @@ is tuned that far below the target, so the channel appears at +offset and is shi
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import numpy as np
 from scipy import signal
+
+from .storage import read_json, sidecar_path
 
 
 def to_complex(raw: bytes) -> np.ndarray:
@@ -26,16 +27,22 @@ def to_complex(raw: bytes) -> np.ndarray:
     return ((u[0::2] + 1j * u[1::2]) / 127.5).astype(np.complex64)
 
 
+# Demodulator settings that redemod / eval --demod may change (the live channel width comes from [radio] channel_hz).
+DEMOD_DEFAULTS = dict(
+    channel_hz=6_500.0, voice_band=(250.0, 3_400.0), carrier_tau_s=0.4, detector="envelope", afc=False
+)
+
+
 class AmDemod:
     def __init__(
         self,
         iq_rate: int = 240_000,
         out_rate: int = 16_000,
-        channel_hz: float = 6_500,
-        voice_band: tuple[float, float] = (250.0, 3_400.0),
-        carrier_tau_s: float = 0.4,
+        channel_hz: float = DEMOD_DEFAULTS["channel_hz"],
+        voice_band: tuple[float, float] = DEMOD_DEFAULTS["voice_band"],
+        carrier_tau_s: float = DEMOD_DEFAULTS["carrier_tau_s"],
         shift_hz: float = 0.0,
-        detector: str = "envelope",
+        detector: str = DEMOD_DEFAULTS["detector"],
         sync_tau_s: float = 0.01,
     ):
         if iq_rate % out_rate:
@@ -86,7 +93,7 @@ class AmDemod:
 
 def sidecar(cu8: Path) -> dict:
     """Metadata written next to a .cu8 file (see log.save_segment)."""
-    return json.loads(Path(str(cu8) + ".json").read_text())
+    return read_json(sidecar_path(cu8))
 
 
 def find_carrier(iq: np.ndarray, rate: int, center_hz: float, search_hz: float = 8_000) -> tuple[float, float]:
@@ -126,11 +133,6 @@ def analyze(raw: bytes, meta: dict) -> dict:
     env = np.abs(y)
     out["mod_depth_rms"] = round(float(np.std(env) / (np.mean(env) + 1e-12)), 3)
     return out
-
-
-DEMOD_DEFAULTS = dict(
-    channel_hz=6_500.0, voice_band=(250.0, 3_400.0), carrier_tau_s=0.4, detector="envelope", afc=False
-)
 
 
 def demod_clip(raw: bytes, meta: dict, out_rate: int = 16_000, **params) -> np.ndarray:

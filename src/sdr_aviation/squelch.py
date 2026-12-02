@@ -36,16 +36,14 @@ class Squelch:
     def __init__(self, cfg: dict, sample_rate: int, block_s: float = 0.1, clock=lambda: datetime.now(UTC)):
         self.sr, self.block_s, self.clock = sample_rate, block_s, clock
         self.open_db = cfg["open_db"]
-        self.close_db = cfg["open_db"] - cfg.get("close_margin_db", 3.0)
+        self.close_db = cfg["open_db"] - cfg["close_margin_db"]
         self.hang = round(cfg["hang_s"] / block_s)
         self.min_blocks = round(cfg["min_duration_s"] / block_s)
-        self.max_blocks = round(cfg.get("max_duration_s", 60.0) / block_s)
-        self.warmup = round(cfg.get("warmup_s", 3.0) / block_s)
+        self.max_blocks = round(cfg["max_duration_s"] / block_s)
+        self.warmup = round(cfg["warmup_s"] / block_s)
         self.levels: deque[float] = deque(maxlen=round(cfg["noise_window_s"] / block_s))
-        self.preroll: deque[tuple[np.ndarray, bytes | None]] = deque(
-            maxlen=max(1, round(cfg.get("preroll_s", 0.5) / block_s))
-        )
-        self.tail_blocks = round(cfg.get("tail_s", 0.3) / block_s)
+        self.preroll: deque[tuple[np.ndarray, bytes | None]] = deque(maxlen=max(1, round(cfg["preroll_s"] / block_s)))
+        self.tail_blocks = round(cfg["tail_s"] / block_s)
         self.n = 0  # blocks since start (or since the last rewarm)
         self.keep_floor = False  # after a rewarm: the warm-up blocks do not update the noise floor
         self.idle_blocks = 0  # consecutive idle blocks (carrier absent, past warm-up)

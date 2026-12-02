@@ -8,10 +8,10 @@ exact spellings are used to fill a missing position_point.
 from __future__ import annotations
 
 import difflib
-import re
 from dataclasses import dataclass
 
 from .airport import load_points
+from .text import tokens
 
 # extra spellings / likely mis-hearings per point (Hebrew speech model output)
 ALIASES: dict[str, list[str]] = {
@@ -25,7 +25,6 @@ ALIASES: dict[str, list[str]] = {
 }
 LIKELY_MISHEARD = {"BAZRA": ["בצהריים", "בצהרים"]}  # real Hebrew words that pilots hardly say on this frequency
 PREFIXES = "מלבהוש"  # from / to / at / the / and / that
-_STRIP = re.compile(r"[\"'’׳״,.;:!?()\[\]\-]")
 
 
 @dataclass(frozen=True)
@@ -46,7 +45,7 @@ def _forms() -> list[tuple[str, str, str]]:
 
 
 def _tokens(text: str) -> list[str]:
-    return _STRIP.sub(" ", text.replace("\n", " ")).split()
+    return tokens(text)
 
 
 def detect(text: str, cutoff: float = 0.82) -> list[Mention]:

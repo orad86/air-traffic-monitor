@@ -1,0 +1,2890 @@
+{
+ "prompts": [
+  "AIRPORT STATE: {}\nACTIVE AIRCRAFT: [{\"callsign\": \"CDK\", \"type\": \"P28A\", \"status\": \"airborne\", \"altitude_ft\": 1500, \"trend\": \"descending\", \"transponder_s_ago\": 30}, {\"callsign\": \"CWC\", \"type\": \"C152\", \"status\": \"airborne\", \"altitude_ft\": 900, \"transponder_s_ago\": 30}, {\"callsign\": \"CSN\", \"type\": \"C172\", \"status\": \"ground\", \"altitude_ft\": 100, \"transponder_s_ago\": 30}]\nRECENT TRANSMISSIONS (oldest first):\n(none)\n\nNEW CLIP [090000] 11:00:00; PIECES in time order:\n[p1] Charlie Whiskey Charlie downwind 28\nRULE HINTS (callsign candidates): CWC (known; start of call)",
+  "AIRPORT STATE: {}\nACTIVE AIRCRAFT: [{\"callsign\": \"CDK\", \"type\": \"P28A\", \"status\": \"airborne\", \"altitude_ft\": 1500, \"trend\": \"descending\", \"transponder_s_ago\": 50}, {\"callsign\": \"CWC\", \"type\": \"C152\", \"status\": \"airborne\", \"altitude_ft\": 900, \"transponder_s_ago\": 50, \"radio_seen_s_ago\": 20, \"phase\": \"downwind\", \"zone\": \"downwind\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"downwind\", \"state_s_ago\": 20, \"state_confidence\": \"high\", \"last_states\": [\"downwind (20 s ago)\"], \"last_messages\": [\"aircraft: Charlie Whiskey Charlie downwind 28\"]}, {\"callsign\": \"CSN\", \"type\": \"C172\", \"status\": \"ground\", \"altitude_ft\": 100, \"transponder_s_ago\": 50}]\nRECENT TRANSMISSIONS (oldest first):\n[090000.1.1] 11:00:00  aircraft CWC: Charlie Whiskey Charlie downwind 28\n\nNEW CLIP [090020] 11:00:20 (20s after previous); PIECES in time order:\n[p1  0.0-6.0 s] Charlie Whiskey Charlie number two traffic ahead on base. Charlie Delta Kilo cleared to land 28 wind 270 at 8.\nRULE HINTS (callsign candidates): CWC (known; start of call); CDK (known; middle of call)",
+  "AIRPORT STATE: {\"runway_in_use\": \"28\", \"wind\": \"270/08\"}\nACTIVE AIRCRAFT: [{\"callsign\": \"CDK\", \"type\": \"P28A\", \"status\": \"airborne\", \"altitude_ft\": 1500, \"trend\": \"descending\", \"transponder_s_ago\": 60, \"radio_seen_s_ago\": 10, \"phase\": \"final\", \"zone\": \"final\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"final\", \"state_s_ago\": 10, \"state_confidence\": \"high\", \"clearance\": \"cleared to land 28\", \"last_states\": [\"final (10 s ago)\"], \"last_messages\": [\"tower: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\"]}, {\"callsign\": \"CWC\", \"type\": \"C152\", \"status\": \"airborne\", \"altitude_ft\": 900, \"transponder_s_ago\": 60, \"radio_seen_s_ago\": 10, \"phase\": \"downwind\", \"zone\": \"downwind\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"downwind\", \"state_s_ago\": 10, \"state_confidence\": \"high\", \"clearance\": \"number two\", \"sequence\": \"number 2\", \"last_states\": [\"downwind (30 s ago)\", \"downwind (10 s ago)\"], \"last_messages\": [\"aircraft: Charlie Whiskey Charlie downwind 28\", \"tower: Charlie Whiskey Charlie number two traffic ahead on base.\"]}, {\"callsign\": \"CSN\", \"type\": \"C172\", \"status\": \"ground\", \"altitude_ft\": 100, \"transponder_s_ago\": 60}]\nRECENT TRANSMISSIONS (oldest first):\n[090000.1.1] 11:00:00  aircraft CWC: Charlie Whiskey Charlie downwind 28\n[090020.1.1] 11:00:20 +20s tower CWC: Charlie Whiskey Charlie number two traffic ahead on base.\n[090020.1.2] 11:00:20 +0s tower CDK: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\n\nNEW CLIP [090030] 11:00:30 (10s after previous); PIECES in time order:\n[p1] Yankee Delta Kilo cleared to land\nRULE HINTS (callsign candidates): CDK (close to known (heard YDK); start of call)",
+  "AIRPORT STATE: {\"runway_in_use\": \"28\", \"wind\": \"270/08\"}\nACTIVE AIRCRAFT: [{\"callsign\": \"CDK\", \"type\": \"P28A\", \"status\": \"airborne\", \"altitude_ft\": 1500, \"trend\": \"descending\", \"transponder_s_ago\": 75, \"radio_seen_s_ago\": 15, \"phase\": \"final\", \"zone\": \"final\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"final\", \"state_s_ago\": 15, \"state_confidence\": \"high\", \"clearance\": \"cleared to land 28\", \"last_states\": [\"final (25 s ago)\", \"final (15 s ago)\"], \"last_messages\": [\"tower: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\", \"aircraft: Yankee Delta Kilo cleared to land\"]}, {\"callsign\": \"CWC\", \"type\": \"C152\", \"status\": \"airborne\", \"altitude_ft\": 900, \"transponder_s_ago\": 75, \"radio_seen_s_ago\": 25, \"phase\": \"downwind\", \"zone\": \"downwind\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"downwind\", \"state_s_ago\": 25, \"state_confidence\": \"high\", \"clearance\": \"number two\", \"sequence\": \"number 2\", \"last_states\": [\"downwind (45 s ago)\", \"downwind (25 s ago)\"], \"last_messages\": [\"aircraft: Charlie Whiskey Charlie downwind 28\", \"tower: Charlie Whiskey Charlie number two traffic ahead on base.\"]}, {\"callsign\": \"CSN\", \"type\": \"C172\", \"status\": \"ground\", \"altitude_ft\": 100, \"transponder_s_ago\": 75}]\nRECENT TRANSMISSIONS (oldest first):\n[090000.1.1] 11:00:00  aircraft CWC: Charlie Whiskey Charlie downwind 28\n[090020.1.1] 11:00:20 +20s tower CWC: Charlie Whiskey Charlie number two traffic ahead on base.\n[090020.1.2] 11:00:20 +0s tower CDK: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\n[090030.1.1] 11:00:30 +10s aircraft CDK: Yankee Delta Kilo cleared to land\n\nNEW CLIP [090045] 11:00:45 (15s after previous); PIECES in time order:\n[p1] Charlie Sierra November ready\nRULE HINTS (callsign candidates): CSN (known; start of call)",
+  "AIRPORT STATE: {\"runway_in_use\": \"28\", \"wind\": \"270/08\"}\nACTIVE AIRCRAFT: [{\"callsign\": \"CDK\", \"type\": \"P28A\", \"status\": \"airborne\", \"altitude_ft\": 1500, \"trend\": \"descending\", \"transponder_s_ago\": 75, \"radio_seen_s_ago\": 15, \"phase\": \"final\", \"zone\": \"final\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"final\", \"state_s_ago\": 15, \"state_confidence\": \"high\", \"clearance\": \"cleared to land 28\", \"last_states\": [\"final (25 s ago)\", \"final (15 s ago)\"], \"last_messages\": [\"tower: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\", \"aircraft: Yankee Delta Kilo cleared to land\"]}, {\"callsign\": \"CWC\", \"type\": \"C152\", \"status\": \"airborne\", \"altitude_ft\": 900, \"transponder_s_ago\": 75, \"radio_seen_s_ago\": 25, \"phase\": \"downwind\", \"zone\": \"downwind\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"downwind\", \"state_s_ago\": 25, \"state_confidence\": \"high\", \"clearance\": \"number two\", \"sequence\": \"number 2\", \"last_states\": [\"downwind (45 s ago)\", \"downwind (25 s ago)\"], \"last_messages\": [\"aircraft: Charlie Whiskey Charlie downwind 28\", \"tower: Charlie Whiskey Charlie number two traffic ahead on base.\"]}, {\"callsign\": \"CSN\", \"type\": \"C172\", \"status\": \"ground\", \"altitude_ft\": 100, \"transponder_s_ago\": 75}]\nRECENT TRANSMISSIONS (oldest first):\n[090000.1.1] 11:00:00  aircraft CWC: Charlie Whiskey Charlie downwind 28\n[090020.1.1] 11:00:20 +20s tower CWC: Charlie Whiskey Charlie number two traffic ahead on base.\n[090020.1.2] 11:00:20 +0s tower CDK: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\n[090030.1.1] 11:00:30 +10s aircraft CDK: Yankee Delta Kilo cleared to land\n\nNEW CLIP [090045] 11:00:45 (15s after previous); PIECES in time order:\n[p1] Charlie Sierra November ready\nRULE HINTS (callsign candidates): CSN (known; start of call)",
+  "AIRPORT STATE: {\"runway_in_use\": \"28\", \"wind\": \"270/08\"}\nACTIVE AIRCRAFT: [{\"callsign\": \"CDK\", \"type\": \"P28A\", \"status\": \"airborne\", \"altitude_ft\": 1500, \"trend\": \"descending\", \"transponder_s_ago\": 90, \"radio_seen_s_ago\": 30, \"phase\": \"final\", \"zone\": \"final\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"final\", \"state_s_ago\": 30, \"state_confidence\": \"high\", \"clearance\": \"cleared to land 28\", \"last_states\": [\"final (40 s ago)\", \"final (30 s ago)\"], \"last_messages\": [\"tower: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\", \"aircraft: Yankee Delta Kilo cleared to land\"]}, {\"callsign\": \"CWC\", \"type\": \"C152\", \"status\": \"airborne\", \"altitude_ft\": 900, \"transponder_s_ago\": 90, \"radio_seen_s_ago\": 40, \"phase\": \"downwind\", \"zone\": \"downwind\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"downwind\", \"state_s_ago\": 40, \"state_confidence\": \"high\", \"clearance\": \"number two\", \"sequence\": \"number 2\", \"last_states\": [\"downwind (60 s ago)\", \"downwind (40 s ago)\"], \"last_messages\": [\"aircraft: Charlie Whiskey Charlie downwind 28\", \"tower: Charlie Whiskey Charlie number two traffic ahead on base.\"]}, {\"callsign\": \"CSN\", \"type\": \"C172\", \"status\": \"ground\", \"altitude_ft\": 100, \"transponder_s_ago\": 90}]\nRECENT TRANSMISSIONS (oldest first):\n[090000.1.1] 11:00:00  aircraft CWC: Charlie Whiskey Charlie downwind 28\n[090020.1.1] 11:00:20 +20s tower CWC: Charlie Whiskey Charlie number two traffic ahead on base.\n[090020.1.2] 11:00:20 +0s tower CDK: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\n[090030.1.1] 11:00:30 +10s aircraft CDK: Yankee Delta Kilo cleared to land\n[090045.1.1] 11:00:45 +15s unknown: Charlie Sierra November ready\n\nNEW CLIP [090100] 11:01:00 (15s after previous); PIECES in time order:\n[p1] Sierra November taxi holding point 28\nRULE HINTS (callsign candidates): CSN (short form of known; start of call)",
+  "AIRPORT STATE: {\"runway_in_use\": \"28\", \"wind\": \"270/08\"}\nACTIVE AIRCRAFT: [{\"callsign\": \"CDK\", \"type\": \"P28A\", \"status\": \"airborne\", \"altitude_ft\": 1500, \"trend\": \"descending\", \"transponder_s_ago\": 120, \"radio_seen_s_ago\": 60, \"phase\": \"final\", \"zone\": \"final\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"final\", \"state_s_ago\": 60, \"probably_now\": \"landing\", \"state_confidence\": \"high\", \"clearance\": \"cleared to land 28\", \"last_states\": [\"final (70 s ago)\", \"final (60 s ago)\"], \"last_messages\": [\"tower: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\", \"aircraft: Yankee Delta Kilo cleared to land\"]}, {\"callsign\": \"CWC\", \"type\": \"C152\", \"status\": \"airborne\", \"altitude_ft\": 900, \"transponder_s_ago\": 120, \"radio_seen_s_ago\": 70, \"phase\": \"downwind\", \"zone\": \"downwind\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"downwind\", \"state_s_ago\": 70, \"state_confidence\": \"high\", \"clearance\": \"number two\", \"sequence\": \"number 2\", \"last_states\": [\"downwind (90 s ago)\", \"downwind (70 s ago)\"], \"last_messages\": [\"aircraft: Charlie Whiskey Charlie downwind 28\", \"tower: Charlie Whiskey Charlie number two traffic ahead on base.\"]}, {\"callsign\": \"CSN\", \"type\": \"C172\", \"status\": \"ground\", \"altitude_ft\": 100, \"transponder_s_ago\": 120, \"radio_seen_s_ago\": 30, \"phase\": \"taxiing\", \"zone\": \"taxiway\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"taxiing\", \"state_s_ago\": 30, \"state_confidence\": \"high\", \"last_states\": [\"taxiing (30 s ago)\"], \"last_messages\": [\"aircraft: Sierra November taxi holding point 28\"]}]\nRECENT TRANSMISSIONS (oldest first):\n[090000.1.1] 11:00:00  aircraft CWC: Charlie Whiskey Charlie downwind 28\n[090020.1.1] 11:00:20 +20s tower CWC: Charlie Whiskey Charlie number two traffic ahead on base.\n[090020.1.2] 11:00:20 +0s tower CDK: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\n[090030.1.1] 11:00:30 +10s aircraft CDK: Yankee Delta Kilo cleared to land\n[090045.1.1] 11:00:45 +15s unknown: Charlie Sierra November ready\n[090100.1.1] 11:01:00 +15s aircraft CSN: Sierra November taxi holding point 28\n\nNEW CLIP [090130] 11:01:30 (30s after previous); PIECES in time order:\n[p1] Charlie Whiskey Charlie base\nRULE HINTS (callsign candidates): CWC (known; start of call)",
+  "AIRPORT STATE: {\"runway_in_use\": \"28\", \"wind\": \"270/08\"}\nACTIVE AIRCRAFT: [{\"callsign\": \"CDK\", \"type\": \"P28A\", \"status\": \"airborne\", \"altitude_ft\": 1500, \"trend\": \"descending\", \"transponder_s_ago\": 125, \"radio_seen_s_ago\": 65, \"phase\": \"final\", \"zone\": \"final\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"final\", \"state_s_ago\": 65, \"probably_now\": \"landing\", \"state_confidence\": \"high\", \"clearance\": \"cleared to land 28\", \"last_states\": [\"final (75 s ago)\", \"final (65 s ago)\"], \"last_messages\": [\"tower: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\", \"aircraft: Yankee Delta Kilo cleared to land\"]}, {\"callsign\": \"CWC\", \"type\": \"C152\", \"status\": \"airborne\", \"altitude_ft\": 900, \"transponder_s_ago\": 125, \"radio_seen_s_ago\": 5, \"phase\": \"base\", \"zone\": \"base\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"base\", \"state_s_ago\": 5, \"state_confidence\": \"high\", \"clearance\": \"number two\", \"sequence\": \"number 2\", \"last_states\": [\"downwind (95 s ago)\", \"downwind (75 s ago)\", \"base (5 s ago)\"], \"last_messages\": [\"aircraft: Charlie Whiskey Charlie downwind 28\", \"tower: Charlie Whiskey Charlie number two traffic ahead on base.\", \"aircraft: Charlie Whiskey Charlie base\"]}, {\"callsign\": \"CSN\", \"type\": \"C172\", \"status\": \"ground\", \"altitude_ft\": 100, \"transponder_s_ago\": 125, \"radio_seen_s_ago\": 35, \"phase\": \"taxiing\", \"zone\": \"taxiway\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"taxiing\", \"state_s_ago\": 35, \"state_confidence\": \"high\", \"last_states\": [\"taxiing (35 s ago)\"], \"last_messages\": [\"aircraft: Sierra November taxi holding point 28\"]}]\nRECENT TRANSMISSIONS (oldest first):\n[090000.1.1] 11:00:00  aircraft CWC: Charlie Whiskey Charlie downwind 28\n[090020.1.1] 11:00:20 +20s tower CWC: Charlie Whiskey Charlie number two traffic ahead on base.\n[090020.1.2] 11:00:20 +0s tower CDK: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\n[090030.1.1] 11:00:30 +10s aircraft CDK: Yankee Delta Kilo cleared to land\n[090045.1.1] 11:00:45 +15s unknown: Charlie Sierra November ready\n[090100.1.1] 11:01:00 +15s aircraft CSN: Sierra November taxi holding point 28\n[090130.1.1] 11:01:30 +30s aircraft CWC: Charlie Whiskey Charlie base\n\nNEW CLIP [090135] 11:01:35 (5s after previous); PIECES in time order:\n[p1] Whiskey Charlie mumble\nRULE HINTS (callsign candidates): CWC (short form of known; start of call)",
+  "AIRPORT STATE: {\"runway_in_use\": \"28\", \"wind\": \"270/08\"}\nACTIVE AIRCRAFT: [{\"callsign\": \"CDK\", \"type\": \"P28A\", \"status\": \"airborne\", \"altitude_ft\": 1500, \"trend\": \"descending\", \"transponder_s_ago\": 160, \"radio_seen_s_ago\": 100, \"phase\": \"final\", \"zone\": \"final\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"final\", \"state_s_ago\": 100, \"probably_now\": \"rollout\", \"state_confidence\": \"high\", \"clearance\": \"cleared to land 28\", \"last_states\": [\"final (110 s ago)\", \"final (100 s ago)\"], \"last_messages\": [\"tower: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\", \"aircraft: Yankee Delta Kilo cleared to land\"]}, {\"callsign\": \"CWC\", \"type\": \"C152\", \"status\": \"airborne\", \"altitude_ft\": 900, \"transponder_s_ago\": 160, \"radio_seen_s_ago\": 40, \"phase\": \"base\", \"zone\": \"base\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"base\", \"state_s_ago\": 40, \"state_confidence\": \"high\", \"clearance\": \"number two\", \"sequence\": \"number 2\", \"last_states\": [\"downwind (130 s ago)\", \"downwind (110 s ago)\", \"base (40 s ago)\"], \"last_messages\": [\"tower: Charlie Whiskey Charlie number two traffic ahead on base.\", \"aircraft: Charlie Whiskey Charlie base\", \"aircraft: Whiskey Charlie mumble\"]}, {\"callsign\": \"CSN\", \"type\": \"C172\", \"status\": \"ground\", \"altitude_ft\": 100, \"transponder_s_ago\": 160, \"radio_seen_s_ago\": 70, \"phase\": \"taxiing\", \"zone\": \"taxiway\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"taxiing\", \"state_s_ago\": 70, \"state_confidence\": \"high\", \"last_states\": [\"taxiing (70 s ago)\"], \"last_messages\": [\"aircraft: Sierra November taxi holding point 28\"]}]\nRECENT TRANSMISSIONS (oldest first):\n[090000.1.1] 11:00:00  aircraft CWC: Charlie Whiskey Charlie downwind 28\n[090020.1.1] 11:00:20 +20s tower CWC: Charlie Whiskey Charlie number two traffic ahead on base.\n[090020.1.2] 11:00:20 +0s tower CDK: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\n[090030.1.1] 11:00:30 +10s aircraft CDK: Yankee Delta Kilo cleared to land\n[090045.1.1] 11:00:45 +15s unknown: Charlie Sierra November ready\n[090100.1.1] 11:01:00 +15s aircraft CSN: Sierra November taxi holding point 28\n[090130.1.1] 11:01:30 +30s aircraft CWC: Charlie Whiskey Charlie base\n[090135.1.1] 11:01:35 +5s aircraft CWC: Whiskey Charlie mumble\n\nNEW CLIP [090210] 11:02:10 (35s after previous); PIECES in time order:\n[p1] Charlie Delta Kilo vacating\nRULE HINTS (callsign candidates): CDK (known; start of call)",
+  "AIRPORT STATE: {\"runway_in_use\": \"28\", \"wind\": \"270/08\"}\nACTIVE AIRCRAFT: [{\"callsign\": \"CDK\", \"type\": \"P28A\", \"status\": \"ground\", \"transponder_s_ago\": 10, \"radio_seen_s_ago\": 20, \"phase\": \"rollout\", \"zone\": \"runway\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"rollout\", \"state_s_ago\": 20, \"state_confidence\": \"low\", \"last_states\": [\"final (130 s ago)\", \"final (120 s ago)\", \"rollout (20 s ago)\"], \"last_messages\": [\"tower: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\", \"aircraft: Yankee Delta Kilo cleared to land\", \"aircraft: Charlie Delta Kilo vacating\"]}, {\"callsign\": \"CWC\", \"type\": \"C152\", \"status\": \"airborne\", \"altitude_ft\": 700, \"trend\": \"descending\", \"transponder_s_ago\": 10, \"radio_seen_s_ago\": 60, \"phase\": \"base\", \"zone\": \"base\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"base\", \"state_s_ago\": 60, \"probably_now\": \"final\", \"state_confidence\": \"high\", \"clearance\": \"number two\", \"sequence\": \"number 2\", \"last_states\": [\"downwind (150 s ago)\", \"downwind (130 s ago)\", \"base (60 s ago)\"], \"last_messages\": [\"tower: Charlie Whiskey Charlie number two traffic ahead on base.\", \"aircraft: Charlie Whiskey Charlie base\", \"aircraft: Whiskey Charlie mumble\"]}, {\"callsign\": \"CSN\", \"type\": \"C172\", \"status\": \"ground\", \"altitude_ft\": 100, \"transponder_s_ago\": 180, \"radio_seen_s_ago\": 90, \"phase\": \"taxiing\", \"zone\": \"taxiway\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"taxiing\", \"state_s_ago\": 90, \"state_confidence\": \"high\", \"last_states\": [\"taxiing (90 s ago)\"], \"last_messages\": [\"aircraft: Sierra November taxi holding point 28\"]}]\nRECENT TRANSMISSIONS (oldest first):\n[090000.1.1] 11:00:00  aircraft CWC: Charlie Whiskey Charlie downwind 28\n[090020.1.1] 11:00:20 +20s tower CWC: Charlie Whiskey Charlie number two traffic ahead on base.\n[090020.1.2] 11:00:20 +0s tower CDK: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\n[090030.1.1] 11:00:30 +10s aircraft CDK: Yankee Delta Kilo cleared to land\n[090045.1.1] 11:00:45 +15s unknown: Charlie Sierra November ready\n[090100.1.1] 11:01:00 +15s aircraft CSN: Sierra November taxi holding point 28\n[090130.1.1] 11:01:30 +30s aircraft CWC: Charlie Whiskey Charlie base\n[090135.1.1] 11:01:35 +5s aircraft CWC: Whiskey Charlie mumble\n[090210.1.1] 11:02:10 +35s aircraft CDK: Charlie Delta Kilo vacating\n\nNEW CLIP [090230] 11:02:30 (20s after previous); PIECES in time order:\n[p1] Charlie Whiskey Charlie downwind again\nRULE HINTS (callsign candidates): CWC (known; start of call)",
+  "AIRPORT STATE: {\"runway_in_use\": \"28\", \"wind\": \"270/08\"}\nACTIVE AIRCRAFT: [{\"callsign\": \"CDK\", \"type\": \"P28A\", \"status\": \"ground\", \"transponder_s_ago\": 30, \"radio_seen_s_ago\": 40, \"phase\": \"rollout\", \"zone\": \"runway\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"rollout\", \"state_s_ago\": 40, \"state_confidence\": \"low\", \"last_states\": [\"final (150 s ago)\", \"final (140 s ago)\", \"rollout (40 s ago)\"], \"last_messages\": [\"tower: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\", \"aircraft: Yankee Delta Kilo cleared to land\", \"aircraft: Charlie Delta Kilo vacating\"]}, {\"callsign\": \"CWC\", \"type\": \"C152\", \"status\": \"airborne\", \"altitude_ft\": 700, \"trend\": \"descending\", \"transponder_s_ago\": 30, \"radio_seen_s_ago\": 20, \"phase\": \"downwind\", \"zone\": \"downwind\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"downwind\", \"state_s_ago\": 20, \"state_confidence\": \"high\", \"clearance\": \"number two\", \"sequence\": \"number 2\", \"last_states\": [\"downwind (150 s ago)\", \"base (80 s ago)\", \"downwind (20 s ago)\"], \"last_messages\": [\"aircraft: Charlie Whiskey Charlie base\", \"aircraft: Whiskey Charlie mumble\", \"aircraft: Charlie Whiskey Charlie downwind again\"]}, {\"callsign\": \"CSN\", \"type\": \"C172\", \"status\": \"ground\", \"altitude_ft\": 100, \"transponder_s_ago\": 200, \"radio_seen_s_ago\": 110, \"phase\": \"taxiing\", \"zone\": \"taxiway\", \"runway\": \"28\", \"last_intent\": \"x\", \"state\": \"taxiing\", \"state_s_ago\": 110, \"state_confidence\": \"high\", \"last_states\": [\"taxiing (110 s ago)\"], \"last_messages\": [\"aircraft: Sierra November taxi holding point 28\"]}]\nRECENT TRANSMISSIONS (oldest first):\n[090000.1.1] 11:00:00  aircraft CWC: Charlie Whiskey Charlie downwind 28\n[090020.1.1] 11:00:20 +20s tower CWC: Charlie Whiskey Charlie number two traffic ahead on base.\n[090020.1.2] 11:00:20 +0s tower CDK: Charlie Delta Kilo cleared to land 28 wind 270 at 8.\n[090030.1.1] 11:00:30 +10s aircraft CDK: Yankee Delta Kilo cleared to land\n[090045.1.1] 11:00:45 +15s unknown: Charlie Sierra November ready\n[090100.1.1] 11:01:00 +15s aircraft CSN: Sierra November taxi holding point 28\n[090130.1.1] 11:01:30 +30s aircraft CWC: Charlie Whiskey Charlie base\n[090135.1.1] 11:01:35 +5s aircraft CWC: Whiskey Charlie mumble\n[090210.1.1] 11:02:10 +35s aircraft CDK: Charlie Delta Kilo vacating\n[090230.1.1] 11:02:30 +20s aircraft CWC: Charlie Whiskey Charlie downwind again\n\nNEW CLIP [090250] 11:02:50 (20s after previous); PIECES in time order:\n[p1] צ'רלי הוטל פאפא מבצרה 1200\nRULE HINTS (callsign candidates): CHP (new; start of call)\nRULE HINTS (reporting points mentioned): BAZRA (Bazra, heard 'מבצרה')\nRULE HINTS (standard altitudes mentioned, in feet): 1200"
+ ],
+ "records": [
+  [
+   {
+    "aircraft": [
+     {
+      "callsign": "CWC",
+      "confirmed": true,
+      "heard": null,
+      "match": "exact",
+      "role": "sender",
+      "xpdr": {
+       "age_s": 30,
+       "alt_ft": 900,
+       "status": "airborne"
+      }
+     }
+    ],
+    "airport_ops": null,
+    "altitude_ft": null,
+    "audio": "a/0.wav",
+    "audio_end_s": 6.0,
+    "audio_start_s": 0.0,
+    "callsign": "CWC",
+    "clip": "2026-12-01T090000Z",
+    "confidence": "high",
+    "duration_s": 6.0,
+    "id": "2026-12-01T090000Z.1.1",
+    "intent": "x",
+    "m": 1,
+    "n": 1,
+    "position_point": null,
+    "qnh": null,
+    "reply_to": null,
+    "runway_in_use": null,
+    "speaker": "aircraft",
+    "summary_en": "s",
+    "text": "Charlie Whiskey Charlie downwind 28",
+    "ts_local": "2026-12-01T11:00:00+00:00",
+    "ts_utc": "2026-12-01T09:00:00+00:00",
+    "updates": [
+     {
+      "aircraft_type": null,
+      "altitude_ft": null,
+      "callsign": "CWC",
+      "circuit_side": null,
+      "clearance": null,
+      "confidence": "high",
+      "destination": null,
+      "distance_nm": null,
+      "messages": [
+       1
+      ],
+      "origin": null,
+      "position_note": null,
+      "position_point": null,
+      "reason": "r",
+      "runway": "28",
+      "state": "downwind"
+     }
+    ],
+    "wind": null,
+    "xpdr": {
+     "age_s": 30,
+     "alt_ft": 900,
+     "status": "airborne"
+    }
+   }
+  ],
+  [
+   {
+    "aircraft": [
+     {
+      "callsign": "CWC",
+      "confirmed": true,
+      "heard": null,
+      "match": "exact",
+      "role": "addressee",
+      "xpdr": {
+       "age_s": 50,
+       "alt_ft": 900,
+       "status": "airborne"
+      }
+     }
+    ],
+    "airport_ops": null,
+    "altitude_ft": null,
+    "audio": "a/20.wav",
+    "audio_end_s": 6.0,
+    "audio_start_s": 0.0,
+    "callsign": "CWC",
+    "clip": "2026-12-01T090020Z",
+    "confidence": "high",
+    "duration_s": 6.0,
+    "id": "2026-12-01T090020Z.1.1",
+    "intent": "x",
+    "m": 1,
+    "n": 1,
+    "position_point": null,
+    "qnh": null,
+    "reply_to": null,
+    "runway_in_use": "28",
+    "speaker": "tower",
+    "summary_en": "s",
+    "text": "Charlie Whiskey Charlie number two traffic ahead on base.",
+    "ts_local": "2026-12-01T11:00:20+00:00",
+    "ts_utc": "2026-12-01T09:00:20+00:00",
+    "updates": [
+     {
+      "aircraft_type": null,
+      "altitude_ft": null,
+      "callsign": "CWC",
+      "circuit_side": null,
+      "clearance": "number two",
+      "confidence": "high",
+      "destination": null,
+      "distance_nm": null,
+      "messages": [
+       1
+      ],
+      "origin": null,
+      "position_note": null,
+      "position_point": null,
+      "reason": "r",
+      "runway": null,
+      "state": "downwind"
+     }
+    ],
+    "wind": "270/08",
+    "xpdr": {
+     "age_s": 50,
+     "alt_ft": 900,
+     "status": "airborne"
+    }
+   },
+   {
+    "aircraft": [
+     {
+      "callsign": "CDK",
+      "confirmed": true,
+      "heard": null,
+      "match": "exact",
+      "role": "addressee",
+      "xpdr": {
+       "age_s": 50,
+       "alt_ft": 1500,
+       "lat": 32.17,
+       "lon": 34.79,
+       "status": "airborne",
+       "trend": "descending"
+      }
+     }
+    ],
+    "airport_ops": null,
+    "altitude_ft": null,
+    "audio": "a/20.wav",
+    "audio_end_s": 6.0,
+    "audio_start_s": 0.0,
+    "callsign": "CDK",
+    "clip": "2026-12-01T090020Z",
+    "confidence": "high",
+    "duration_s": 6.0,
+    "id": "2026-12-01T090020Z.1.2",
+    "intent": "x",
+    "m": 2,
+    "n": 1,
+    "position_point": null,
+    "qnh": null,
+    "reply_to": null,
+    "runway_in_use": null,
+    "speaker": "tower",
+    "summary_en": "s",
+    "text": "Charlie Delta Kilo cleared to land 28 wind 270 at 8.",
+    "ts_local": "2026-12-01T11:00:20+00:00",
+    "ts_utc": "2026-12-01T09:00:20+00:00",
+    "updates": [
+     {
+      "aircraft_type": null,
+      "altitude_ft": null,
+      "callsign": "CDK",
+      "circuit_side": null,
+      "clearance": "cleared to land 28",
+      "confidence": "high",
+      "destination": null,
+      "distance_nm": null,
+      "messages": [
+       2
+      ],
+      "origin": null,
+      "position_note": null,
+      "position_point": null,
+      "reason": "r",
+      "runway": "28",
+      "state": "final"
+     }
+    ],
+    "wind": null,
+    "xpdr": {
+     "age_s": 50,
+     "alt_ft": 1500,
+     "lat": 32.17,
+     "lon": 34.79,
+     "status": "airborne",
+     "trend": "descending"
+    }
+   }
+  ],
+  [
+   {
+    "aircraft": [
+     {
+      "callsign": "CDK",
+      "confirmed": true,
+      "heard": "YDK",
+      "match": "snapped",
+      "role": "sender",
+      "xpdr": {
+       "age_s": 60,
+       "alt_ft": 1500,
+       "lat": 32.17,
+       "lon": 34.79,
+       "status": "airborne",
+       "trend": "descending"
+      }
+     }
+    ],
+    "airport_ops": null,
+    "altitude_ft": null,
+    "audio": "a/30.wav",
+    "audio_end_s": 6.0,
+    "audio_start_s": 0.0,
+    "callsign": "CDK",
+    "clip": "2026-12-01T090030Z",
+    "confidence": "high",
+    "duration_s": 6.0,
+    "id": "2026-12-01T090030Z.1.1",
+    "intent": "x",
+    "m": 1,
+    "n": 1,
+    "position_point": null,
+    "qnh": null,
+    "reply_to": null,
+    "runway_in_use": null,
+    "speaker": "aircraft",
+    "summary_en": "s",
+    "text": "Yankee Delta Kilo cleared to land",
+    "ts_local": "2026-12-01T11:00:30+00:00",
+    "ts_utc": "2026-12-01T09:00:30+00:00",
+    "updates": [
+     {
+      "aircraft_type": null,
+      "altitude_ft": null,
+      "callsign": "CDK",
+      "circuit_side": null,
+      "clearance": null,
+      "confidence": "high",
+      "destination": null,
+      "distance_nm": null,
+      "messages": [
+       1
+      ],
+      "origin": null,
+      "position_note": null,
+      "position_point": null,
+      "reason": "r",
+      "runway": null,
+      "state": "final"
+     }
+    ],
+    "wind": null,
+    "xpdr": {
+     "age_s": 60,
+     "alt_ft": 1500,
+     "lat": 32.17,
+     "lon": 34.79,
+     "status": "airborne",
+     "trend": "descending"
+    }
+   }
+  ],
+  [
+   {
+    "aircraft": [],
+    "airport_ops": null,
+    "altitude_ft": null,
+    "audio": "a/45.wav",
+    "audio_end_s": 6.0,
+    "audio_start_s": 0.0,
+    "callsign": null,
+    "clip": "2026-12-01T090045Z",
+    "confidence": "low",
+    "duration_s": 6.0,
+    "id": "2026-12-01T090045Z.1.1",
+    "intent": "unclear",
+    "m": 1,
+    "n": 1,
+    "position_point": null,
+    "qnh": null,
+    "reply_to": null,
+    "runway_in_use": null,
+    "speaker": "unknown",
+    "summary_en": "Raw transcript (not analysed)",
+    "text": "Charlie Sierra November ready",
+    "ts_local": "2026-12-01T11:00:45+00:00",
+    "ts_utc": "2026-12-01T09:00:45+00:00",
+    "wind": null
+   }
+  ],
+  [
+   {
+    "aircraft": [
+     {
+      "callsign": "CSN",
+      "confirmed": true,
+      "heard": null,
+      "match": "short_form",
+      "role": "sender",
+      "xpdr": {
+       "age_s": 90,
+       "alt_ft": 100,
+       "status": "ground"
+      }
+     }
+    ],
+    "airport_ops": null,
+    "altitude_ft": null,
+    "audio": "a/60.wav",
+    "audio_end_s": 6.0,
+    "audio_start_s": 0.0,
+    "callsign": "CSN",
+    "clip": "2026-12-01T090100Z",
+    "confidence": "high",
+    "duration_s": 6.0,
+    "id": "2026-12-01T090100Z.1.1",
+    "intent": "x",
+    "m": 1,
+    "n": 1,
+    "position_point": null,
+    "qnh": null,
+    "reply_to": null,
+    "runway_in_use": null,
+    "speaker": "aircraft",
+    "summary_en": "s",
+    "text": "Sierra November taxi holding point 28",
+    "ts_local": "2026-12-01T11:01:00+00:00",
+    "ts_utc": "2026-12-01T09:01:00+00:00",
+    "updates": [
+     {
+      "aircraft_type": null,
+      "altitude_ft": null,
+      "callsign": "CSN",
+      "circuit_side": null,
+      "clearance": null,
+      "confidence": "high",
+      "destination": null,
+      "distance_nm": null,
+      "messages": [
+       1
+      ],
+      "origin": null,
+      "position_note": null,
+      "position_point": null,
+      "reason": "r",
+      "runway": "28",
+      "state": "taxiing"
+     }
+    ],
+    "wind": null,
+    "xpdr": {
+     "age_s": 90,
+     "alt_ft": 100,
+     "status": "ground"
+    }
+   }
+  ],
+  [
+   {
+    "aircraft": [
+     {
+      "callsign": "CWC",
+      "confirmed": true,
+      "heard": null,
+      "match": "exact",
+      "role": "sender",
+      "xpdr": {
+       "age_s": 120,
+       "alt_ft": 900,
+       "status": "airborne"
+      }
+     }
+    ],
+    "airport_ops": null,
+    "altitude_ft": null,
+    "audio": "a/90.wav",
+    "audio_end_s": 6.0,
+    "audio_start_s": 0.0,
+    "callsign": "CWC",
+    "clip": "2026-12-01T090130Z",
+    "confidence": "high",
+    "duration_s": 6.0,
+    "id": "2026-12-01T090130Z.1.1",
+    "intent": "x",
+    "m": 1,
+    "n": 1,
+    "position_point": null,
+    "qnh": null,
+    "reply_to": null,
+    "runway_in_use": null,
+    "speaker": "aircraft",
+    "summary_en": "s",
+    "text": "Charlie Whiskey Charlie base",
+    "ts_local": "2026-12-01T11:01:30+00:00",
+    "ts_utc": "2026-12-01T09:01:30+00:00",
+    "updates": [
+     {
+      "aircraft_type": null,
+      "altitude_ft": null,
+      "callsign": "CWC",
+      "circuit_side": null,
+      "clearance": null,
+      "confidence": "high",
+      "destination": null,
+      "distance_nm": null,
+      "messages": [
+       1
+      ],
+      "origin": null,
+      "position_note": null,
+      "position_point": null,
+      "reason": "r",
+      "runway": null,
+      "state": "base"
+     }
+    ],
+    "wind": null,
+    "xpdr": {
+     "age_s": 120,
+     "alt_ft": 900,
+     "status": "airborne"
+    }
+   }
+  ],
+  [
+   {
+    "aircraft": [
+     {
+      "callsign": "CWC",
+      "confirmed": true,
+      "heard": null,
+      "match": "short_form",
+      "role": "sender",
+      "xpdr": {
+       "age_s": 125,
+       "alt_ft": 900,
+       "status": "airborne"
+      }
+     }
+    ],
+    "airport_ops": null,
+    "altitude_ft": null,
+    "audio": "a/95.wav",
+    "audio_end_s": 6.0,
+    "audio_start_s": 0.0,
+    "callsign": "CWC",
+    "clip": "2026-12-01T090135Z",
+    "confidence": "low",
+    "duration_s": 6.0,
+    "id": "2026-12-01T090135Z.1.1",
+    "intent": "x",
+    "m": 1,
+    "n": 1,
+    "position_point": null,
+    "qnh": null,
+    "reply_to": null,
+    "runway_in_use": null,
+    "speaker": "aircraft",
+    "summary_en": "s",
+    "text": "Whiskey Charlie mumble",
+    "ts_local": "2026-12-01T11:01:35+00:00",
+    "ts_utc": "2026-12-01T09:01:35+00:00",
+    "wind": null,
+    "xpdr": {
+     "age_s": 125,
+     "alt_ft": 900,
+     "status": "airborne"
+    }
+   }
+  ],
+  [
+   {
+    "aircraft": [
+     {
+      "callsign": "CDK",
+      "confirmed": true,
+      "heard": null,
+      "match": "exact",
+      "role": "sender",
+      "xpdr": {
+       "age_s": 160,
+       "alt_ft": 1500,
+       "lat": 32.17,
+       "lon": 34.79,
+       "status": "airborne",
+       "trend": "descending"
+      }
+     }
+    ],
+    "airport_ops": null,
+    "altitude_ft": null,
+    "audio": "a/130.wav",
+    "audio_end_s": 6.0,
+    "audio_start_s": 0.0,
+    "callsign": "CDK",
+    "clip": "2026-12-01T090210Z",
+    "confidence": "high",
+    "duration_s": 6.0,
+    "id": "2026-12-01T090210Z.1.1",
+    "intent": "x",
+    "m": 1,
+    "n": 1,
+    "position_point": null,
+    "qnh": null,
+    "reply_to": null,
+    "runway_in_use": null,
+    "speaker": "aircraft",
+    "summary_en": "s",
+    "text": "Charlie Delta Kilo vacating",
+    "ts_local": "2026-12-01T11:02:10+00:00",
+    "ts_utc": "2026-12-01T09:02:10+00:00",
+    "updates": [
+     {
+      "aircraft_type": null,
+      "altitude_ft": null,
+      "callsign": "CDK",
+      "circuit_side": null,
+      "clearance": null,
+      "confidence": "high",
+      "destination": null,
+      "distance_nm": null,
+      "messages": [
+       1
+      ],
+      "origin": null,
+      "position_note": null,
+      "position_point": null,
+      "reason": "r",
+      "runway": null,
+      "state": "rollout"
+     }
+    ],
+    "wind": null,
+    "xpdr": {
+     "age_s": 160,
+     "alt_ft": 1500,
+     "lat": 32.17,
+     "lon": 34.79,
+     "status": "airborne",
+     "trend": "descending"
+    }
+   }
+  ],
+  [
+   {
+    "aircraft": [
+     {
+      "callsign": "CWC",
+      "confirmed": true,
+      "heard": null,
+      "match": "exact",
+      "role": "sender",
+      "xpdr": {
+       "age_s": 10,
+       "alt_ft": 700,
+       "status": "airborne",
+       "trend": "descending"
+      }
+     }
+    ],
+    "airport_ops": null,
+    "altitude_ft": null,
+    "audio": "a/150.wav",
+    "audio_end_s": 6.0,
+    "audio_start_s": 0.0,
+    "callsign": "CWC",
+    "clip": "2026-12-01T090230Z",
+    "confidence": "high",
+    "duration_s": 6.0,
+    "id": "2026-12-01T090230Z.1.1",
+    "intent": "x",
+    "m": 1,
+    "n": 1,
+    "position_point": null,
+    "qnh": null,
+    "reply_to": null,
+    "runway_in_use": null,
+    "speaker": "aircraft",
+    "summary_en": "s",
+    "text": "Charlie Whiskey Charlie downwind again",
+    "ts_local": "2026-12-01T11:02:30+00:00",
+    "ts_utc": "2026-12-01T09:02:30+00:00",
+    "updates": [
+     {
+      "aircraft_type": null,
+      "altitude_ft": null,
+      "callsign": "CWC",
+      "circuit_side": null,
+      "clearance": null,
+      "confidence": "high",
+      "destination": null,
+      "distance_nm": null,
+      "messages": [
+       1
+      ],
+      "origin": null,
+      "position_note": null,
+      "position_point": null,
+      "reason": "r",
+      "runway": null,
+      "state": "downwind"
+     }
+    ],
+    "wind": null,
+    "xpdr": {
+     "age_s": 10,
+     "alt_ft": 700,
+     "status": "airborne",
+     "trend": "descending"
+    }
+   }
+  ],
+  [
+   {
+    "aircraft": [
+     {
+      "callsign": "CHP",
+      "confirmed": false,
+      "heard": null,
+      "match": "exact",
+      "role": "sender"
+     }
+    ],
+    "airport_ops": null,
+    "altitude_ft": 1200.0,
+    "audio": "a/170.wav",
+    "audio_end_s": 6.0,
+    "audio_start_s": 0.0,
+    "callsign": "CHP",
+    "clip": "2026-12-01T090250Z",
+    "confidence": "high",
+    "duration_s": 6.0,
+    "id": "2026-12-01T090250Z.1.1",
+    "intent": "x",
+    "m": 1,
+    "n": 1,
+    "position_point": "BAZRA",
+    "qnh": null,
+    "reply_to": null,
+    "runway_in_use": null,
+    "speaker": "aircraft",
+    "summary_en": "s",
+    "text": "צ'רלי הוטל פאפא מבצרה 1200",
+    "ts_local": "2026-12-01T11:02:50+00:00",
+    "ts_utc": "2026-12-01T09:02:50+00:00",
+    "updates": [
+     {
+      "aircraft_type": null,
+      "altitude_ft": null,
+      "callsign": "CHP",
+      "circuit_side": null,
+      "clearance": null,
+      "confidence": "high",
+      "destination": null,
+      "distance_nm": null,
+      "messages": [
+       1
+      ],
+      "origin": null,
+      "position_note": null,
+      "position_point": null,
+      "reason": "r",
+      "runway": null,
+      "state": "inbound"
+     }
+    ],
+    "wind": null
+   }
+  ]
+ ],
+ "views": {
+  "1300": {
+   "aircraft": [],
+   "airport": {
+    "ops": [],
+    "qnh": null,
+    "runway_in_use": "28",
+    "runway_ts": "2026-12-01T09:00:20+00:00",
+    "wind": "270/08"
+   },
+   "baseline": false,
+   "feed": [
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/0.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090000Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "downwind"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie downwind 28",
+     "ts_local": "2026-12-01T11:00:00+00:00",
+     "ts_utc": "2026-12-01T09:00:00+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "addressee"
+      }
+     ],
+     "audio": "a/20.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090020Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "tower",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "downwind"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie number two traffic ahead on base.",
+     "ts_local": "2026-12-01T11:00:20+00:00",
+     "ts_utc": "2026-12-01T09:00:20+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CDK",
+       "role": "addressee"
+      }
+     ],
+     "audio": "a/20.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CDK",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090020Z.1.2",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "tower",
+     "states": [
+      {
+       "callsign": "CDK",
+       "confidence": "high",
+       "flag": null,
+       "state": "final"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Delta Kilo cleared to land 28 wind 270 at 8.",
+     "ts_local": "2026-12-01T11:00:20+00:00",
+     "ts_utc": "2026-12-01T09:00:20+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CDK",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/30.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CDK",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090030Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CDK",
+       "confidence": "high",
+       "flag": null,
+       "state": "final"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Yankee Delta Kilo cleared to land",
+     "ts_local": "2026-12-01T11:00:30+00:00",
+     "ts_utc": "2026-12-01T09:00:30+00:00"
+    },
+    {
+     "aircraft": [],
+     "audio": "a/45.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": null,
+     "confidence": "low",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090045Z.1.1",
+     "intent": "unclear",
+     "reply_to": null,
+     "speaker": "unknown",
+     "summary_en": "Raw transcript (not analysed)",
+     "text": "Charlie Sierra November ready",
+     "ts_local": "2026-12-01T11:00:45+00:00",
+     "ts_utc": "2026-12-01T09:00:45+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CSN",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/60.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CSN",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090100Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CSN",
+       "confidence": "high",
+       "flag": null,
+       "state": "taxiing"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Sierra November taxi holding point 28",
+     "ts_local": "2026-12-01T11:01:00+00:00",
+     "ts_utc": "2026-12-01T09:01:00+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/90.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090130Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "base"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie base",
+     "ts_local": "2026-12-01T11:01:30+00:00",
+     "ts_utc": "2026-12-01T09:01:30+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/95.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "low",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090135Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "summary_en": "s",
+     "text": "Whiskey Charlie mumble",
+     "ts_local": "2026-12-01T11:01:35+00:00",
+     "ts_utc": "2026-12-01T09:01:35+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CDK",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/130.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CDK",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090210Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CDK",
+       "confidence": "low",
+       "flag": "rollout, but the transponder says airborne",
+       "state": "rollout"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Delta Kilo vacating",
+     "ts_local": "2026-12-01T11:02:10+00:00",
+     "ts_utc": "2026-12-01T09:02:10+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/150.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090230Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "downwind"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie downwind again",
+     "ts_local": "2026-12-01T11:02:30+00:00",
+     "ts_utc": "2026-12-01T09:02:30+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CHP",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/170.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CHP",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090250Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CHP",
+       "confidence": "high",
+       "flag": null,
+       "state": "inbound"
+      }
+     ],
+     "summary_en": "s",
+     "text": "צ'רלי הוטל פאפא מבצרה 1200",
+     "ts_local": "2026-12-01T11:02:50+00:00",
+     "ts_utc": "2026-12-01T09:02:50+00:00"
+    }
+   ],
+   "now": "2026-12-01T09:21:40+00:00",
+   "replay": null,
+   "traffic": [],
+   "version": 11
+  },
+  "171": {
+   "aircraft": [
+    {
+     "altitude_ft": 1200.0,
+     "callsign": "CHP",
+     "confirmed": false,
+     "flags": [
+      "heard once, no transponder seen"
+     ],
+     "heard_radio": true,
+     "history": [
+      "2026-12-01T090250Z.1.1"
+     ],
+     "intent": "x",
+     "last_seen": "2026-12-01T09:02:50+00:00",
+     "leg_ts": "2026-12-01T09:02:50+00:00",
+     "on_ground": false,
+     "phase": "inbound",
+     "runway": null,
+     "state": "inbound",
+     "state_conf": "low",
+     "state_reason": "r",
+     "state_ts": "2026-12-01T09:02:50+00:00",
+     "transitions": [
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090250Z.1.1",
+       "from": null,
+       "to": "inbound",
+       "ts": "2026-12-01T09:02:50+00:00",
+       "valid": true,
+       "why": null
+      }
+     ]
+    },
+    {
+     "aircraft_type": "C152",
+     "altitude_ft": 700,
+     "callsign": "CWC",
+     "confirmed": true,
+     "flags": [],
+     "follows": null,
+     "heard_radio": true,
+     "history": [
+      "2026-12-01T090000Z.1.1",
+      "2026-12-01T090020Z.1.1",
+      "2026-12-01T090130Z.1.1",
+      "2026-12-01T090230Z.1.1"
+     ],
+     "intent": "x",
+     "last_seen": "2026-12-01T09:02:30+00:00",
+     "lat": 32.19445,
+     "leg_ts": "2026-12-01T09:02:30+00:00",
+     "lon": 34.83164,
+     "on_ground": false,
+     "phase": "downwind",
+     "pos_ts": "2026-12-01T09:02:36+00:00",
+     "pos_unc_m": 1075,
+     "runway": "28",
+     "seq": 2,
+     "seq_ts": "2026-12-01T09:00:20+00:00",
+     "sequence": "number 2",
+     "state": "downwind",
+     "state_conf": "high",
+     "state_reason": "r",
+     "state_ts": "2026-12-01T09:02:30+00:00",
+     "transitions": [
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090000Z.1.1",
+       "from": null,
+       "to": "downwind",
+       "ts": "2026-12-01T09:00:00+00:00",
+       "valid": true,
+       "why": null
+      },
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090020Z.1.1",
+       "from": "downwind",
+       "to": "downwind",
+       "ts": "2026-12-01T09:00:20+00:00",
+       "valid": true,
+       "why": null
+      },
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090130Z.1.1",
+       "from": "downwind",
+       "to": "base",
+       "ts": "2026-12-01T09:01:30+00:00",
+       "valid": true,
+       "why": null
+      },
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090230Z.1.1",
+       "from": "base",
+       "to": "downwind",
+       "ts": "2026-12-01T09:02:30+00:00",
+       "valid": true,
+       "why": null
+      }
+     ],
+     "xpdr": {
+      "age_s": 31,
+      "alt_ft": 700,
+      "status": "airborne",
+      "trend": "descending"
+     },
+     "zone": "downwind"
+    },
+    {
+     "aircraft_type": "P28A",
+     "callsign": "CDK",
+     "confirmed": true,
+     "flags": [
+      "rollout, but the transponder says airborne"
+     ],
+     "heard_radio": true,
+     "history": [
+      "2026-12-01T090020Z.1.2",
+      "2026-12-01T090030Z.1.1",
+      "2026-12-01T090210Z.1.1"
+     ],
+     "intent": "x",
+     "last_seen": "2026-12-01T09:02:20+00:00",
+     "lat": 32.17,
+     "leg_ts": "2026-12-01T09:02:10+00:00",
+     "lon": 34.79,
+     "on_ground": true,
+     "phase": "rollout",
+     "pos_src": "adsb",
+     "pos_ts": "2026-12-01T09:02:10+00:00",
+     "runway": "28",
+     "state": "rollout",
+     "state_conf": "low",
+     "state_reason": "r",
+     "state_ts": "2026-12-01T09:02:10+00:00",
+     "transitions": [
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090020Z.1.2",
+       "from": null,
+       "to": "final",
+       "ts": "2026-12-01T09:00:20+00:00",
+       "valid": true,
+       "why": null
+      },
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090030Z.1.1",
+       "from": "final",
+       "to": "final",
+       "ts": "2026-12-01T09:00:30+00:00",
+       "valid": true,
+       "why": null
+      },
+      {
+       "confidence": "low",
+       "evidence": "2026-12-01T090210Z.1.1",
+       "from": "final",
+       "to": "rollout",
+       "ts": "2026-12-01T09:02:10+00:00",
+       "valid": false,
+       "why": "rollout, but the transponder says airborne"
+      }
+     ],
+     "xpdr": {
+      "age_s": 31,
+      "on_ground": true,
+      "status": "ground"
+     },
+     "zone": "runway"
+    },
+    {
+     "aircraft_type": "C172",
+     "callsign": "CSN",
+     "confirmed": true,
+     "flags": [],
+     "heard_radio": true,
+     "history": [
+      "2026-12-01T090100Z.1.1"
+     ],
+     "intent": "x",
+     "last_seen": "2026-12-01T09:01:00+00:00",
+     "lat": 32.18001,
+     "leg_ts": "2026-12-01T09:01:00+00:00",
+     "lon": 34.8347,
+     "on_ground": true,
+     "phase": "taxiing",
+     "pos_ts": "2026-12-01T09:01:00+00:00",
+     "pos_unc_m": 500,
+     "runway": "28",
+     "state": "taxiing",
+     "state_conf": "high",
+     "state_reason": "r",
+     "state_ts": "2026-12-01T09:01:00+00:00",
+     "transitions": [
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090100Z.1.1",
+       "from": null,
+       "to": "taxiing",
+       "ts": "2026-12-01T09:01:00+00:00",
+       "valid": true,
+       "why": null
+      }
+     ],
+     "xpdr": {
+      "age_s": 201,
+      "alt_ft": 100,
+      "status": "ground"
+     },
+     "zone": "taxiway"
+    }
+   ],
+   "airport": {
+    "circuits": {
+     "10": [
+      [
+       32.179249,
+       34.839225
+      ],
+      [
+       32.176858,
+       34.847238
+      ],
+      [
+       32.188381,
+       34.851974
+      ],
+      [
+       32.196461,
+       34.824898
+      ],
+      [
+       32.184938,
+       34.820162
+      ],
+      [
+       32.181949,
+       34.830179
+      ]
+     ],
+     "28": [
+      [
+       32.181949,
+       34.830179
+      ],
+      [
+       32.18434,
+       34.822166
+      ],
+      [
+       32.195863,
+       34.826901
+      ],
+      [
+       32.187783,
+       34.853978
+      ],
+      [
+       32.17626,
+       34.849242
+      ],
+      [
+       32.179249,
+       34.839225
+      ]
+     ]
+    },
+    "frequency": 125.6,
+    "icao": "LLHZ",
+    "lat": 32.1806,
+    "lon": 34.8347,
+    "ops": [],
+    "points": [
+     {
+      "en": "Apollonia",
+      "he": "אפולוניה",
+      "id": "APOLN",
+      "lat": 32.19111,
+      "lon": 34.79722,
+      "reporting": "on-request"
+     },
+     {
+      "en": "Arena",
+      "he": "ארנה",
+      "id": "ARENA",
+      "lat": 32.16472,
+      "lon": 34.78556,
+      "reporting": "on-request"
+     },
+     {
+      "en": "Bazra",
+      "he": "בצרה",
+      "id": "BAZRA",
+      "lat": 32.21861,
+      "lon": 34.8825,
+      "reporting": "mandatory"
+     },
+     {
+      "en": "Bnei Dror",
+      "he": "בני דרור",
+      "id": "DEROR",
+      "lat": 32.25722,
+      "lon": 34.89111,
+      "reporting": "mandatory"
+     },
+     {
+      "en": "Ganei Am",
+      "he": "גני עם",
+      "id": "GNYAM",
+      "lat": 32.15028,
+      "lon": 34.89417,
+      "reporting": "mandatory"
+     },
+     {
+      "en": "HaTzuk",
+      "he": "הצוק",
+      "id": "HTZUK",
+      "lat": 32.14556,
+      "lon": 34.77833,
+      "reporting": "mandatory"
+     },
+     {
+      "en": "Country Club",
+      "he": "קאנטרי קלאב",
+      "id": "KNTRY",
+      "lat": 32.14083,
+      "lon": 34.80139,
+      "reporting": "mandatory"
+     },
+     {
+      "en": "Pardes",
+      "he": "פרדס",
+      "id": "PARDS",
+      "lat": 32.10278,
+      "lon": 34.84778,
+      "reporting": "mandatory"
+     },
+     {
+      "en": "Rokach",
+      "he": "רוקח",
+      "id": "ROKCH",
+      "lat": 32.1025,
+      "lon": 34.80361,
+      "reporting": "on-request"
+     },
+     {
+      "en": "Shfayim",
+      "he": "שפיים",
+      "id": "SFAIM",
+      "lat": 32.21056,
+      "lon": 34.80722,
+      "reporting": "mandatory"
+     },
+     {
+      "en": "Wingate",
+      "he": "וינגייט",
+      "id": "VINGT",
+      "lat": 32.25556,
+      "lon": 34.81694,
+      "reporting": "on-request"
+     }
+    ],
+    "qnh": null,
+    "runway": [
+     [
+      32.181949,
+      34.830179
+     ],
+     [
+      32.179249,
+      34.839225
+     ]
+    ],
+    "runway_ids": [
+     "10",
+     "28"
+    ],
+    "runway_in_use": "28",
+    "runway_ts": "2026-12-01T09:00:20+00:00",
+    "wind": "270/08"
+   },
+   "baseline": true,
+   "feed": [
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/0.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090000Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "downwind"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie downwind 28",
+     "ts_local": "2026-12-01T11:00:00+00:00",
+     "ts_utc": "2026-12-01T09:00:00+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "addressee"
+      }
+     ],
+     "audio": "a/20.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090020Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "tower",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "downwind"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie number two traffic ahead on base.",
+     "ts_local": "2026-12-01T11:00:20+00:00",
+     "ts_utc": "2026-12-01T09:00:20+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CDK",
+       "role": "addressee"
+      }
+     ],
+     "audio": "a/20.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CDK",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090020Z.1.2",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "tower",
+     "states": [
+      {
+       "callsign": "CDK",
+       "confidence": "high",
+       "flag": null,
+       "state": "final"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Delta Kilo cleared to land 28 wind 270 at 8.",
+     "ts_local": "2026-12-01T11:00:20+00:00",
+     "ts_utc": "2026-12-01T09:00:20+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CDK",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/30.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CDK",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090030Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CDK",
+       "confidence": "high",
+       "flag": null,
+       "state": "final"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Yankee Delta Kilo cleared to land",
+     "ts_local": "2026-12-01T11:00:30+00:00",
+     "ts_utc": "2026-12-01T09:00:30+00:00"
+    },
+    {
+     "aircraft": [],
+     "audio": "a/45.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": null,
+     "confidence": "low",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090045Z.1.1",
+     "intent": "unclear",
+     "reply_to": null,
+     "speaker": "unknown",
+     "summary_en": "Raw transcript (not analysed)",
+     "text": "Charlie Sierra November ready",
+     "ts_local": "2026-12-01T11:00:45+00:00",
+     "ts_utc": "2026-12-01T09:00:45+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CSN",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/60.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CSN",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090100Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CSN",
+       "confidence": "high",
+       "flag": null,
+       "state": "taxiing"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Sierra November taxi holding point 28",
+     "ts_local": "2026-12-01T11:01:00+00:00",
+     "ts_utc": "2026-12-01T09:01:00+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/90.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090130Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "base"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie base",
+     "ts_local": "2026-12-01T11:01:30+00:00",
+     "ts_utc": "2026-12-01T09:01:30+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/95.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "low",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090135Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "summary_en": "s",
+     "text": "Whiskey Charlie mumble",
+     "ts_local": "2026-12-01T11:01:35+00:00",
+     "ts_utc": "2026-12-01T09:01:35+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CDK",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/130.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CDK",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090210Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CDK",
+       "confidence": "low",
+       "flag": "rollout, but the transponder says airborne",
+       "state": "rollout"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Delta Kilo vacating",
+     "ts_local": "2026-12-01T11:02:10+00:00",
+     "ts_utc": "2026-12-01T09:02:10+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/150.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090230Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "downwind"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie downwind again",
+     "ts_local": "2026-12-01T11:02:30+00:00",
+     "ts_utc": "2026-12-01T09:02:30+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CHP",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/170.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CHP",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090250Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CHP",
+       "confidence": "high",
+       "flag": null,
+       "state": "inbound"
+      }
+     ],
+     "summary_en": "s",
+     "text": "צ'רלי הוטל פאפא מבצרה 1200",
+     "ts_local": "2026-12-01T11:02:50+00:00",
+     "ts_utc": "2026-12-01T09:02:50+00:00"
+    }
+   ],
+   "now": "2026-12-01T09:02:51+00:00",
+   "replay": null,
+   "traffic": [
+    {
+     "age_s": 31,
+     "callsign": "CDK",
+     "ga": true,
+     "hex": "7394a1",
+     "msgs": 12,
+     "on_ground": true,
+     "status": "ground",
+     "trend": null,
+     "type": "P28A"
+    },
+    {
+     "age_s": 31,
+     "alt_ft": 700,
+     "callsign": "CWC",
+     "ga": true,
+     "hex": "7394e3",
+     "msgs": 9,
+     "status": "airborne",
+     "trend": "descending",
+     "type": "C152",
+     "vrate": -400
+    },
+    {
+     "age_s": 201,
+     "alt_ft": 100,
+     "callsign": "CSN",
+     "ga": true,
+     "hex": "7394f4",
+     "msgs": 7,
+     "status": "ground",
+     "trend": null,
+     "type": "C172"
+    }
+   ],
+   "version": 11
+  },
+  "260": {
+   "aircraft": [
+    {
+     "altitude_ft": 1200.0,
+     "callsign": "CHP",
+     "confirmed": false,
+     "flags": [
+      "heard once, no transponder seen"
+     ],
+     "heard_radio": true,
+     "history": [
+      "2026-12-01T090250Z.1.1"
+     ],
+     "intent": "x",
+     "last_seen": "2026-12-01T09:02:50+00:00",
+     "leg_ts": "2026-12-01T09:02:50+00:00",
+     "on_ground": false,
+     "phase": "inbound",
+     "runway": null,
+     "state": "inbound",
+     "state_conf": "low",
+     "state_reason": "r",
+     "state_ts": "2026-12-01T09:02:50+00:00",
+     "transitions": [
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090250Z.1.1",
+       "from": null,
+       "to": "inbound",
+       "ts": "2026-12-01T09:02:50+00:00",
+       "valid": true,
+       "why": null
+      }
+     ]
+    },
+    {
+     "aircraft_type": "C152",
+     "altitude_ft": 700,
+     "callsign": "CWC",
+     "confirmed": true,
+     "flags": [],
+     "follows": null,
+     "heard_radio": true,
+     "history": [
+      "2026-12-01T090000Z.1.1",
+      "2026-12-01T090020Z.1.1",
+      "2026-12-01T090130Z.1.1",
+      "2026-12-01T090230Z.1.1"
+     ],
+     "intent": "x",
+     "last_seen": "2026-12-01T09:02:30+00:00",
+     "lat": 32.18846,
+     "leg_ts": "2026-12-01T09:02:30+00:00",
+     "lon": 34.85172,
+     "on_ground": false,
+     "phase": "downwind",
+     "pos_ts": "2026-12-01T09:04:05+00:00",
+     "pos_unc_m": 1075,
+     "runway": "28",
+     "seq": 2,
+     "seq_ts": "2026-12-01T09:00:20+00:00",
+     "sequence": "number 2",
+     "state": "downwind",
+     "state_conf": "high",
+     "state_reason": "r",
+     "state_ts": "2026-12-01T09:02:30+00:00",
+     "transitions": [
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090000Z.1.1",
+       "from": null,
+       "to": "downwind",
+       "ts": "2026-12-01T09:00:00+00:00",
+       "valid": true,
+       "why": null
+      },
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090020Z.1.1",
+       "from": "downwind",
+       "to": "downwind",
+       "ts": "2026-12-01T09:00:20+00:00",
+       "valid": true,
+       "why": null
+      },
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090130Z.1.1",
+       "from": "downwind",
+       "to": "base",
+       "ts": "2026-12-01T09:01:30+00:00",
+       "valid": true,
+       "why": null
+      },
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090230Z.1.1",
+       "from": "base",
+       "to": "downwind",
+       "ts": "2026-12-01T09:02:30+00:00",
+       "valid": true,
+       "why": null
+      }
+     ],
+     "xpdr": {
+      "age_s": 120,
+      "alt_ft": 700,
+      "status": "airborne",
+      "trend": "descending"
+     },
+     "zone": "downwind"
+    },
+    {
+     "aircraft_type": "P28A",
+     "callsign": "CDK",
+     "confirmed": true,
+     "flags": [
+      "rollout, but the transponder says airborne",
+      "was rollout 130 s ago, probably taxiing now"
+     ],
+     "heard_radio": true,
+     "history": [
+      "2026-12-01T090020Z.1.2",
+      "2026-12-01T090030Z.1.1",
+      "2026-12-01T090210Z.1.1"
+     ],
+     "intent": "x",
+     "last_seen": "2026-12-01T09:02:20+00:00",
+     "lat": 32.18001,
+     "leg_ts": "2026-12-01T09:02:10+00:00",
+     "lon": 34.8347,
+     "on_ground": true,
+     "phase": "taxiing",
+     "pos_src": "adsb",
+     "pos_ts": "2026-12-01T09:04:05+00:00",
+     "runway": "28",
+     "state": "rollout",
+     "state_conf": "low",
+     "state_projected": "taxiing",
+     "state_reason": "r",
+     "state_ts": "2026-12-01T09:02:10+00:00",
+     "transitions": [
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090020Z.1.2",
+       "from": null,
+       "to": "final",
+       "ts": "2026-12-01T09:00:20+00:00",
+       "valid": true,
+       "why": null
+      },
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090030Z.1.1",
+       "from": "final",
+       "to": "final",
+       "ts": "2026-12-01T09:00:30+00:00",
+       "valid": true,
+       "why": null
+      },
+      {
+       "confidence": "low",
+       "evidence": "2026-12-01T090210Z.1.1",
+       "from": "final",
+       "to": "rollout",
+       "ts": "2026-12-01T09:02:10+00:00",
+       "valid": false,
+       "why": "rollout, but the transponder says airborne"
+      }
+     ],
+     "xpdr": {
+      "age_s": 120,
+      "on_ground": true,
+      "status": "ground"
+     },
+     "zone": "taxiway"
+    },
+    {
+     "aircraft_type": "C172",
+     "callsign": "CSN",
+     "confirmed": true,
+     "flags": [],
+     "heard_radio": true,
+     "history": [
+      "2026-12-01T090100Z.1.1"
+     ],
+     "intent": "x",
+     "last_seen": "2026-12-01T09:01:00+00:00",
+     "lat": 32.18001,
+     "leg_ts": "2026-12-01T09:01:00+00:00",
+     "lon": 34.8347,
+     "on_ground": true,
+     "phase": "taxiing",
+     "pos_ts": "2026-12-01T09:01:00+00:00",
+     "pos_unc_m": 500,
+     "runway": "28",
+     "state": "taxiing",
+     "state_conf": "high",
+     "state_reason": "r",
+     "state_ts": "2026-12-01T09:01:00+00:00",
+     "transitions": [
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090100Z.1.1",
+       "from": null,
+       "to": "taxiing",
+       "ts": "2026-12-01T09:01:00+00:00",
+       "valid": true,
+       "why": null
+      }
+     ],
+     "xpdr": {
+      "age_s": 290,
+      "alt_ft": 100,
+      "status": "ground"
+     },
+     "zone": "taxiway"
+    }
+   ],
+   "airport": {
+    "ops": [],
+    "qnh": null,
+    "runway_in_use": "28",
+    "runway_ts": "2026-12-01T09:00:20+00:00",
+    "wind": "270/08"
+   },
+   "baseline": true,
+   "feed": [
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/0.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090000Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "downwind"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie downwind 28",
+     "ts_local": "2026-12-01T11:00:00+00:00",
+     "ts_utc": "2026-12-01T09:00:00+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "addressee"
+      }
+     ],
+     "audio": "a/20.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090020Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "tower",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "downwind"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie number two traffic ahead on base.",
+     "ts_local": "2026-12-01T11:00:20+00:00",
+     "ts_utc": "2026-12-01T09:00:20+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CDK",
+       "role": "addressee"
+      }
+     ],
+     "audio": "a/20.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CDK",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090020Z.1.2",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "tower",
+     "states": [
+      {
+       "callsign": "CDK",
+       "confidence": "high",
+       "flag": null,
+       "state": "final"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Delta Kilo cleared to land 28 wind 270 at 8.",
+     "ts_local": "2026-12-01T11:00:20+00:00",
+     "ts_utc": "2026-12-01T09:00:20+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CDK",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/30.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CDK",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090030Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CDK",
+       "confidence": "high",
+       "flag": null,
+       "state": "final"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Yankee Delta Kilo cleared to land",
+     "ts_local": "2026-12-01T11:00:30+00:00",
+     "ts_utc": "2026-12-01T09:00:30+00:00"
+    },
+    {
+     "aircraft": [],
+     "audio": "a/45.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": null,
+     "confidence": "low",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090045Z.1.1",
+     "intent": "unclear",
+     "reply_to": null,
+     "speaker": "unknown",
+     "summary_en": "Raw transcript (not analysed)",
+     "text": "Charlie Sierra November ready",
+     "ts_local": "2026-12-01T11:00:45+00:00",
+     "ts_utc": "2026-12-01T09:00:45+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CSN",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/60.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CSN",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090100Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CSN",
+       "confidence": "high",
+       "flag": null,
+       "state": "taxiing"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Sierra November taxi holding point 28",
+     "ts_local": "2026-12-01T11:01:00+00:00",
+     "ts_utc": "2026-12-01T09:01:00+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/90.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090130Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "base"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie base",
+     "ts_local": "2026-12-01T11:01:30+00:00",
+     "ts_utc": "2026-12-01T09:01:30+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/95.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "low",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090135Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "summary_en": "s",
+     "text": "Whiskey Charlie mumble",
+     "ts_local": "2026-12-01T11:01:35+00:00",
+     "ts_utc": "2026-12-01T09:01:35+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CDK",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/130.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CDK",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090210Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CDK",
+       "confidence": "low",
+       "flag": "rollout, but the transponder says airborne",
+       "state": "rollout"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Delta Kilo vacating",
+     "ts_local": "2026-12-01T11:02:10+00:00",
+     "ts_utc": "2026-12-01T09:02:10+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/150.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090230Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "downwind"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie downwind again",
+     "ts_local": "2026-12-01T11:02:30+00:00",
+     "ts_utc": "2026-12-01T09:02:30+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CHP",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/170.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CHP",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090250Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CHP",
+       "confidence": "high",
+       "flag": null,
+       "state": "inbound"
+      }
+     ],
+     "summary_en": "s",
+     "text": "צ'רלי הוטל פאפא מבצרה 1200",
+     "ts_local": "2026-12-01T11:02:50+00:00",
+     "ts_utc": "2026-12-01T09:02:50+00:00"
+    }
+   ],
+   "now": "2026-12-01T09:04:20+00:00",
+   "replay": null,
+   "traffic": [
+    {
+     "age_s": 120,
+     "callsign": "CDK",
+     "ga": true,
+     "hex": "7394a1",
+     "msgs": 12,
+     "on_ground": true,
+     "status": "ground",
+     "trend": null,
+     "type": "P28A"
+    },
+    {
+     "age_s": 120,
+     "alt_ft": 700,
+     "callsign": "CWC",
+     "ga": true,
+     "hex": "7394e3",
+     "msgs": 9,
+     "status": "airborne",
+     "trend": "descending",
+     "type": "C152",
+     "vrate": -400
+    },
+    {
+     "age_s": 290,
+     "alt_ft": 100,
+     "callsign": "CSN",
+     "ga": true,
+     "hex": "7394f4",
+     "msgs": 7,
+     "status": "ground",
+     "trend": null,
+     "type": "C172"
+    }
+   ],
+   "version": 11
+  },
+  "500": {
+   "aircraft": [
+    {
+     "aircraft_type": "C152",
+     "altitude_ft": 700,
+     "callsign": "CWC",
+     "confirmed": true,
+     "flags": [
+      "was downwind 350 s ago, probably taxiing now"
+     ],
+     "follows": null,
+     "heard_radio": true,
+     "history": [
+      "2026-12-01T090000Z.1.1",
+      "2026-12-01T090020Z.1.1",
+      "2026-12-01T090130Z.1.1",
+      "2026-12-01T090230Z.1.1"
+     ],
+     "intent": "x",
+     "last_seen": "2026-12-01T09:02:30+00:00",
+     "lat": 32.18001,
+     "leg_ts": "2026-12-01T09:02:30+00:00",
+     "lon": 34.8347,
+     "on_ground": true,
+     "phase": "taxiing",
+     "pos_ts": "2026-12-01T09:08:05+00:00",
+     "pos_unc_m": 155,
+     "runway": "28",
+     "seq": 2,
+     "seq_ts": "2026-12-01T09:00:20+00:00",
+     "state": "downwind",
+     "state_conf": "low",
+     "state_projected": "taxiing",
+     "state_reason": "r",
+     "state_ts": "2026-12-01T09:02:30+00:00",
+     "transitions": [
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090000Z.1.1",
+       "from": null,
+       "to": "downwind",
+       "ts": "2026-12-01T09:00:00+00:00",
+       "valid": true,
+       "why": null
+      },
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090020Z.1.1",
+       "from": "downwind",
+       "to": "downwind",
+       "ts": "2026-12-01T09:00:20+00:00",
+       "valid": true,
+       "why": null
+      },
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090130Z.1.1",
+       "from": "downwind",
+       "to": "base",
+       "ts": "2026-12-01T09:01:30+00:00",
+       "valid": true,
+       "why": null
+      },
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090230Z.1.1",
+       "from": "base",
+       "to": "downwind",
+       "ts": "2026-12-01T09:02:30+00:00",
+       "valid": true,
+       "why": null
+      }
+     ],
+     "xpdr": {
+      "age_s": 360,
+      "alt_ft": 700,
+      "stale": true
+     },
+     "zone": "taxiway"
+    },
+    {
+     "aircraft_type": "P28A",
+     "altitude_ft": 1500,
+     "callsign": "CDK",
+     "confirmed": true,
+     "flags": [
+      "rollout, but the transponder says airborne",
+      "nothing heard for 370 s (was rollout)"
+     ],
+     "heard_radio": true,
+     "history": [
+      "2026-12-01T090020Z.1.2",
+      "2026-12-01T090030Z.1.1",
+      "2026-12-01T090210Z.1.1"
+     ],
+     "intent": "x",
+     "last_seen": "2026-12-01T09:02:20+00:00",
+     "leg_ts": "2026-12-01T09:02:10+00:00",
+     "on_ground": false,
+     "phase": "unknown",
+     "pos_src": "adsb",
+     "runway": "28",
+     "state": "rollout",
+     "state_conf": "low",
+     "state_projected": "unknown",
+     "state_reason": "r",
+     "state_ts": "2026-12-01T09:02:10+00:00",
+     "transitions": [
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090020Z.1.2",
+       "from": null,
+       "to": "final",
+       "ts": "2026-12-01T09:00:20+00:00",
+       "valid": true,
+       "why": null
+      },
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090030Z.1.1",
+       "from": "final",
+       "to": "final",
+       "ts": "2026-12-01T09:00:30+00:00",
+       "valid": true,
+       "why": null
+      },
+      {
+       "confidence": "low",
+       "evidence": "2026-12-01T090210Z.1.1",
+       "from": "final",
+       "to": "rollout",
+       "ts": "2026-12-01T09:02:10+00:00",
+       "valid": false,
+       "why": "rollout, but the transponder says airborne"
+      }
+     ],
+     "xpdr": {
+      "age_s": 360,
+      "on_ground": true,
+      "stale": true
+     }
+    },
+    {
+     "aircraft_type": "C172",
+     "callsign": "CSN",
+     "confirmed": true,
+     "flags": [
+      "nothing heard for 440 s (was taxiing)"
+     ],
+     "heard_radio": true,
+     "history": [
+      "2026-12-01T090100Z.1.1"
+     ],
+     "intent": "x",
+     "last_seen": "2026-12-01T09:01:00+00:00",
+     "leg_ts": "2026-12-01T09:01:00+00:00",
+     "on_ground": true,
+     "phase": "unknown",
+     "runway": "28",
+     "state": "taxiing",
+     "state_conf": "low",
+     "state_projected": "unknown",
+     "state_reason": "r",
+     "state_ts": "2026-12-01T09:01:00+00:00",
+     "transitions": [
+      {
+       "confidence": "high",
+       "evidence": "2026-12-01T090100Z.1.1",
+       "from": null,
+       "to": "taxiing",
+       "ts": "2026-12-01T09:01:00+00:00",
+       "valid": true,
+       "why": null
+      }
+     ],
+     "xpdr": {
+      "age_s": 530,
+      "alt_ft": 100,
+      "stale": true
+     }
+    }
+   ],
+   "airport": {
+    "ops": [],
+    "qnh": null,
+    "runway_in_use": "28",
+    "runway_ts": "2026-12-01T09:00:20+00:00",
+    "wind": "270/08"
+   },
+   "baseline": true,
+   "feed": [
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/0.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090000Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "downwind"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie downwind 28",
+     "ts_local": "2026-12-01T11:00:00+00:00",
+     "ts_utc": "2026-12-01T09:00:00+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "addressee"
+      }
+     ],
+     "audio": "a/20.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090020Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "tower",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "downwind"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie number two traffic ahead on base.",
+     "ts_local": "2026-12-01T11:00:20+00:00",
+     "ts_utc": "2026-12-01T09:00:20+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CDK",
+       "role": "addressee"
+      }
+     ],
+     "audio": "a/20.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CDK",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090020Z.1.2",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "tower",
+     "states": [
+      {
+       "callsign": "CDK",
+       "confidence": "high",
+       "flag": null,
+       "state": "final"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Delta Kilo cleared to land 28 wind 270 at 8.",
+     "ts_local": "2026-12-01T11:00:20+00:00",
+     "ts_utc": "2026-12-01T09:00:20+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CDK",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/30.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CDK",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090030Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CDK",
+       "confidence": "high",
+       "flag": null,
+       "state": "final"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Yankee Delta Kilo cleared to land",
+     "ts_local": "2026-12-01T11:00:30+00:00",
+     "ts_utc": "2026-12-01T09:00:30+00:00"
+    },
+    {
+     "aircraft": [],
+     "audio": "a/45.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": null,
+     "confidence": "low",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090045Z.1.1",
+     "intent": "unclear",
+     "reply_to": null,
+     "speaker": "unknown",
+     "summary_en": "Raw transcript (not analysed)",
+     "text": "Charlie Sierra November ready",
+     "ts_local": "2026-12-01T11:00:45+00:00",
+     "ts_utc": "2026-12-01T09:00:45+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CSN",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/60.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CSN",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090100Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CSN",
+       "confidence": "high",
+       "flag": null,
+       "state": "taxiing"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Sierra November taxi holding point 28",
+     "ts_local": "2026-12-01T11:01:00+00:00",
+     "ts_utc": "2026-12-01T09:01:00+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/90.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090130Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "base"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie base",
+     "ts_local": "2026-12-01T11:01:30+00:00",
+     "ts_utc": "2026-12-01T09:01:30+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/95.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "low",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090135Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "summary_en": "s",
+     "text": "Whiskey Charlie mumble",
+     "ts_local": "2026-12-01T11:01:35+00:00",
+     "ts_utc": "2026-12-01T09:01:35+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CDK",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/130.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CDK",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090210Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CDK",
+       "confidence": "low",
+       "flag": "rollout, but the transponder says airborne",
+       "state": "rollout"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Delta Kilo vacating",
+     "ts_local": "2026-12-01T11:02:10+00:00",
+     "ts_utc": "2026-12-01T09:02:10+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CWC",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/150.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CWC",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090230Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CWC",
+       "confidence": "high",
+       "flag": null,
+       "state": "downwind"
+      }
+     ],
+     "summary_en": "s",
+     "text": "Charlie Whiskey Charlie downwind again",
+     "ts_local": "2026-12-01T11:02:30+00:00",
+     "ts_utc": "2026-12-01T09:02:30+00:00"
+    },
+    {
+     "aircraft": [
+      {
+       "callsign": "CHP",
+       "role": "sender"
+      }
+     ],
+     "audio": "a/170.wav",
+     "audio_end_s": 6.0,
+     "audio_start_s": 0.0,
+     "callsign": "CHP",
+     "confidence": "high",
+     "duration_s": 6.0,
+     "id": "2026-12-01T090250Z.1.1",
+     "intent": "x",
+     "reply_to": null,
+     "speaker": "aircraft",
+     "states": [
+      {
+       "callsign": "CHP",
+       "confidence": "high",
+       "flag": null,
+       "state": "inbound"
+      }
+     ],
+     "summary_en": "s",
+     "text": "צ'רלי הוטל פאפא מבצרה 1200",
+     "ts_local": "2026-12-01T11:02:50+00:00",
+     "ts_utc": "2026-12-01T09:02:50+00:00"
+    }
+   ],
+   "now": "2026-12-01T09:08:20+00:00",
+   "replay": null,
+   "traffic": [
+    {
+     "age_s": 360,
+     "callsign": "CDK",
+     "ga": true,
+     "hex": "7394a1",
+     "msgs": 12,
+     "on_ground": true,
+     "stale": true,
+     "status": null,
+     "trend": null,
+     "type": "P28A"
+    },
+    {
+     "age_s": 360,
+     "alt_ft": 700,
+     "callsign": "CWC",
+     "ga": true,
+     "hex": "7394e3",
+     "msgs": 9,
+     "stale": true,
+     "status": null,
+     "trend": null,
+     "type": "C152",
+     "vrate": -400
+    },
+    {
+     "age_s": 530,
+     "alt_ft": 100,
+     "callsign": "CSN",
+     "ga": true,
+     "hex": "7394f4",
+     "msgs": 7,
+     "stale": true,
+     "status": null,
+     "trend": null,
+     "type": "C172"
+    }
+   ],
+   "version": 11
+  }
+ }
+}

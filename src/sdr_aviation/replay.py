@@ -6,12 +6,12 @@ jumps over idle stretches (longer than `idle_cap_s` real seconds), so a morning 
 
 from __future__ import annotations
 
-import json
 import threading
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from . import storage
 from .config import ROOT
 
 
@@ -59,20 +59,11 @@ def load_records(cfg: dict, root: Path = ROOT, day: str | None = None, fresh: bo
     (`*.tx.jsonl`) to re-analyse."""
     from . import schema
 
-    log_dir = root / cfg["storage"]["log_dir"]
-    out = []
     if fresh:
-        for p in log_dir.glob("*.tx.jsonl"):
-            out += [
-                r
-                for r in map(json.loads, filter(None, p.read_text(encoding="utf-8").splitlines()))
-                if (not day or r["ts_utc"].startswith(day)) and r.get("text")
-            ]
+        out = [r for r in storage.read_days(cfg, storage.TX, root) if r.get("text")]
     else:
-        for p in log_dir.glob("*.transcript.jsonl"):
-            for doc in map(json.loads, filter(None, p.read_text(encoding="utf-8").splitlines())):
-                out += [r for r in schema.flat_records(doc) if not day or r["ts_utc"].startswith(day)]
-    return sorted(out, key=lambda r: r["ts_utc"])
+        out = [r for doc in storage.read_days(cfg, storage.TRANSCRIPT, root) for r in schema.flat_records(doc)]
+    return sorted((r for r in out if not day or r["ts_utc"].startswith(day)), key=lambda r: r["ts_utc"])
 
 
 def from_local(records: list[dict], hhmm: str) -> list[dict]:
@@ -91,14 +82,8 @@ def until_local(records: list[dict], hhmm: str) -> list[dict]:
 
 def load_captures(cfg: dict, root: Path = ROOT, day: str | None = None) -> list[dict]:
     """Every recorded transmission (the capture log), including clips that were never transcribed."""
-    out = []
-    for p in (root / cfg["storage"]["log_dir"]).glob("????-??-??.jsonl"):
-        out += [
-            r
-            for r in map(json.loads, filter(None, p.read_text(encoding="utf-8").splitlines()))
-            if not day or r["ts_utc"].startswith(day)
-        ]
-    return sorted(out, key=lambda r: r["ts_utc"])
+    out = storage.read_days(cfg, storage.CAPTURE, root)
+    return sorted((r for r in out if not day or r["ts_utc"].startswith(day)), key=lambda r: r["ts_utc"])
 
 
 def retranscribing_apply(tracker, records: list[dict], cfg: dict, transcribe_fn, workers: int = 4, log=print):
