@@ -7,7 +7,7 @@ import numpy as np
 import typer
 from dotenv import load_dotenv
 
-from . import config, radio
+from . import config, radio, storage
 
 app = typer.Typer(help="RTL-SDR aviation monitor (LLHZ 125.6).", no_args_is_help=True)
 
@@ -91,19 +91,12 @@ def transcribe(wav: str) -> None:
 @app.command()
 def label(newest_first: bool = True) -> None:
     """Listen to captured clips and type what was said (Enter = skip, q = quit). Builds data/eval/labels.jsonl."""
-    import json
     import subprocess
 
     from .evaluate import load_labels, save_label
 
     cfg = config.load()
-    log_dir = config.ROOT / cfg["storage"]["log_dir"]
-    entries = [
-        json.loads(line)
-        for p in sorted(log_dir.glob("????-??-??.jsonl"))
-        for line in p.read_text().splitlines()
-        if line
-    ]
+    entries = storage.read_days(cfg, storage.CAPTURE)
     done = load_labels()
     todo = [e for e in entries if e["id"] not in done][:: -1 if newest_first else 1]
     typer.echo(
@@ -235,8 +228,8 @@ def redemod(
     import subprocess
     from pathlib import Path
 
+    from .audio import write_wav
     from .iq import demod_clip, sidecar
-    from .log import write_wav
 
     wav, cu8 = _clip(clip)
     if not cu8.exists():
@@ -347,16 +340,12 @@ def state_check(
 ) -> None:
     """Replay the stored transcripts' aircraft state updates and list the impossible transitions (a jump the state graph or the
     transponder rules out). The measure of how often the history contains something impossible."""
-    import json
     from datetime import datetime
 
     from . import aircraft, schema
 
     cfg = config.load()
-    docs = []
-    for p in sorted((config.ROOT / cfg["storage"]["log_dir"]).glob("????-??-??.transcript.jsonl")):
-        if not day or p.name.startswith(day):
-            docs += [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line]
+    docs = [d for d in storage.read_days(cfg, storage.TRANSCRIPT) if d["clip"].startswith(day)]
     ups = schema.state_updates(docs)
     bad = aircraft.check_updates(ups)
     typer.echo(f"{len(docs)} clip(s), {len(ups)} state update(s), {len(bad)} impossible transition(s)")

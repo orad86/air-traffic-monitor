@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from . import aircraft as acft
-from . import hebrew_numbers, phonetic, schema, transponder, waypoints
+from . import hebrew_numbers, phonetic, schema, storage, transponder, waypoints
 from .airport import GROUND_ZONES, Airport, load_points
 from .config import ROOT
 from .transcribe import client, log_usage, usage_today
@@ -293,26 +293,11 @@ class Tracker:
         return transponder.callsigns(roster)
 
     # ---- persistence ----------------------------------------------------
-    def _log_dir(self) -> Path:
-        return self.root / self.cfg["storage"]["log_dir"]
-
     def _load(self) -> None:
-        """Replay the transcript documents, day by day, oldest first."""
-        for day in sorted(p.name[:10] for p in self._log_dir().glob("????-??-??.transcript.jsonl")):
-            for rec in self.stored_records(day):
+        """Replay the transcript documents, oldest first."""
+        for doc in storage.read_days(self.cfg, storage.TRANSCRIPT, self.root):
+            for rec in schema.flat_records(doc):
                 self._apply(rec)
-
-    def stored_records(self, day: str) -> list[dict]:
-        """The applied records of a day, oldest first: one flat record per message of each transcript document."""
-        path = self._log_dir() / f"{day}.transcript.jsonl"
-        if not path.exists():
-            return []
-        return [
-            r
-            for line in path.read_text(encoding="utf-8").splitlines()
-            if line
-            for r in schema.flat_records(json.loads(line))
-        ]
 
     # ---- state update (pure, no LLM) ------------------------------------
     FEED_KEYS = (
@@ -894,10 +879,7 @@ class Tracker:
             "transmissions": trs,
             "aircraft_updates": updates,
         }
-        path = self._log_dir() / f"{row['id'][:10]}.transcript.jsonl"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(doc, ensure_ascii=False) + "\n")
+        storage.append_jsonl(storage.day_file(self.cfg, row["id"][:10], storage.TRANSCRIPT, self.root), doc)
         flat = schema.flat_records(doc)
         for rec in flat:
             self._apply(rec)

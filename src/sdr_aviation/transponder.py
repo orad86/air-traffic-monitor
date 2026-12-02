@@ -13,7 +13,6 @@ the minutes before `ts`.
 from __future__ import annotations
 
 import gzip
-import json
 import math
 import re
 import shutil
@@ -24,6 +23,7 @@ from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 
+from . import storage
 from .config import ROOT
 
 REGISTRY_PATH = ROOT / "data/reference/4x_aircraft.json"
@@ -69,14 +69,13 @@ def update_registry(path: Path = REGISTRY_PATH, fetch=None) -> int:
         "updated": datetime.now(UTC).date().isoformat(),
         "aircraft": dict(sorted((new | manual).items())),
     }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(doc, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
+    storage.write_json(path, doc, indent=0)
     load_registry.cache_clear()
     return len(doc["aircraft"])
 
 
 def _read_registry(path: Path) -> dict[str, dict]:
-    return json.loads(path.read_text(encoding="utf-8"))["aircraft"] if path.exists() else {}
+    return storage.read_json(path)["aircraft"] if path.exists() else {}
 
 
 @lru_cache(maxsize=4)
@@ -133,7 +132,7 @@ def burst(cfg: dict, popen=subprocess.Popen, sleep=time.sleep) -> dict:
         f = Path(d) / "aircraft.json"
         if not f.exists():
             raise RuntimeError("dump1090 wrote no aircraft.json (dwell too short?)")
-        return json.loads(f.read_text())
+        return storage.read_json(f)
 
 
 # ---- parsing (pure) -------------------------------------------------------------
@@ -209,15 +208,8 @@ def scan(cfg: dict, registry: dict | None = None, now: datetime | None = None, *
 
 
 # ---- log + lookup ------------------------------------------------------------------
-def log_path(day: str, cfg: dict, root: Path = ROOT) -> Path:
-    return root / cfg["storage"]["log_dir"] / f"{day}.xpdr.jsonl"
-
-
 def log_burst(rec: dict, cfg: dict, root: Path = ROOT) -> None:
-    p = log_path(rec["ts"][:10], cfg, root)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    with open(p, "a", encoding="utf-8") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    storage.append_jsonl(storage.day_file(cfg, rec["ts"][:10], storage.XPDR, root), rec)
 
 
 _cache: dict[Path, tuple[float, int, list[dict]]] = {}
@@ -230,7 +222,7 @@ def _read(p: Path) -> list[dict]:
     hit = _cache.get(p)
     if hit and hit[0] == st.st_mtime and hit[1] == st.st_size:
         return hit[2]
-    rows = [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line]
+    rows = storage.read_jsonl(p)
     _cache[p] = (st.st_mtime, st.st_size, rows)
     return rows
 
@@ -261,7 +253,7 @@ def _bursts(ts: datetime, window: timedelta, cfg: dict, root: Path) -> list[tupl
     days = {(ts - window).date().isoformat(), ts.date().isoformat()}
     out = []
     for day in sorted(days):
-        for b in _read(log_path(day, cfg, root)):
+        for b in _read(storage.day_file(cfg, day, storage.XPDR, root)):
             bt = datetime.fromisoformat(b["ts"])
             if ts - window <= bt <= ts:
                 out.append((bt, b))

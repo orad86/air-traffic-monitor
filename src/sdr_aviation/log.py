@@ -2,35 +2,23 @@
 
 from __future__ import annotations
 
-import json
-import wave
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
 
-from . import __version__
+from . import __version__, storage
+from .audio import rms_db, write_wav
 from .config import ROOT, Radio
 from .squelch import Segment
 
 
-def write_wav(path: Path, audio: np.ndarray, sample_rate: int) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2")
-    with wave.open(str(path), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(sample_rate)
-        w.writeframes(pcm.tobytes())
-
-
 def audio_stats(audio: np.ndarray) -> dict:
     """Level of the WAV we hand to the transcriber: too quiet or clipped both hurt."""
-    a = np.abs(audio.astype(np.float64))
     return {
-        "audio_rms_db": round(20 * float(np.log10(max(float(np.sqrt(np.mean(a**2))), 1e-9))), 1),
-        "audio_clip_pct": round(100 * float(np.mean(a >= 1.0)), 3),
+        "audio_rms_db": round(rms_db(audio), 1),
+        "audio_clip_pct": round(100 * float(np.mean(np.abs(audio) >= 1.0)), 3),
     }
 
 
@@ -48,18 +36,18 @@ def iq_meta(r: Radio) -> dict:
     }
 
 
-def save_segment(seg: Segment, storage: dict, root: Path = ROOT, radio: Radio | None = None) -> dict:
+def save_segment(seg: Segment, cfg: dict, root: Path = ROOT, radio: Radio | None = None) -> dict:
     """Persist a segment; return the log entry (also appended to data/log/YYYY-MM-DD.jsonl).
 
-    With raw IQ in the segment (and storage.save_iq, default on) also writes <stamp>.cu8 (interleaved uint8
+    With raw IQ in the segment (and [storage] save_iq) also writes <stamp>.cu8 (interleaved uint8
     I/Q, opens in inspectrum / SDR++) plus <stamp>.cu8.json (tuning, gain, rate, version) and adds IQ quality
     metrics to the entry (see iq.analyze)."""
-    day = seg.start.strftime("%Y-%m-%d")
-    stamp = seg.start.strftime("%H%M%S")
-    rel = Path(storage["audio_dir"]) / day / f"{stamp}.wav"
+    cid = storage.clip_id(seg.start)
+    day, stamp = cid[:10], cid[11:17]
+    rel = Path(cfg["storage"]["audio_dir"]) / day / f"{stamp}.wav"
     write_wav(root / rel, seg.audio, seg.sample_rate)
     entry = {
-        "id": f"{day}T{stamp}Z",
+        "id": cid,
         "ts_utc": seg.start.isoformat(timespec="seconds"),
         "ts_local": seg.start.astimezone().isoformat(timespec="seconds"),
         "duration_s": round(seg.duration_s, 2),
@@ -69,40 +57,37 @@ def save_segment(seg: Segment, storage: dict, root: Path = ROOT, radio: Radio | 
         "audio": str(rel),
         **audio_stats(seg.audio),
     }
-    if seg.raw and radio and storage.get("save_iq", True):
+    if seg.raw and radio and cfg["storage"]["save_iq"]:
         from .iq import analyze
 
         iq_rel = rel.with_suffix(".cu8")
         meta = iq_meta(radio)
         (root / iq_rel).write_bytes(seg.raw)
-        Path(str(root / iq_rel) + ".json").write_text(json.dumps({**meta, "id": entry["id"]}, indent=1))
+        storage.write_json(storage.sidecar_path(root / iq_rel), {**meta, "id": entry["id"]})
         entry["iq"] = str(iq_rel)
         try:
             entry["rf"] = analyze(seg.raw, meta)
         except Exception as err:  # diagnostics must never cost us the recording
             entry["rf"] = {"error": str(err)}
-    log = root / storage["log_dir"] / f"{day}.jsonl"
-    log.parent.mkdir(parents=True, exist_ok=True)
-    with open(log, "a", encoding="utf-8") as f:
-        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    storage.append_jsonl(storage.day_file(cfg, day, storage.CAPTURE, root), entry)
     return entry
 
 
-def prune_iq(storage: dict, root: Path = ROOT, keep_ids: set[str] = frozenset(), now: datetime | None = None) -> int:
-    """Delete IQ files older than storage.iq_keep_days (0 = keep forever), except clips in keep_ids
+def prune_iq(cfg: dict, root: Path = ROOT, keep_ids: set[str] = frozenset(), now: datetime | None = None) -> int:
+    """Delete IQ files older than [storage] iq_keep_days (0 = keep forever), except clips in keep_ids
     (the labelled ones). Returns the number of clips removed. WAVs and logs are never touched."""
-    days = storage.get("iq_keep_days", 14)
+    days = cfg["storage"]["iq_keep_days"]
     if not days:
         return 0
     cutoff = ((now or datetime.now(UTC)) - timedelta(days=days)).strftime("%Y-%m-%d")
     removed = 0
-    for d in (root / storage["audio_dir"]).glob("????-??-??"):
+    for d in (root / cfg["storage"]["audio_dir"]).glob("????-??-??"):
         if d.name >= cutoff:
             continue
         for f in d.glob("*.cu8"):
-            if f"{d.name}T{f.stem}Z" in keep_ids:
+            if storage.clip_id_of_audio(f) in keep_ids:
                 continue
             f.unlink(missing_ok=True)
-            Path(str(f) + ".json").unlink(missing_ok=True)
+            storage.sidecar_path(f).unlink(missing_ok=True)
             removed += 1
     return removed

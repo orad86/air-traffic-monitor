@@ -22,7 +22,7 @@ REOPEN_WAIT_S = 1.0  # first wait; it grows with each try
 def _prune(cfg: dict) -> None:
     from .evaluate import load_labels
 
-    prune_iq(cfg["storage"], keep_ids=set(load_labels()))
+    prune_iq(cfg, keep_ids=set(load_labels()))
 
 
 def run_capture(
@@ -60,7 +60,7 @@ def run_capture(
                 got_block, reopen_tries = True, 0
                 seg = sq.feed(block, level, raw)
                 if seg:
-                    on_entry(save_segment(seg, cfg["storage"], radio=r))
+                    on_entry(save_segment(seg, cfg, radio=r))
                     saved += 1
                     if saved % 50 == 0:
                         _prune(cfg)

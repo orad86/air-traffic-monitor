@@ -23,7 +23,7 @@ def stream(*phases, on_block=None):
 def run(monkeypatch, factories, clock=lambda: 0.0, **kw):
     entries, logged, bursts = [], [], []
     monkeypatch.setattr(capture, "_prune", lambda cfg: None)
-    monkeypatch.setattr(capture, "save_segment", lambda seg, storage, radio=None: {"id": "x", "dur": seg.duration_s})
+    monkeypatch.setattr(capture, "save_segment", lambda seg, cfg, radio=None: {"id": "x", "dur": seg.duration_s})
     monkeypatch.setattr(capture.transponder, "log_burst", lambda rec, cfg, root=None: logged.append(rec))
     it = iter(factories)
 

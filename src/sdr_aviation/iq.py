@@ -13,11 +13,12 @@ is tuned that far below the target, so the channel appears at +offset and is shi
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import numpy as np
 from scipy import signal
+
+from .storage import read_json, sidecar_path
 
 
 def to_complex(raw: bytes) -> np.ndarray:
@@ -86,7 +87,7 @@ class AmDemod:
 
 def sidecar(cu8: Path) -> dict:
     """Metadata written next to a .cu8 file (see log.save_segment)."""
-    return json.loads(Path(str(cu8) + ".json").read_text())
+    return read_json(sidecar_path(cu8))
 
 
 def find_carrier(iq: np.ndarray, rate: int, center_hz: float, search_hz: float = 8_000) -> tuple[float, float]:

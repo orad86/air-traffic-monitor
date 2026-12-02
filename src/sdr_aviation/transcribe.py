@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .config import ROOT
+from .storage import append_jsonl
 
 OPENAI_TIMEOUT_S = 60  # one stuck request must not hold the single worker thread for the SDK's 10-minute default
 USAGE_LOG = ROOT / "data" / "log" / "usage.jsonl"  # one row per paid API call (tests point this elsewhere)
@@ -56,11 +57,9 @@ def build_prompt(callsigns: list[str] | None = None) -> str:
 
 def log_usage(kind: str, model: str, **extra) -> None:
     """Append one API call to the usage log (one log per machine, also for replays)."""
-    path = USAGE_LOG
-    path.parent.mkdir(parents=True, exist_ok=True)
-    row = {"ts": datetime.now(UTC).isoformat(timespec="seconds"), "kind": kind, "model": model, **extra}
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(row) + "\n")
+    append_jsonl(
+        USAGE_LOG, {"ts": datetime.now(UTC).isoformat(timespec="seconds"), "kind": kind, "model": model, **extra}
+    )
 
 
 _usage = {"path": None, "day": None, "pos": 0, "count": 0}  # what usage_today() has read so far
@@ -104,7 +103,7 @@ def transcribe_clip(wav: Path, cfg: dict, api=None, callsigns: list[str] | None 
     one = one or (lambda p: transcribe(p, cfg, api, callsigns))
     try:
         x, sr = audio.read_wav(wav)
-    except (EOFError, wave.Error):  # not a readable WAV: nothing to cut, transcribe the file as it is
+    except (EOFError, ValueError, wave.Error):  # not a readable 16-bit mono WAV: nothing to cut, transcribe the file as it is
         return one(wav).strip(), {}
     if t.get("split_calls", True):
         pieces = audio.split_calls(x, sr, t.get("split_gap_s", 0.6))

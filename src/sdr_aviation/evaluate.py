@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import json
 import os
 import re
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 from . import audio
 from .config import ROOT
 from .hebrew_numbers import numbers as _numbers
 from .phonetic import letter_for
+from .storage import append_jsonl, clip_id_of_audio, clip_time, read_jsonl
 from .transcribe import PROMPT_ALPHABET, PROMPT_POINTS, build_prompt, client
 
 LABELS = ROOT / "data/eval/labels.jsonl"
@@ -68,15 +68,12 @@ def wer(ref: str, hyp: str) -> float:
 
 
 def load_labels(path: Path = LABELS) -> dict[str, dict]:
-    if not path.exists():
-        return {}
-    return {r["id"]: r for r in map(json.loads, filter(None, path.read_text(encoding="utf-8").splitlines()))}
+    """Hand-typed transcripts by clip id (data/eval/labels.jsonl)."""
+    return {r["id"]: r for r in read_jsonl(path)}
 
 
 def save_label(entry: dict, text: str, path: Path = LABELS) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"id": entry["id"], "audio": entry["audio"], "text": text}, ensure_ascii=False) + "\n")
+    append_jsonl(path, {"id": entry["id"], "audio": entry["audio"], "text": text})
 
 
 def _wav_file(path: Path, prep: str | None):
@@ -149,7 +146,7 @@ def redemod_wav(path: Path, params: dict, sr: int = 16_000) -> Path:
 
 def clip_ts(path: Path) -> datetime:
     """UTC time of a clip from its path (data/audio/2026-11-30/064339.wav -> 2026-11-30 06:43:39Z)."""
-    return datetime.strptime(f"{path.parent.name} {path.stem[:6]}", "%Y-%m-%d %H%M%S").replace(tzinfo=UTC)
+    return clip_time(clip_id_of_audio(path))
 
 
 def clip_traffic(path: Path, root: Path = ROOT) -> list[dict]:

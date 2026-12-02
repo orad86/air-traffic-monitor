@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import queue
 import threading
 from pathlib import Path
 
+from . import storage
 from .config import ROOT
 from .transcribe import transcribe_clip
-
-
-def tx_path(entry_id: str, log_dir: str = "data/log", root: Path = ROOT) -> Path:
-    return root / log_dir / f"{entry_id[:10]}.tx.jsonl"
 
 
 def process_entry(entry: dict, cfg: dict, api=None, root: Path = ROOT, hints: list[str] | None = None) -> dict:
@@ -27,37 +23,20 @@ def process_entry(entry: dict, cfg: dict, api=None, root: Path = ROOT, hints: li
         "audio": entry["audio"],
         "text": text,
     } | extra
-    path = tx_path(entry["id"], cfg["storage"]["log_dir"], root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    storage.append_jsonl(storage.day_file(cfg, entry["id"][:10], storage.TX, root), row)
     return row
 
 
 def pending_picture(cfg: dict, root: Path = ROOT) -> list[dict]:
     """Transcribed rows that the picture tracker has not analysed yet."""
-    log_dir = root / cfg["storage"]["log_dir"]
-    done = set()
-    for p in log_dir.glob("*.transcript.jsonl"):
-        done |= {json.loads(line)["clip"] for line in p.read_text(encoding="utf-8").splitlines() if line}
-    out = []
-    for p in sorted(log_dir.glob("*.tx.jsonl")):
-        lines = filter(None, p.read_text(encoding="utf-8").splitlines())
-        out += [r for r in map(json.loads, lines) if r["id"] not in done and r["text"]]
-    return out
+    done = {doc["clip"] for doc in storage.read_days(cfg, storage.TRANSCRIPT, root)}
+    return [r for r in storage.read_days(cfg, storage.TX, root) if r["id"] not in done and r["text"]]
 
 
 def pending(cfg: dict, root: Path = ROOT) -> list[dict]:
     """Capture-log entries that have no transcript yet."""
-    log_dir = root / cfg["storage"]["log_dir"]
-    done = set()
-    for p in log_dir.glob("*.tx.jsonl"):
-        done |= {json.loads(line)["id"] for line in p.read_text(encoding="utf-8").splitlines() if line}
-    out = []
-    for p in sorted(log_dir.glob("????-??-??.jsonl")):
-        lines = filter(None, p.read_text(encoding="utf-8").splitlines())
-        out += [e for e in map(json.loads, lines) if e["id"] not in done]
-    return out
+    done = {r["id"] for r in storage.read_days(cfg, storage.TX, root)}
+    return [e for e in storage.read_days(cfg, storage.CAPTURE, root) if e["id"] not in done]
 
 
 class Worker:
