@@ -34,6 +34,7 @@ uv run sdr-aviation xpdr-db-update      # refresh data/reference/4x_aircraft.jso
 uv run sdr-aviation iq-info [CLIP...]   # RF diagnostics of saved IQ (carrier offset, suggested ppm, ADC level)
 uv run sdr-aviation redemod CLIP --afc --detector sync --play   # demodulate a saved clip again, compare by ear
 uv run pytest                           # tests (isolated: frozen tests/config.toml, no network)
+UPDATE_GOLDEN=1 uv run pytest tests/test_golden.py   # only after an INTENDED behaviour change: regenerate the pinned session
 uv run ruff check && uv run ruff format # lint and format (CI runs both, plus pytest)
 ```
 
