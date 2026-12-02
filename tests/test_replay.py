@@ -1,8 +1,8 @@
 import json
 from datetime import UTC, datetime, timedelta
 
-from sdr_aviation import config, picture
-from sdr_aviation.replay import Replay, SimClock, load_records, run_replay
+from air_traffic_monitor import config, picture
+from air_traffic_monitor.replay import Replay, SimClock, load_records, run_replay
 from tests.fakes import message
 
 T0 = datetime(2026, 11, 30, 6, 0, tzinfo=UTC)
@@ -77,7 +77,7 @@ def test_load_records_sorted_and_filtered(tmp_path):
 
 
 def test_retranscribing_apply_uses_new_text_in_order_and_survives_errors(tmp_path):
-    from sdr_aviation.replay import retranscribing_apply
+    from air_traffic_monitor.replay import retranscribing_apply
 
     class FakeTracker:
         def __init__(self):
@@ -175,7 +175,7 @@ def test_replay_restart_resets_state_and_reuses_cached_analyses(tmp_path):
 def test_replay_control_endpoint(tmp_path):
     from fastapi.testclient import TestClient
 
-    from sdr_aviation.web.app import create_app
+    from air_traffic_monitor.web.app import create_app
 
     t = picture.Tracker(CFG, root=tmp_path)
     ctl = Replay(t, [message(0), message(1)], speed=10)
@@ -191,7 +191,7 @@ def test_replay_control_endpoint(tmp_path):
 
 def test_retranscribing_apply_accepts_transcribe_clip_results(tmp_path):
     """The replay must follow the live transcription rules: transcribe_clip returns (text, extra)."""
-    from sdr_aviation import replay
+    from air_traffic_monitor import replay
 
     class T:
         def ingest(self, row):
@@ -209,7 +209,7 @@ def test_retranscribing_apply_accepts_transcribe_clip_results(tmp_path):
 
 
 def test_until_local_keeps_only_what_arrived_by_that_time():
-    from sdr_aviation.replay import until_local
+    from air_traffic_monitor.replay import until_local
 
     def r(local, utc, dur=3.0):
         return {"ts_local": f"2026-12-01T{local}+02:00", "ts_utc": f"2026-12-01T{utc}+00:00", "duration_s": dur}
@@ -314,7 +314,7 @@ def test_status_reports_whether_the_clock_runs(tmp_path):
 
 
 def test_from_local_keeps_the_records_that_start_at_or_after_that_time():
-    from sdr_aviation.replay import from_local, until_local
+    from air_traffic_monitor.replay import from_local, until_local
 
     def r(local, utc):
         return {"ts_local": f"2026-12-01T{local}+02:00", "ts_utc": f"2026-12-01T{utc}+00:00", "duration_s": 3.0}
@@ -368,7 +368,7 @@ def test_control_rejects_bad_input_with_a_clear_message(tmp_path):
 def test_select_records_explains_why_nothing_is_left(tmp_path):
     import pytest
 
-    from sdr_aviation.replay import select_records
+    from air_traffic_monitor.replay import select_records
 
     with pytest.raises(LookupError, match="Nothing to replay"):
         select_records(CFG, root=tmp_path)
@@ -390,7 +390,7 @@ def test_select_records_explains_why_nothing_is_left(tmp_path):
 
 
 def test_build_plays_stored_records_on_an_empty_tracker(tmp_path):
-    from sdr_aviation.replay import build
+    from air_traffic_monitor.replay import build
 
     tracker, ctrl, play = build(CFG, [message(0)], speed=1000, idle_cap_s=1, temp_root=tmp_path)
     assert tracker.root == tmp_path / "live" and ctrl.tracker is tracker
@@ -399,8 +399,8 @@ def test_build_plays_stored_records_on_an_empty_tracker(tmp_path):
 
 
 def test_load_captures_has_every_recording_in_time_order(tmp_path):
-    from sdr_aviation import storage
-    from sdr_aviation.replay import load_captures
+    from air_traffic_monitor import storage
+    from air_traffic_monitor.replay import load_captures
 
     for day, hhmmss in (("2026-12-01", "091500"), ("2026-11-30", "080000"), ("2026-12-01", "090000")):
         ts = f"{day}T{hhmmss[:2]}:{hhmmss[2:4]}:{hhmmss[4:]}+00:00"

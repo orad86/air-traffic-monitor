@@ -1,4 +1,4 @@
-from sdr_aviation import schema as sc
+from air_traffic_monitor import schema as sc
 
 PIECES = [
     {"start_s": 0.0, "end_s": 6.0, "text": "CWC cleared to land 28, wind 280 at 10. CSN number two, extend downwind."},

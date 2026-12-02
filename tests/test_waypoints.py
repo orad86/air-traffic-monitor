@@ -1,4 +1,4 @@
-from sdr_aviation import waypoints as w
+from air_traffic_monitor import waypoints as w
 
 
 def ids(text):

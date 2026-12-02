@@ -3,8 +3,8 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sdr_aviation import config
-from sdr_aviation import transponder as xp
+from air_traffic_monitor import config
+from air_traffic_monitor import transponder as xp
 
 CFG = config.load() | {"storage": {"audio_dir": "a", "log_dir": "l"}}
 REG = {

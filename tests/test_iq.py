@@ -1,7 +1,7 @@
 import numpy as np
 
-from sdr_aviation import iq as iqmod
-from sdr_aviation.iq import AmDemod
+from air_traffic_monitor import iq as iqmod
+from air_traffic_monitor.iq import AmDemod
 from tests.fakes import am_iq
 
 FS = 240_000

@@ -1,4 +1,4 @@
-from sdr_aviation import hebrew_numbers as hn
+from air_traffic_monitor import hebrew_numbers as hn
 
 
 def test_numbers_and_standard_altitudes():

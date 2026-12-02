@@ -1,4 +1,4 @@
-from sdr_aviation import evaluate as ev
+from air_traffic_monitor import evaluate as ev
 from tests.fakes import FakeAudio
 
 
@@ -66,7 +66,7 @@ def test_callsign_recall():
 
 
 def test_xpdr_variants_only_score_clips_with_traffic(tmp_path, monkeypatch):
-    from sdr_aviation import config, transponder
+    from air_traffic_monitor import config, transponder
 
     cfg = config.load()
     monkeypatch.setattr(

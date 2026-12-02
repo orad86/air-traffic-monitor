@@ -1,6 +1,6 @@
 # Transponder traffic (1090 MHz)
 
-The radio words are noisy; an aircraft's transponder is not. [transponder.py](../../src/sdr_aviation/transponder.py)
+The radio words are noisy; an aircraft's transponder is not. [transponder.py](../../src/air_traffic_monitor/transponder.py)
 samples it with the same dongle and uses it to confirm what was said.
 
 ## Time-sharing one dongle
@@ -40,7 +40,7 @@ The bursts only *sample* the traffic: a few seconds a minute, and Mode S answers
 2026-12-01 an aircraft was seen in one burst out of three to five; CHP talked for 10 minutes unseen and DAV called 8
 times before its first sighting. Treating the roster as the complete list dropped 32 of 60 clearly spelled callsigns
 and moved 10 onto the wrong aircraft (issue #41). So
-([resolve.resolve_aircraft](../../src/sdr_aviation/resolve.py), [view.aircraft_list](../../src/sdr_aviation/view.py)):
+([resolve.resolve_aircraft](../../src/air_traffic_monitor/resolve.py), [view.aircraft_list](../../src/air_traffic_monitor/view.py)):
 
 - A **clean** callsign (three letters spelled in the words, first letter in `phonetic.CALLSIGN_FIRST`: C, D, B, A,
   O, H) is kept even if no burst has seen it (`confirmed` false, shown as "No transponder seen yet", UNCERTAIN while

@@ -1,9 +1,9 @@
 import json
 from datetime import UTC, datetime, timedelta
 
-from sdr_aviation import aircraft as ac
-from sdr_aviation import config, prompt, resolve, schema
-from sdr_aviation.picture import Tracker
+from air_traffic_monitor import aircraft as ac
+from air_traffic_monitor import config, prompt, resolve, schema
+from air_traffic_monitor.picture import Tracker
 from tests.fakes import FakeChat, make, xpdr_log
 
 CWC_W = "Charlie Whiskey Charlie"

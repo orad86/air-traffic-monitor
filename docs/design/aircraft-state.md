@@ -1,7 +1,7 @@
 # Aircraft state
 
-Each aircraft is a stateful object ([aircraft.py](../../src/sdr_aviation/aircraft.py), `Tracker._apply_state` in
-[picture.py](../../src/sdr_aviation/picture.py)). Before this, every message overwrote the aircraft's facts, and on a
+Each aircraft is a stateful object ([aircraft.py](../../src/air_traffic_monitor/aircraft.py), `Tracker._apply_state` in
+[picture.py](../../src/air_traffic_monitor/picture.py)). Before this, every message overwrote the aircraft's facts, and on a
 replay 22% of consecutive position changes of the same aircraft were physically impossible (air to ground in
 seconds, the circuit running backwards).
 
@@ -76,7 +76,7 @@ rule: "report downwind / join base" is an instruction, not a position.
 ## Measuring a prompt or model change
 
 ```sh
-uv run sdr-aviation state-check [--day D]   # replay stored analyses, list impossible transitions
+uv run air-traffic-monitor state-check [--day D]   # replay stored analyses, list impossible transitions
 ```
 
 The reference set is the 91 clips of 2026-12-01 from 11:30, analysed on a fresh Tracker

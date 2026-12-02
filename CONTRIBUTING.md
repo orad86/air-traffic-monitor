@@ -7,7 +7,7 @@ project does; [docs/design](docs/design) explains why each part works the way it
 
 1. Open an issue that describes the change.
 2. Branch off `main` (`fix/<issue>-<slug>`, `feat/...`, `chore/...`). Never commit to `main` directly.
-3. Bump the patch version in `pyproject.toml` (the only place the version lives; `sdr_aviation.__version__` reads it),
+3. Bump the patch version in `pyproject.toml` (the only place the version lives; `air_traffic_monitor.__version__` reads it),
    then run `uv lock` so the lockfile records it (CI runs `uv sync --locked`).
 4. Update the docs the change touches: README, `docs/design/*`, `CLAUDE.md`.
 5. Commit with a message that references the issue, and open a pull request with `Closes #N`.

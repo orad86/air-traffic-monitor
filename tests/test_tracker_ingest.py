@@ -1,8 +1,8 @@
 import json
 from datetime import UTC
 
-from sdr_aviation import config, picture, pipeline, prompt, replay, schema
-from sdr_aviation.picture import Tracker
+from air_traffic_monitor import config, picture, pipeline, prompt, replay, schema
+from air_traffic_monitor.picture import Tracker
 from tests.fakes import BASE, CFG, FakeChat, make, row, xpdr_log
 
 # a tower burst with two instructions, then the first pilot's readback (words are English here to keep the test
@@ -347,7 +347,7 @@ def test_llm_schema_is_valid_for_strict_structured_outputs():
         prompt.UPDATE_SCHEMA["properties"]
     )
     assert set(prompt.UPDATE_SCHEMA["properties"]["state"]["enum"]) == set(
-        __import__("sdr_aviation.aircraft", fromlist=["x"]).STATES
+        __import__("air_traffic_monitor.aircraft", fromlist=["x"]).STATES
     )
     assert set(prompt.SCHEMA["properties"]) == {"transmissions", "aircraft_updates"}
 

@@ -1,8 +1,8 @@
 from fastapi.testclient import TestClient
 
-from sdr_aviation import config
-from sdr_aviation.picture import Tracker
-from sdr_aviation.web.app import create_app
+from air_traffic_monitor import config
+from air_traffic_monitor.picture import Tracker
+from air_traffic_monitor.web.app import create_app
 from tests.fakes import message
 
 
@@ -45,7 +45,7 @@ def test_audio_serves_only_wav_recordings(tmp_path):
 
 
 def test_replay_control_needs_a_json_body(tmp_path):
-    from sdr_aviation.replay import Replay
+    from air_traffic_monitor.replay import Replay
 
     cfg = config.load() | {"storage": {"audio_dir": "a", "log_dir": "l"}}
     t = Tracker(cfg, root=tmp_path)

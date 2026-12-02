@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from sdr_aviation import audio
+from air_traffic_monitor import audio
 from tests.fakes import SR, noise, voice
 
 

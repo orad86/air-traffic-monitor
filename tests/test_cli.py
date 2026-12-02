@@ -6,7 +6,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from sdr_aviation import cli, storage
+from air_traffic_monitor import cli, storage
 
 runner = CliRunner()
 
