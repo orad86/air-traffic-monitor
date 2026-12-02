@@ -64,7 +64,7 @@ Extend each whip element to about 58–61 cm (quarter wave at 122 MHz), vertical
 
 ## Air picture and dashboard
 
-`run` sends every transcript, one at a time and in order, to an LLM (`EXTRACT_MODEL`, default `gpt-5.4-mini`) together with its **session memory**: the current state (active aircraft with phase/position/altitude/route, runway in use, wind, QNH, recent airport operations) and the last 12 transmissions. That is how it tells which call belongs to which aircraft, who a reply is for, and which runway is active. Aircraft not heard for 30 minutes drop out of the prompt; everything stays in the logs. Each analysis is appended to `data/log/YYYY-MM-DD.picture.jsonl`, and the state is rebuilt from those files on restart (no LLM needed).
+`run` sends every transcript, one at a time and in order, to an LLM (`EXTRACT_MODEL`, default `gpt-5.4-mini`) together with its **session memory**: the current state (active aircraft with phase/position/altitude/route, runway in use, wind, QNH, recent airport operations) and the last 12 transmissions. That is how it tells which call belongs to which aircraft, who a reply is for, and which runway is active. Aircraft not heard for 30 minutes drop out of the prompt; everything stays in the logs. Each analysed clip is appended to `data/log/YYYY-MM-DD.transcript.jsonl` (schema below), and the state is rebuilt from those files on restart (no LLM needed); the older `*.picture.jsonl` files (one flat record per clip) are still read.
 
 The dashboard has a map (runway, reporting points, aircraft markers that fade after 5 min and disappear after 15), an **Aircraft** tab (a card and conversation thread per aircraft), a **Tower** tab (runway in use, wind, QNH, airport operations, tower calls) and **All transmissions**; every line has a play button. Positions come from what is *said* (circuit leg, runway, reporting point), so they are approximate: see [docs/llhz-reference.md](docs/llhz-reference.md) for the chart data used and `[airport]` in config.toml for the geometry.
 
@@ -85,6 +85,21 @@ Measured on this dongle and the airband whip (Dec 2026): **tuner auto gain hears
 ## Improving transcription
 
 Transcripts from noisy radio audio are unreliable, and the same clip can give different text per model or prompt. Use `label` to type what was really said for ~20+ clips, then `eval` to compare variants (current, no prompt, auto language, filtered audio, mini model) by word error rate before changing defaults. Analyses the LLM marks `low` confidence are shown in the feed but do not change the aircraft or airport state.
+
+### Transcript schema: transmissions and messages (Dec 2026)
+
+A clip can hold several transmissions (tower, pilots, readbacks) and **one tower burst can address several aircraft** with a different instruction each ("CWC cleared to land 28, CSN number two, extend downwind"). A single record per clip with one callsign cannot represent that: the whole text ended up in one aircraft's thread. So the analysis returns, per clip (see [schema.py](src/sdr_aviation/schema.py)):
+
+```
+clip -> transmissions[]  one burst of one speaker: speaker, audio range, shared airport facts (runway in use, wind, QNH)
+          -> messages[]  the part for specific aircraft: aircraft[{callsign, role sender|addressee|mentioned, heard, match}],
+                         text, per-aircraft facts (phase, zone, altitude, runway, intent, ...)
+```
+- One text-only LLM call per clip (the speech pieces + the transponder roster + recent messages) splits the clip. Its answer must pass a **word check**: the message texts, in order, must contain exactly the words of the pieces (no word dropped between aircraft, none invented, none "corrected"). If it fails the call is repeated once, then every piece is kept as its own low-confidence message (`structure: "fallback"`: shown in the log, changes nothing in the picture). Callsign corrections go into `aircraft.callsign`, never into the text.
+- Callsigns are checked per message: when the words spell a callsign, the aircraft assigned must be supported by them (equal, short form, letters in order, or one letter off), even if it is known: the model otherwise guesses from context (in one replay 29% of assignments went to an aircraft the words did not spell). Against the transponder roster a mis-heard callsign is snapped to the nearest one (`match`: `exact`, `short_form`, `snapped`, `context` when the words name nobody, `none`).
+- What was said never overrides the transponder: a zone or position from the words that contradicts it (said "holding point", transponder 2400 ft airborne) is not drawn. Aircraft that are on the list but cannot be placed (Mode S gives no position, nothing said placed them) are listed in an "on frequency, no position" box on the map, so a transmission never comes from an aircraft that is simply missing.
+- Facts are applied per message to each aircraft it is from or to; airport facts once per transmission. An aircraft's thread in the dashboard is the messages that concern it, and each message plays only its transmission's audio range (`audio_start_s` / `audio_end_s`).
+- Measured on 12 real multi-call clips with `gpt-5.4-mini`: all 12 passed the word check (11 first try), none fell back. Attribution is the model's judgement and the small model sometimes merges a tower call and a pilot call into one transmission; set `EXTRACT_MODEL` to a stronger model to improve it.
 
 ### Every call of a clip is transcribed (Dec 2026)
 

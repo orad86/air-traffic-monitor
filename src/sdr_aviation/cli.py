@@ -308,7 +308,8 @@ def analyze_log() -> None:
     typer.echo(f"{len(todo)} transcript(s) to analyse")
     for row in todo:
         typer.echo(f"{row['ts_local'][11:19]}  {row['text']}")
-        typer.echo(_fmt(tracker.ingest(row)))
+        for r in tracker.ingest(row):
+            typer.echo(_fmt(r))
 
 
 def _serve(tracker, host: str, port: int, replay=None) -> None:

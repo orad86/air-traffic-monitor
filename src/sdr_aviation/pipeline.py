@@ -43,6 +43,8 @@ def pending_picture(cfg: dict, root: Path = ROOT) -> list[dict]:
     done = set()
     for p in log_dir.glob("*.picture.jsonl"):
         done |= {json.loads(l)["id"] for l in p.read_text().splitlines() if l}
+    for p in log_dir.glob("*.transcript.jsonl"):
+        done |= {json.loads(l)["clip"] for l in p.read_text().splitlines() if l}
     out = []
     for p in sorted(log_dir.glob("*.tx.jsonl")):
         out += [r for r in map(json.loads, filter(None, p.read_text().splitlines())) if r["id"] not in done and r["text"]]
@@ -79,7 +81,8 @@ class Worker:
                 row = process_entry(entry, self.cfg, context=self.tracker.correction_context() if self.tracker else None)
                 self.on_result(row)
                 if self.tracker and row["text"]:
-                    self.on_result(self.tracker.ingest(row) | {"_analysed": True})
+                    for rec in self.tracker.ingest(row):                    # one record per message of the clip
+                        self.on_result(rec | {"_analysed": True})
             except Exception as err:  # keep the worker alive on API/network errors
                 self.on_error(entry, err)
 

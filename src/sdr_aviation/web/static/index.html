@@ -153,6 +153,12 @@
   .xp .tr { color:var(--mute); display:grid; place-items:center; }
   .xp .age { font:400 11px var(--mono); color:var(--faint); text-align:right; }
   .xp-note { padding:14px 16px; font-size:10px; letter-spacing:.06em; line-height:1.6; color:var(--faint); }
+  .unplaced { position:absolute; left:12px; top:12px; z-index:500; background:rgba(14,18,21,.88); border:1px solid var(--line); padding:9px 12px; max-width:240px; }
+  .unplaced h4 { margin:0 0 5px; font:400 9px var(--ui); letter-spacing:.14em; text-transform:uppercase; color:var(--faint); }
+  .unplaced button { display:flex; align-items:center; gap:9px; width:100%; background:none; border:0; padding:4px 0; cursor:pointer; color:var(--white); text-align:left; }
+  .unplaced button b { font:700 12px/1 var(--mono); letter-spacing:.04em; }
+  .unplaced button span { font:400 10px var(--mono); color:var(--mute); }
+  .unplaced button.sel b { color:var(--amber); }
   .legend { position:absolute; left:12px; bottom:28px; z-index:500; background:rgba(14,18,21,.88); border:1px solid var(--line); padding:9px 12px; font-size:9px; letter-spacing:.12em; text-transform:uppercase; color:var(--mute); }
   .legend div { display:flex; align-items:center; gap:9px; line-height:1; padding:3px 0; }
   .legend svg { flex:none; }
@@ -188,6 +194,7 @@
 </header>
 <main>
   <div id="map">
+    <div class="unplaced" id="unplaced" hidden></div>
     <div class="legend">
       <div><svg width="12" height="12"><path d="M6 .5 11.5 6 6 11.5.5 6Z" fill="#f4f7f9"/></svg>Airborne</div>
       <div><svg width="12" height="12"><rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="#8794a0" stroke-width="1.5"/></svg>On ground</div>
@@ -228,6 +235,10 @@ const clock = (ms, utc) => new Date(ms).toLocaleTimeString("en-GB", { hour12: fa
 const tm = t => t.replace(/:/g, '<span class="c">:</span>');
 const local = iso => tm(clock(new Date(iso).getTime(), false));
 const audioUrl = p => "/" + p.replace(/^data\//, "");
+// a clip can hold several transmissions: a message plays only the range of its transmission ("url#t=start,end")
+const clipUrl = f => audioUrl(f.audio) + (f.audio_start_s != null ? "#t=" + f.audio_start_s + (f.audio_end_s != null ? "," + f.audio_end_s : "") : "");
+// the messages that concern an aircraft (sender or addressee): one tower burst can be addressed to several aircraft
+const concerns = (f, cs) => f.aircraft && f.aircraft.length ? f.aircraft.some(a => a.callsign === cs) : f.callsign === cs;
 
 const SYM = {
   air: '<svg class="sym" width="12" height="12"><path d="M6 .5 11.5 6 6 11.5.5 6Z" fill="currentColor"/></svg>',
@@ -317,6 +328,11 @@ function updateMap(list, active) {
     m.setLatLng([ac.lat, ac.lon]).setIcon(icon).setOpacity(opacity);
   }
   for (const cs of Object.keys(markers)) if (!seen.has(cs)) { map.removeLayer(markers[cs]); delete markers[cs]; }
+  // aircraft on the list that cannot be drawn (Mode S gives no position and nothing said placed them): say so, do not hide them
+  const lost = list.filter(a => a.lat == null && secs(a.last_seen) < OLD_S), box = $("unplaced");
+  box.hidden = !lost.length;
+  box.innerHTML = lost.length ? "<h4>On frequency, no position</h4>" + lost.map(a =>
+    `<button data-cs="${esc(a.callsign)}" class="${selected === a.callsign ? "sel" : ""}">${a.on_ground ? SYM.gnd : SYM.air}<b>${esc(a.callsign)}</b><span>${a.on_ground ? "GND" : a.altitude_ft ? Math.round(a.altitude_ft) + " ft" : "alt ?"}</span></button>`).join("") : "";
 }
 
 // ---------- panels ---------------------------------------------------------
@@ -326,16 +342,16 @@ function txRow(f, showCs) {
   const who = f.speaker === "tower" ? "TWR" : f.speaker === "aircraft" ? "A/C" : "?";
   return `<div class="tx${low ? " low" : ""}${fresh}"><div class="t">${local(f.ts_utc)}</div>
     <div class="who ${f.speaker}">${who}</div>
-    <div><div class="he" dir="auto">${showCs && f.callsign ? `<span class="cs-chip">${esc(f.callsign)}</span>` : ""}${esc(f.text)}${low ? '<span class="unclear">UNCLEAR</span>' : ""}</div>
+    <div><div class="he" dir="auto">${showCs && (f.callsign || (f.aircraft || []).length) ? `<span class="cs-chip">${esc((f.aircraft || []).map(a => a.callsign).filter(Boolean).join("/") || f.callsign)}</span>` : ""}${esc(f.text)}${low ? '<span class="unclear">UNCLEAR</span>' : ""}</div>
     <div class="en" title="${esc(f.summary_en)}">${esc(f.summary_en)}</div></div>
-    <button class="play" title="Play recording" aria-label="Play recording" data-a="${esc(audioUrl(f.audio))}">${PLAY}</button></div>`;
+    <button class="play" title="Play recording" aria-label="Play recording" data-a="${esc(clipUrl(f))}">${PLAY}</button></div>`;
 }
 function renderAircraft(s) {
   const list = s.aircraft.filter(a => secs(a.last_seen) < SHOW_S);
   if (!list.length) { $("p-aircraft").innerHTML = `<div class="empty">${s.baseline ? "No transponders heard in the last minutes" : "No traffic heard yet"}</div>`; return; }
   $("p-aircraft").innerHTML = list.map(a => {
     const age = secs(a.last_seen);
-    const thread = s.feed.filter(f => f.callsign === a.callsign);
+    const thread = s.feed.filter(f => concerns(f, a.callsign));
     const shown = expanded.has(a.callsign) ? thread : thread.slice(-3);
     const where = a.position_label ? "at " + a.position_label : a.zone ? a.zone.replace("_", " ") : "";
     const route = (a.origin || a.destination) ? `${a.origin || "?"} → ${a.destination || "?"}` : "";
@@ -411,10 +427,13 @@ function select(cs) {
 let current = null, currentSrc = null, queue = [];
 function markPlaying() { document.querySelectorAll(".play").forEach(b => { const on = b.dataset.a === currentSrc; b.classList.toggle("on", on); b.innerHTML = on ? PAUSE : PLAY; }); }
 function play(src, done) {
-  if (current) { current.onended = current.onerror = null; current.pause(); }
-  currentSrc = src; current = new Audio(src);
-  const end = () => { current = null; currentSrc = null; markPlaying(); done && done(); };
-  current.onended = end; current.onerror = end; current.play().catch(end); markPlaying();
+  if (current) { current.onended = current.onerror = current.ontimeupdate = null; current.pause(); }
+  const [url, frag] = src.split("#t="), [from, to] = frag ? frag.split(",").map(Number) : [null, null];
+  currentSrc = src; const a = current = new Audio(url);
+  const end = () => { if (current !== a) return; a.ontimeupdate = null; a.pause(); current = null; currentSrc = null; markPlaying(); done && done(); };
+  if (from != null) a.addEventListener("loadedmetadata", () => { a.currentTime = from; }, { once: true });
+  if (to != null) a.ontimeupdate = () => { if (a.currentTime >= to) end(); };
+  a.onended = end; a.onerror = end; a.play().catch(end); markPlaying();
 }
 function toggle(src) { if (currentSrc === src) { current.pause(); current = null; currentSrc = null; markPlaying(); } else play(src); }
 function pump() { if (current || !queue.length) return; play(queue.shift(), pump); }
@@ -422,7 +441,7 @@ const heard = new Set(); let firstLoad = true;
 function autoplay(feed) {
   const fresh = feed.filter(f => !heard.has(f.id)); fresh.forEach(f => heard.add(f.id));
   if (firstLoad) { firstLoad = false; return; }
-  if ($("auto").getAttribute("aria-pressed") === "true") { fresh.forEach(f => queue.push(audioUrl(f.audio))); pump(); } else queue = [];
+  if ($("auto").getAttribute("aria-pressed") === "true") { fresh.forEach(f => queue.push(clipUrl(f))); pump(); } else queue = [];
 }
 
 // ---------- events -----------------------------------------------------------
@@ -437,7 +456,7 @@ document.addEventListener("click", e => {
   const tab = e.target.closest("nav button");
   if (tab) { showTab(tab.dataset.p); return; }
   const sw = e.target.closest("#auto"); if (sw) { sw.setAttribute("aria-pressed", sw.getAttribute("aria-pressed") === "true" ? "false" : "true"); return; }
-  const strip = e.target.closest(".strip[data-cs], .xp[data-cs]"); if (strip) { select(strip.dataset.cs); showTab("aircraft"); }
+  const strip = e.target.closest(".strip[data-cs], .xp[data-cs], .unplaced button[data-cs]"); if (strip) { select(strip.dataset.cs); showTab("aircraft"); }
 });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches(".strip")) select(e.target.dataset.cs); });
 

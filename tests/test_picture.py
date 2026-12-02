@@ -1,4 +1,5 @@
 import json
+import re
 from types import SimpleNamespace
 
 from sdr_aviation import config
@@ -11,16 +12,38 @@ BASE = {"speaker": "aircraft", "callsign": None, "reply_to": None, "intent": "x"
         "runway_in_use": None, "wind": None, "qnh": None, "airport_ops": None, "confidence": "high"}
 
 
+MESSAGE_FACTS = ("reply_to", "intent", "summary_en", "phase", "zone", "position_point", "runway", "circuit_side", "distance_nm",
+                 "altitude_ft", "origin", "destination", "aircraft_type", "position_note")
+
+
 class FakeAPI:
-    """Returns queued extractions and records the prompts it was given."""
+    """Returns queued answers and records the prompts it was given. An answer is either a full clip structure
+    ({"transmissions": [...]}) or, as in the old one-record-per-clip tests, the flat fields of ONE message: the fake wraps
+    those around all the pieces of the clip it is given (one transmission, one message)."""
     def __init__(self, *answers):
         self.answers, self.prompts = list(answers), []
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
 
     def _create(self, **kw):
-        self.prompts.append(kw["messages"][1]["content"])
-        msg = SimpleNamespace(content=json.dumps(BASE | self.answers.pop(0)))
+        prompt = kw["messages"][1]["content"]
+        self.prompts.append(prompt)
+        ans = self.answers.pop(0)
+        if "transmissions" in ans:
+            out = ans
+        else:
+            a = BASE | ans
+            pieces = re.findall(r"^\[p\d+[^\]]*\] (.*)$", prompt, re.M)
+            who = [{"callsign": a["callsign"], "role": "addressee" if a["speaker"] == "tower" else "sender", "heard": None}] if a["callsign"] else []
+            out = {"transmissions": [{"speaker": a["speaker"], "confidence": a["confidence"],
+                                      "airport": {k: a[k] for k in ("runway_in_use", "wind", "qnh", "airport_ops")},
+                                      "messages": [{"aircraft": who, "text": " ".join(pieces)} | {k: a[k] for k in MESSAGE_FACTS}]}]}
+        msg = SimpleNamespace(content=json.dumps(out))
         return SimpleNamespace(choices=[SimpleNamespace(message=msg)], usage=SimpleNamespace(total_tokens=1))
+
+
+def ingest1(t, *a):
+    """Ingest a one-message clip and return its record."""
+    return t.ingest(*a)[0]
 
 
 def row(n, text):
@@ -130,7 +153,7 @@ def test_traffic_is_in_the_prompt_and_a_close_callsign_snaps_to_it(tmp_path):
     t, cfg = make(tmp_path)
     xpdr_log(tmp_path, cfg, [CWC, CSN])
     api = FakeAPI({"callsign": "CWC", "intent": "downwind", "phase": "circuit", "zone": "downwind"})
-    rec = t.ingest(row(1, "צ'רלי וויסקי קילו עם הרוח"), api)          # heard CWK: one letter off the transponder's CWC
+    rec = ingest1(t, row(1, "צ'רלי וויסקי קילו עם הרוח"), api)          # heard CWK: one letter off the transponder's CWC
     p = api.prompts[0]                                              # the roster IS the active-aircraft list
     assert '"callsign": "CWC"' in p and '"status": "airborne"' in p and '"trend": "climbing"' in p and "transponder_s_ago" in p
     assert "CWC (known; start of call)" in p or "close to known (heard CWK)" in p
@@ -144,8 +167,9 @@ def test_llm_cannot_snap_to_a_transponder_callsign_the_words_do_not_support(tmp_
     t, cfg = make(tmp_path)
     xpdr_log(tmp_path, cfg, [CWC])
     api = FakeAPI({"callsign": "CWC", "intent": "inbound"})          # LLM picks the aircraft that is around ...
-    rec = t.ingest(row(1, "צ'רלי סיירה נובמבר שפיים"), api)           # ... but the pilot clearly said CSN
-    assert rec["callsign"] is None and rec["heard_callsign"] == "CSN" and "xpdr" not in rec     # CSN shares only the C with CWC: not a snap
+    rec = ingest1(t, row(1, "צ'רלי סיירה נובמבר שפיים"), api)           # ... but the pilot clearly said CSN
+    assert rec["callsign"] is None and "xpdr" not in rec                          # CSN shares only the C with CWC: not a snap
+    assert rec["aircraft"][0]["heard"] == "CSN" and rec["aircraft"][0]["match"] == "none"
 
 
 def test_callsign_off_the_roster_is_a_mishearing_and_snaps_to_the_nearest_one(tmp_path):
@@ -154,8 +178,9 @@ def test_callsign_off_the_roster_is_a_mishearing_and_snaps_to_the_nearest_one(tm
     t.clock = lambda: datetime(2026, 11, 30, 6, 1, 0, tzinfo=timezone.utc)
     xpdr_log(tmp_path, cfg, [CWC, CSN])                               # a recent burst: the roster is the baseline
     # the model hears "CWX" (the pilot said CWC): nobody transponds CWX, CWC is one letter away and the only close one
-    rec = t.ingest(row(1, "צ'רלי וויסקי אקסריי עם הרוח"), FakeAPI({"callsign": "CWX", "zone": "downwind", "phase": "circuit"}))
-    assert rec["callsign"] == "CWC" and rec["heard_callsign"] == "CWX" and rec["xpdr"]["alt_ft"] == 650
+    rec = ingest1(t, row(1, "צ'רלי וויסקי אקסריי עם הרוח"), FakeAPI({"callsign": "CWX", "zone": "downwind", "phase": "circuit"}))
+    assert rec["callsign"] == "CWC" and rec["xpdr"]["alt_ft"] == 650
+    assert rec["aircraft"][0]["heard"] == "CWX" and rec["aircraft"][0]["match"] == "snapped"
     s = t.snapshot()
     assert [a["callsign"] for a in s["aircraft"] if a["heard_radio"]] == ["CWC"] and "CWX" not in t.aircraft
 
@@ -166,8 +191,8 @@ def test_callsign_nobody_is_close_to_is_dropped_never_a_new_aircraft(tmp_path):
     t.clock = lambda: datetime(2026, 11, 30, 6, 1, 0, tzinfo=timezone.utc)
     xpdr_log(tmp_path, cfg, [CWC, CSN])
     api = FakeAPI({"callsign": "DBA", "intent": "request taxi", "phase": "taxiing", "runway_in_use": "28", "wind": "280/10"})
-    rec = t.ingest(row(1, "דלתא ברבו אלפא מונית"), api)               # DBA is 2+ letters from CWC and from CSN
-    assert rec["callsign"] is None and rec["heard_callsign"] == "DBA" and "xpdr" not in rec
+    rec = ingest1(t, row(1, "דלתא ברבו אלפא מונית"), api)               # DBA is 2+ letters from CWC and from CSN
+    assert rec["callsign"] is None and rec["aircraft"][0]["heard"] == "DBA" and "xpdr" not in rec
     s = t.snapshot()
     assert set(a["callsign"] for a in s["aircraft"]) == {"CWC", "CSN"} and not any(a["heard_radio"] for a in s["aircraft"])
     assert s["feed"][-1]["callsign"] is None and "DBA" not in t.aircraft           # the transcript is still in the log
@@ -177,8 +202,8 @@ def test_callsign_nobody_is_close_to_is_dropped_never_a_new_aircraft(tmp_path):
 def test_ambiguous_mishearing_is_dropped_not_guessed(tmp_path):
     t, cfg = make(tmp_path)
     xpdr_log(tmp_path, cfg, [CWC, {"hex": "7394f4", "callsign": "CWK", "ga": True, "alt_ft": 500, "msgs": 7}])
-    rec = t.ingest(row(1, "צ'רלי וויסקי אקסריי"), FakeAPI({"callsign": "CWX"}))     # equally close to CWC and CWK
-    assert rec["callsign"] is None and rec["heard_callsign"] == "CWX"
+    rec = ingest1(t, row(1, "צ'רלי וויסקי אקסריי"), FakeAPI({"callsign": "CWX"}))     # equally close to CWC and CWK
+    assert rec["callsign"] is None and rec["aircraft"][0]["heard"] == "CWX" and rec["aircraft"][0]["match"] == "none"
 
 
 def test_roster_is_the_aircraft_list_with_the_radio_merged_in(tmp_path):
@@ -212,8 +237,8 @@ def test_aircraft_that_left_the_roster_disappear_even_if_heard_on_the_radio(tmp_
 
 def test_without_a_recent_burst_the_picture_is_radio_only(tmp_path):
     t, cfg = make(tmp_path)                                             # no transponder log at all
-    rec = t.ingest(row(1, "צ'רלי סיירה נובמבר מונית"), FakeAPI({"callsign": "CSN", "phase": "taxiing"}))
-    assert rec["callsign"] == "CSN" and "heard_callsign" not in rec
+    rec = ingest1(t, row(1, "צ'רלי סיירה נובמבר מונית"), FakeAPI({"callsign": "CSN", "phase": "taxiing"}))
+    assert rec["callsign"] == "CSN" and rec["aircraft"][0]["match"] == "exact"
     assert [a["callsign"] for a in t.snapshot()["aircraft"]] == ["CSN"] and t.snapshot()["baseline"] is False
 
 
@@ -222,7 +247,7 @@ def test_roster_only_can_be_switched_off(tmp_path):
     cfg = cfg | {"transponder": dict(cfg["transponder"], roster_only=False)}
     t.cfg = cfg
     xpdr_log(tmp_path, cfg, [CWC])
-    rec = t.ingest(row(1, "צ'רלי סיירה נובמבר מונית"), FakeAPI({"callsign": "CSN", "phase": "taxiing"}))
+    rec = ingest1(t, row(1, "צ'רלי סיירה נובמבר מונית"), FakeAPI({"callsign": "CSN", "phase": "taxiing"}))
     assert rec["callsign"] == "CSN" and "CSN" in {a["callsign"] for a in t.snapshot()["aircraft"]}
 
 
