@@ -23,6 +23,7 @@ MIN_RANK_GAP = 0.5  # a follower is drawn at least this far (in circuit legs) be
 
 
 def parse_time(ts: str) -> datetime:
+    """A datetime from an ISO time string."""
     return datetime.fromisoformat(ts)
 
 

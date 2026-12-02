@@ -25,6 +25,7 @@ class SimClock:
         self._lock = threading.Lock()
 
     def now(self) -> datetime:
+        """The simulated time now."""
         with self._lock:
             return self._now()
 
@@ -34,21 +35,25 @@ class SimClock:
         return self._base + timedelta(seconds=(self._real() - self._t0) * self.speed)
 
     def set_speed(self, speed: float) -> None:
+        """Change the speed (simulated seconds per real second) without moving the simulated time."""
         with self._lock:
             self._base, self._t0 = self._now(), self._real()
             self.speed = speed
 
     def pause(self) -> None:
+        """Stop the simulated time."""
         with self._lock:
             self._base, self._t0 = self._now(), self._real()
             self.paused = True
 
     def resume(self) -> None:
+        """Let the simulated time run again (a no-op when it already runs)."""
         with self._lock:
             if self.paused:  # resuming a running clock must not move it back to where it was last paused
                 self._t0, self.paused = self._real(), False
 
     def jump_to(self, moment: datetime) -> None:
+        """Move the simulated time forward to `moment` (never backwards)."""
         with self._lock:
             if moment > self._now():  # never go backwards
                 self._base, self._t0 = moment, self._real()
@@ -153,6 +158,7 @@ class Replay:
 
     def status(self) -> dict:
         # no self._lock here: the tracker calls this while holding its own lock, and run() takes the two the other way
+        """The replay state for the dashboard: progress, speed, paused/running, preparing n / N."""
         span = (arrival(self.records[-1]) - self._start()).total_seconds() or 1
         pos = (self.clock.now() - self._start()).total_seconds() / span
         preparing = self._preparing  # read once: prepare() may set it to None meanwhile
@@ -342,8 +348,8 @@ def build(
     played from that cache at the chosen speed."""
     from .picture import Tracker
 
-    tracker = Tracker(cfg, root=temp_root / "live", xpdr_root=ROOT)
-    prep = Tracker(cfg, root=temp_root / "prep", xpdr_root=ROOT) if (fresh or retranscribe) else None
+    tracker = Tracker(cfg, root=temp_root / "live", transponder_root=ROOT)
+    prep = Tracker(cfg, root=temp_root / "prep", transponder_root=ROOT) if (fresh or retranscribe) else None
     apply = prep.ingest if fresh else None
     if retranscribe:
         from .transcribe import transcribe_clip  # every call of a clip, like the live pipeline

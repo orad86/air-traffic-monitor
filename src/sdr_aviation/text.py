@@ -9,6 +9,7 @@ PUNCT = re.compile(r"[\"'’׳״,.;:!?()\[\]\-]")
 
 
 def drop_apostrophes(text: str) -> str:
+    """The text without apostrophes of any kind (צ'רלי and צ׳רלי compare equal)."""
     return text.translate({ord(c): None for c in APOSTROPHES})
 
 

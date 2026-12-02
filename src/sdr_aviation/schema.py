@@ -112,6 +112,7 @@ def primary(aircraft: list[dict]) -> dict | None:
 
 
 def message_id(clip: str, n: int, m: int) -> str:
+    """The id of message m of transmission n in a clip: <clip>.<n>.<m>."""
     return f"{clip}.{n}.{m}"
 
 

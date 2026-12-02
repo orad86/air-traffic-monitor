@@ -37,11 +37,13 @@ def append_jsonl(path: Path, row: dict) -> None:
 
 
 def write_json(path: Path, doc: dict, indent: int | None = 1) -> None:
+    """Write a JSON document (UTF-8, creating the folder)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(doc, ensure_ascii=False, indent=indent) + "\n", encoding="utf-8")
 
 
 def read_json(path: Path) -> dict:
+    """Read a JSON document (UTF-8)."""
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -66,6 +68,7 @@ def sidecar_path(cu8: Path) -> Path:
 
 
 def log_dir(cfg: dict, root: Path = ROOT) -> Path:
+    """The folder that holds the day files."""
     return root / cfg["storage"]["log_dir"]
 
 

@@ -56,6 +56,7 @@ def callsign_recall(ref: str, hyp: str) -> float | None:
 
 
 def wer(ref: str, hyp: str) -> float:
+    """Word error rate of a hypothesis against a reference transcript (normalised words)."""
     r, h = words(ref), words(hyp)
     if not r:
         return 0.0 if not h else 1.0
@@ -73,6 +74,7 @@ def load_labels(path: Path = LABELS) -> dict[str, dict]:
 
 
 def save_label(entry: dict, text: str, path: Path = LABELS) -> None:
+    """Append a hand-checked transcript for one clip to the labels file."""
     append_jsonl(path, {"id": entry["id"], "audio": entry["audio"], "text": text})
 
 
@@ -157,6 +159,7 @@ def clip_traffic(path: Path, root: Path = ROOT) -> list[dict]:
 
 
 def run_variant(path: Path, variant: dict, api=None, root: Path = ROOT) -> str:
+    """Transcribe one clip with an eval variant (model, prompt, demodulation, call splitting) and return the text."""
     api = api or client()
     if variant.get("demod") is not None:
         tmp = redemod_wav(path, variant["demod"])
@@ -218,6 +221,7 @@ def evaluate_detail(root: Path = ROOT, variants: dict | None = None, api=None) -
 
 
 def labels_with_iq(root: Path = ROOT) -> int:
+    """How many labelled clips still have their raw IQ (needed by the demodulation variants)."""
     return sum(
         (root / label["audio"]).with_suffix(".cu8").exists()
         for label in load_labels(root / "data/eval/labels.jsonl").values()

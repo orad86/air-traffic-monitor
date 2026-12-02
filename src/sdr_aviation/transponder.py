@@ -82,11 +82,13 @@ def _read_registry(path: Path) -> dict[str, dict]:
 
 @lru_cache(maxsize=4)
 def load_registry(path: Path = REGISTRY_PATH) -> dict[str, dict]:
+    """The 24-bit address -> registration/type registry (data/reference/4x_aircraft.json)."""
     return _read_registry(path)
 
 
 # ---- one burst on 1090 MHz ---------------------------------------------------
 def dump1090_cmd(cfg: dict, out_dir: str) -> list[str]:
+    """The dump1090 command line for one burst: fixed gain, JSON written to out_dir."""
     exe = require_exe("dump1090", "dump1090-fa", install="brew install dump1090-fa")
     settings, radio, airport = cfg["transponder"], cfg["radio"], cfg["airport"]
     cmd = [
@@ -129,6 +131,7 @@ def burst(cfg: dict, popen=subprocess.Popen, sleep=time.sleep) -> dict:
 
 # ---- parsing (pure) -------------------------------------------------------------
 def dist_nm(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance in nautical miles."""
     p1, p2 = math.radians(lat1), math.radians(lat2)
     a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
     return 2 * EARTH_RADIUS_NM * math.asin(math.sqrt(a))
@@ -201,6 +204,7 @@ def scan(cfg: dict, registry: dict | None = None, now: datetime | None = None, *
 
 # ---- log + lookup ------------------------------------------------------------------
 def log_burst(burst: dict, cfg: dict, root: Path = ROOT) -> None:
+    """Append one burst ({ts, aircraft}) to the day's .xpdr.jsonl."""
     storage.append_jsonl(storage.day_file(cfg, burst["ts"][:10], storage.XPDR, root), burst)
 
 
@@ -356,4 +360,5 @@ def prompt_line(traffic: list[dict], limit: int = 12) -> str:
 
 
 def match(traffic: list[dict], callsign: str | None) -> dict | None:
+    """The sighting of a callsign in the traffic, None when it is not there."""
     return next((a for a in traffic if callsign and a.get("callsign") == callsign), None)

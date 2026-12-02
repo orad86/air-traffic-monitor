@@ -34,6 +34,8 @@ ZONES = [
 
 
 class Airport:
+    """LLHZ geometry from [airport]: the runway, the circuit legs north of it and where a zone or reporting point is."""
+
     def __init__(self, cfg: dict):
         self.cfg = cfg
         self.lat, self.lon = cfg["lat"], cfg["lon"]
@@ -67,6 +69,7 @@ class Airport:
         return round(lat, 6), round(lon, 6)
 
     def runway_line(self) -> list[tuple[float, float]]:
+        """The runway centre line as two (lat, lon) ends."""
         h = math.radians(self.hdg)
         e, n = math.sin(h) * self.length / 2, math.cos(h) * self.length / 2
         return [self._enu(-e, -n), self._enu(e, n)]

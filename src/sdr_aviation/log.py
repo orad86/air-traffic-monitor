@@ -11,6 +11,7 @@ import numpy as np
 from . import __version__, storage
 from .audio import rms_db, write_wav
 from .config import ROOT, Radio
+from .radio import center_hz
 from .squelch import Segment
 
 
@@ -23,11 +24,12 @@ def audio_stats(audio: np.ndarray) -> dict:
 
 
 def iq_meta(radio: Radio) -> dict:
+    """The sidecar of a raw IQ clip: format, rates, tuning and gain, so the clip can be demodulated later."""
     return {
         "format": "cu8",
         "rate": radio.iq_rate,
         "target_mhz": radio.frequency_mhz,
-        "center_hz": round(radio.frequency_mhz * 1e6 - radio.tune_offset_hz),
+        "center_hz": center_hz(radio),
         "tune_offset_hz": radio.tune_offset_hz,
         "gain": radio.gain,
         "ppm": radio.ppm,

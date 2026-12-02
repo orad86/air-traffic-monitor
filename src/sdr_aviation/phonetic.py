@@ -49,6 +49,7 @@ _FORMS = {s: letter for letter, forms in ALPHABET.items() for s in forms}
 
 
 def letter_for(token: str, cutoff: float = 0.8) -> str | None:
+    """The letter a word stands for ("צ'רלי" -> C), allowing small spelling differences; None when it is no letter word."""
     word = strip_token(token)
     if len(word) < 3:
         return None
@@ -65,6 +66,8 @@ def _garbled_charlie(token: str) -> bool:
 
 @dataclass
 class Candidate:
+    """A run of spelled letters in a call that may be a callsign, with where in the call it was said."""
+
     letters: str
     at_start: bool  # within the first 3 words of the call
     at_end: bool  # in the last 3 words and not at the start: a pilot answering

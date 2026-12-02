@@ -35,9 +35,13 @@ OPS_MAX = 30  # airport operations notes kept
 
 
 class Tracker:
-    def __init__(self, cfg: dict, root: Path = ROOT, xpdr_root: Path | None = None):
+    """The air picture: airport facts, the aircraft and their states, and the radio log, built from analysed clips."""
+
+    def __init__(self, cfg: dict, root: Path = ROOT, transponder_root: Path | None = None):
         self.cfg, self.root = cfg, root
-        self.xpdr_root = xpdr_root or root  # where the transponder log lives (a replay's temp root has none)
+        self.transponder_root = (
+            transponder_root or root
+        )  # where the transponder log lives (a replay's temp root has none)
         self.ap = Airport(cfg["airport"])
         self.lock = threading.RLock()
         self.version = 0
@@ -58,14 +62,14 @@ class Tracker:
 
     def traffic(self, ts: datetime) -> list[dict]:
         """Transponder traffic heard in the minutes before ts (see transponder.traffic_at)."""
-        return transponder.traffic_at(ts, self.cfg, self.xpdr_root)
+        return transponder.traffic_at(ts, self.cfg, self.transponder_root)
 
     def roster(self, ts: datetime, memory: bool = False) -> tuple[list[dict], bool]:
         """(roster, covered): the transponder roster at ts (aircraft with a callsign seen in the last window_s, or memory_s
         with memory=True), and whether a burst ran recently. The roster CONFIRMS aircraft (who, how high, air or ground);
         it is a sample, so an aircraft missing from it may still be on the frequency."""
         memory_s = self.cfg["transponder"]["memory_s"] if memory else None
-        return transponder.roster_at(ts, self.cfg, self.xpdr_root, memory_s)
+        return transponder.roster_at(ts, self.cfg, self.transponder_root, memory_s)
 
     def _known(self, now: datetime) -> tuple[dict, dict, list[dict], bool]:
         """(radio, near, roster). radio: aircraft heard on the radio in the last active_min; near: callsigns the
@@ -276,7 +280,7 @@ class Tracker:
                 plane["lat"], plane["lon"], plane["pos_ts"] = pos[0], pos[1], ts
                 plane.pop("position_label", None)
         if sighting:  # measured facts last: altitude, ADS-B position, air/ground
-            self._apply_xpdr(plane, sighting, update.get("altitude_ft"), ts)
+            self._apply_sighting(plane, sighting, update.get("altitude_ft"), ts)
 
     def _locate(self, plane: dict, zone: str, nm: float | None = None, frac: float | None = None):
         """(lat, lon) of an aircraft in a zone, on its runway (else the one in use) and circuit side; see Airport.locate."""
@@ -284,7 +288,7 @@ class Tracker:
             zone, plane.get("runway") or self.airport["runway_in_use"], plane.get("circuit_side"), nm, frac
         )
 
-    def _apply_xpdr(self, plane: dict, sighting: dict, said_alt, ts: str) -> None:
+    def _apply_sighting(self, plane: dict, sighting: dict, said_alt, ts: str) -> None:
         """Measured transponder facts over the words: air/ground, altitude, ADS-B position."""
         plane["xpdr"] = sighting
         status = transponder.sighting_status(sighting)
@@ -319,7 +323,7 @@ class Tracker:
         if plane["on_ground"] and record.get("altitude_ft") is None:
             plane.pop("altitude_ft", None)  # a stale airborne altitude must not stick to a parked/taxiing aircraft
         if sighting:  # the transponder is the baseline: measured facts beat words, applied last
-            self._apply_xpdr(plane, sighting, record.get("altitude_ft"), ts)
+            self._apply_sighting(plane, sighting, record.get("altitude_ft"), ts)
 
     # ---- LLM -------------------------------------------------------------
     def _context(self, row: dict, pieces: list[dict]) -> str:
@@ -408,6 +412,7 @@ class Tracker:
         )
 
     def snapshot(self) -> dict:
+        """Everything the dashboard shows, as of the tracker's clock: airport, aircraft list (projected to now), feed."""
         with self.lock:
             now = self.clock()
             _, covered = self.roster(now)

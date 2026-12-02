@@ -49,6 +49,7 @@ class Worker:
         self.t.start()
 
     def submit(self, entry: dict) -> None:
+        """Queue one capture log entry for transcription (and analysis); returns at once."""
         self.q.put(entry)
 
     def _loop(self) -> None:
