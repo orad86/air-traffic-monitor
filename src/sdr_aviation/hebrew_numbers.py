@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import re
+from .text import tokens
 
 STANDARD_ALTITUDES = (800, 1200, 1600, 2000)  # feet: the CVFR levels; on this frequency these numbers are altitudes
-_STRIP = re.compile(r"[\"'’׳״,.;:!?()\[\]\-]")
 
 _DIGITS = {
     "אפס": "0",
@@ -64,6 +63,6 @@ def numbers(toks: list[str]) -> list[str]:
 
 def altitudes(text: str) -> list[int]:
     """Standard altitudes (800 / 1200 / 1600 / 2000) said in the text, as digits or Hebrew words, in order."""
-    toks = _STRIP.sub(" ", text.replace("\n", " ")).split()
+    toks = tokens(text)
     found = [int(t) for t in numbers(toks) if t.isdigit() and int(t) in STANDARD_ALTITUDES]
     return found

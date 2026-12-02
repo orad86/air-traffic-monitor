@@ -11,7 +11,6 @@ data/log/YYYY-MM-DD.transcript.jsonl so the state can be rebuilt by replaying th
 from __future__ import annotations
 
 import json
-import re
 import threading
 from collections import deque
 from collections.abc import Callable
@@ -22,6 +21,7 @@ from . import aircraft as acft
 from . import config, hebrew_numbers, phonetic, schema, storage, transponder, waypoints
 from .airport import GROUND_ZONES, Airport, load_points
 from .config import ROOT
+from .phonetic import norm_callsign
 from .transcribe import client, log_usage, usage_today
 
 POINTS = load_points()
@@ -219,15 +219,6 @@ pilot may say "one thousand"), position_point (the reporting point code the airc
 circuit_side, origin, destination, aircraft_type, position_note: only what the messages say about THIS aircraft; null otherwise.
 Answer only with the JSON object."""
 )
-
-
-def norm_callsign(s) -> str | None:
-    if not s:
-        return None
-    t = re.sub(r"[^A-Z0-9]", "", str(s).upper())
-    if t.startswith("4X") and len(t) > 2:
-        t = t[2:]
-    return t or None
 
 
 def label(rid: str) -> str:

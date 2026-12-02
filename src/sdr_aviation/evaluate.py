@@ -11,6 +11,7 @@ from .config import ROOT
 from .hebrew_numbers import numbers as _numbers
 from .phonetic import letter_for
 from .storage import append_jsonl, clip_id_of_audio, clip_time, read_jsonl
+from .text import drop_apostrophes
 from .transcribe import PROMPT_ALPHABET, PROMPT_POINTS, build_prompt, client
 
 LABELS = ROOT / "data/eval/labels.jsonl"
@@ -18,7 +19,7 @@ LABELS = ROOT / "data/eval/labels.jsonl"
 
 def words(text: str) -> list[str]:
     """Lower-case words. Phonetic-alphabet runs become letters ("Charlie Sierra November" -> "csn"); spoken numbers become digits."""
-    text = text.lower().replace("'", "").replace("\u2019", "").replace("\u05f3", "")  # keep צ'רלי in one piece
+    text = drop_apostrophes(text.lower())  # keep צ'רלי in one piece
     toks = re.sub(r"[^\w\s]", " ", text.replace("-", " ")).split()
     out: list[tuple[str, bool]] = []  # (word, is_letter_run)
     for t in _numbers(toks):

@@ -29,8 +29,9 @@ between aircraft and nothing is invented. Everything the tracker and the dashboa
 from __future__ import annotations
 
 import bisect
-import re
 from datetime import datetime, timedelta
+
+from .text import words
 
 SCHEMA_VERSION = 1
 SPEAKERS = ("tower", "aircraft", "unknown")
@@ -52,11 +53,6 @@ UPDATE_KEYS = (
     "position_note",
 )  # per aircraft state update
 AIRPORT_KEYS = ("runway_in_use", "wind", "qnh", "airport_ops")  # per transmission: about the airport
-
-
-def words(text: str) -> list[str]:
-    """Words of a text, ignoring case, punctuation and the apostrophes of Hebrew letters (צ'רלי == צרלי)."""
-    return re.findall(r"\w+", (text or "").lower().replace("'", "").replace("’", "").replace("׳", ""))
 
 
 def partition_ok(piece_texts: list[str], transmissions: list[dict]) -> bool:
