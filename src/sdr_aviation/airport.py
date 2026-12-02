@@ -34,6 +34,8 @@ ZONES = [
 
 
 class Airport:
+    """LLHZ geometry from [airport]: the runway, the circuit legs north of it and where a zone or reporting point is."""
+
     def __init__(self, cfg: dict):
         self.cfg = cfg
         self.lat, self.lon = cfg["lat"], cfg["lon"]
@@ -57,8 +59,8 @@ class Airport:
         n = self.aliases.get(n, n)
         return n if n in self.ids else None
 
-    def _heading(self, rid: str) -> float:
-        return self.hdg if rid == self.ids[0] else (self.hdg + 180) % 360
+    def _heading(self, runway: str) -> float:
+        return self.hdg if runway == self.ids[0] else (self.hdg + 180) % 360
 
     # --- coordinates --------------------------------------------------
     def _enu(self, east: float, north: float) -> tuple[float, float]:
@@ -67,6 +69,7 @@ class Airport:
         return round(lat, 6), round(lon, 6)
 
     def runway_line(self) -> list[tuple[float, float]]:
+        """The runway centre line as two (lat, lon) ends."""
         h = math.radians(self.hdg)
         e, n = math.sin(h) * self.length / 2, math.cos(h) * self.length / 2
         return [self._enu(-e, -n), self._enu(e, n)]
@@ -75,11 +78,11 @@ class Airport:
         """(at, sgn) for a runway: at(along, cross, north) gives lat/lon `along` metres from the runway centre in the
         landing/takeoff direction, `cross` metres to its right and `north` metres further north; sgn is -1 for a
         left-hand circuit, +1 for right-hand."""
-        rid = self.norm_runway(runway) or self.ids[-1]
-        h = math.radians(self._heading(rid))
+        runway_id = self.norm_runway(runway) or self.ids[-1]
+        h = math.radians(self._heading(runway_id))
         d = (math.sin(h), math.cos(h))  # along the landing/takeoff direction
         r = (math.cos(h), -math.sin(h))  # to the right of d
-        sgn = -1 if (side or self.circuit_sides.get(rid, "left")) == "left" else 1
+        sgn = -1 if (side or self.circuit_sides.get(runway_id, "left")) == "left" else 1
 
         def at(along: float, cross: float = 0.0, north: float = 0.0):
             return self._enu(d[0] * along + r[0] * cross, d[1] * along + r[1] * cross + north)
@@ -156,5 +159,6 @@ POINTS_FILE = ROOT / "data/reference/llhz_points.json"
 
 @lru_cache(maxsize=1)
 def load_points() -> dict[str, dict]:
-    """The VFR reporting points by code (BAZRA, ...): Hebrew and English names, coordinates. Read once; do not mutate."""
+    """The VFR reporting points by code (BAZRA, ...): Hebrew and English names, coordinates. Read once;
+    do not mutate."""
     return {p["id"]: p for p in read_json(POINTS_FILE)["points"]}

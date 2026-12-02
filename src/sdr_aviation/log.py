@@ -11,6 +11,7 @@ import numpy as np
 from . import __version__, storage
 from .audio import rms_db, write_wav
 from .config import ROOT, Radio
+from .radio import center_hz
 from .squelch import Segment
 
 
@@ -22,16 +23,17 @@ def audio_stats(audio: np.ndarray) -> dict:
     }
 
 
-def iq_meta(r: Radio) -> dict:
+def iq_meta(radio: Radio) -> dict:
+    """The sidecar of a raw IQ clip: format, rates, tuning and gain, so the clip can be demodulated later."""
     return {
         "format": "cu8",
-        "rate": r.iq_rate,
-        "target_mhz": r.frequency_mhz,
-        "center_hz": round(r.frequency_mhz * 1e6 - r.tune_offset_hz),
-        "tune_offset_hz": r.tune_offset_hz,
-        "gain": r.gain,
-        "ppm": r.ppm,
-        "radio": asdict(r),
+        "rate": radio.iq_rate,
+        "target_mhz": radio.frequency_mhz,
+        "center_hz": center_hz(radio),
+        "tune_offset_hz": radio.tune_offset_hz,
+        "gain": radio.gain,
+        "ppm": radio.ppm,
+        "radio": asdict(radio),
         "version": __version__,
     }
 
@@ -81,10 +83,10 @@ def prune_iq(cfg: dict, root: Path = ROOT, keep_ids: set[str] = frozenset(), now
         return 0
     cutoff = ((now or datetime.now(UTC)) - timedelta(days=days)).strftime("%Y-%m-%d")
     removed = 0
-    for d in (root / cfg["storage"]["audio_dir"]).glob("????-??-??"):
-        if d.name >= cutoff:
+    for day_dir in (root / cfg["storage"]["audio_dir"]).glob("????-??-??"):
+        if day_dir.name >= cutoff:
             continue
-        for f in d.glob("*.cu8"):
+        for f in day_dir.glob("*.cu8"):
             if storage.clip_id_of_audio(f) in keep_ids:
                 continue
             f.unlink(missing_ok=True)

@@ -1,11 +1,12 @@
 import json
 from datetime import UTC
 
-from sdr_aviation import picture, pipeline, replay, schema
+from sdr_aviation import picture, pipeline, prompt, replay, schema
 from sdr_aviation.picture import Tracker
 from tests.test_picture import BASE, CFG, FakeAPI, make, row, xpdr_log
 
-# a tower burst with two instructions, then the first pilot's readback (words are English here to keep the test readable)
+# a tower burst with two instructions, then the first pilot's readback (words are English here to keep the test
+# readable)
 TOWER = "Charlie Whiskey Charlie cleared to land 28 wind 280 at 10. Charlie Sierra November number two extend downwind."
 READBACK = "Charlie Whiskey Charlie cleared to land"
 PIECES = [{"start_s": 0.0, "text": TOWER, "attempts": 1}, {"start_s": 7.0, "text": READBACK, "attempts": 1}]
@@ -312,7 +313,7 @@ def test_replay_caches_every_message_of_a_clip(tmp_path):
     t, _ = make(tmp_path)
     rec = {"id": "c", "ts_utc": "2026-11-30T06:01:00+00:00", "duration_s": 1.0}
     seen = []
-    t._apply = lambda r: seen.append(r)
+    t.apply = lambda r: seen.append(r)
     out = [{"id": "c.1.1", "ts_utc": rec["ts_utc"]}, {"id": "c.1.2", "ts_utc": rec["ts_utc"]}]
     rp = replay.Replay(t, [rec], apply=lambda r: out)
     rp._play_one(rec)  # analysed once ...
@@ -339,19 +340,19 @@ def _strict(node, path="schema"):
 
 
 def test_llm_schema_is_valid_for_strict_structured_outputs():
-    assert _strict(picture.SCHEMA) == []
-    assert set(schema.MESSAGE_KEYS) | {"aircraft", "text"} == set(picture.MESSAGE_SCHEMA["properties"])  # what was said
+    assert _strict(prompt.SCHEMA) == []
+    assert set(schema.MESSAGE_KEYS) | {"aircraft", "text"} == set(prompt.MESSAGE_SCHEMA["properties"])  # what was said
     assert {"callsign", "state", "messages", "confidence", "reason"} | set(schema.UPDATE_KEYS) == set(
-        picture.UPDATE_SCHEMA["properties"]
+        prompt.UPDATE_SCHEMA["properties"]
     )
-    assert set(picture.UPDATE_SCHEMA["properties"]["state"]["enum"]) == set(
+    assert set(prompt.UPDATE_SCHEMA["properties"]["state"]["enum"]) == set(
         __import__("sdr_aviation.aircraft", fromlist=["x"]).STATES
     )
-    assert set(picture.SCHEMA["properties"]) == {"transmissions", "aircraft_updates"}
+    assert set(prompt.SCHEMA["properties"]) == {"transmissions", "aircraft_updates"}
 
 
 def test_prompt_describes_transmissions_messages_and_the_verbatim_rule():
-    s = picture.SYSTEM
+    s = prompt.SYSTEM
     assert (
         "TRANSMISSIONS" in s and "MESSAGES" in s and "VERBATIM" in s and "CWC cleared to land 28, CSN number two" in s
     )
@@ -387,7 +388,8 @@ def test_short_forms_expand_to_the_one_known_aircraft_and_lone_letters_are_dropp
     assert t.ingest(row(3, "Charlie"), FakeAPI(lone))[0]["aircraft"][0]["callsign"] is None
 
 
-# ---- the replay mismatches: radio says one thing, the aircraft list shows another ---------------------------------------
+# ---- the replay mismatches: radio says one thing, the aircraft list shows another
+# ---------------------------------------
 def only(text, callsign, role="addressee", speaker="tower"):
     return {
         "transmissions": [
@@ -402,7 +404,8 @@ def only(text, callsign, role="addressee", speaker="tower"):
 
 
 def test_a_call_whose_words_spell_another_callsign_is_not_given_to_a_known_aircraft(tmp_path):
-    """'Kilo November, cleared for takeoff' was attributed to CWH, the aircraft that happened to be at the holding point."""
+    """'Kilo November, cleared for takeoff' was attributed to CWH,
+    the aircraft that happened to be at the holding point."""
     t, _ = make(tmp_path)
     t.ingest(
         row(1, "Charlie Whiskey Hotel holding point"),

@@ -19,7 +19,8 @@ Besides the transcript, a document carries `aircraft_updates`: one state proposa
 (see aircraft.py), each naming the messages that are its evidence:
 
      "aircraft_updates": [{"callsign": "CWC", "state": "final", "messages": [1], "confidence": "high", "reason": "...",
-                           "runway": "28", "clearance": "cleared to land", "altitude_ft": 600, "position_point": null, ...}]
+                           "runway": "28", "clearance": "cleared to land", "altitude_ft": 600, "position_point": null,
+                           ...}]
 
 Invariant (`partition_ok`): the message texts, in order, contain exactly the words of the pieces: nothing is dropped
 between aircraft and nothing is invented. Everything the tracker and the dashboard need is derived from this with
@@ -61,26 +62,27 @@ def partition_ok(piece_texts: list[str], transmissions: list[dict]) -> bool:
     return said == [w for p in piece_texts for w in words(p)]
 
 
-def locate(pieces: list[dict], transmissions: list[dict], duration_s: float) -> None:
-    """Set t0_s / t1_s of every transmission (offsets in the clip) from where its words fall in the pieces, and its text.
-    A transmission spans from the start of the piece holding its first word to the end of the piece holding its last."""
+def set_audio_ranges(pieces: list[dict], transmissions: list[dict], duration_s: float) -> None:
+    """Set t0_s / t1_s of every transmission (offsets in the clip) from where its words fall in the pieces,
+    and its text. A transmission spans from the start of the piece holding its first word to the end of the piece
+    holding its last."""
     starts = [p["start_s"] for p in pieces]
     ends = [p.get("end_s", starts[i + 1] if i + 1 < len(starts) else duration_s) for i, p in enumerate(pieces)]
     cum, n = [], 0
-    for p in pieces:
-        n += len(words(p["text"]))
+    for piece in pieces:
+        n += len(words(piece["text"]))
         cum.append(n)
     pos = 0
-    for t in transmissions:
-        t["text"] = " ".join(m["text"].strip() for m in t["messages"])
-        k = sum(len(words(m["text"])) for m in t["messages"])
-        if not pieces or k == 0:
-            t["t0_s"], t["t1_s"] = 0.0, round(duration_s, 2)
+    for transmission in transmissions:
+        transmission["text"] = " ".join(m["text"].strip() for m in transmission["messages"])
+        count = sum(len(words(m["text"])) for m in transmission["messages"])
+        if not pieces or count == 0:
+            transmission["t0_s"], transmission["t1_s"] = 0.0, round(duration_s, 2)
             continue
         first = min(bisect.bisect_right(cum, pos), len(pieces) - 1)
-        last = min(bisect.bisect_right(cum, pos + k - 1), len(pieces) - 1)
-        t["t0_s"], t["t1_s"] = round(starts[first], 2), round(ends[last], 2)
-        pos += k
+        last = min(bisect.bisect_right(cum, pos + count - 1), len(pieces) - 1)
+        transmission["t0_s"], transmission["t1_s"] = round(starts[first], 2), round(ends[last], 2)
+        pos += count
 
 
 def pieces_of(row: dict) -> list[dict]:
@@ -91,27 +93,28 @@ def pieces_of(row: dict) -> list[dict]:
     if not src:
         src = [{"start_s": None, "text": line.strip()} for line in (row.get("text") or "").split("\n") if line.strip()]
     out = []
-    for i, p in enumerate(src):
-        d = {"text": p["text"].strip(), "attempts": p.get("attempts", 1)}
-        if p.get("start_s") is not None:
-            d["start_s"] = p["start_s"]
-            d["end_s"] = (
+    for i, piece in enumerate(src):
+        kept = {"text": piece["text"].strip(), "attempts": piece.get("attempts", 1)}
+        if piece.get("start_s") is not None:
+            kept["start_s"] = piece["start_s"]
+            kept["end_s"] = (
                 src[i + 1]["start_s"] if i + 1 < len(src) and src[i + 1].get("start_s") is not None else round(dur, 2)
             )
-        out.append(d)
+        out.append(kept)
     return out
 
 
 def primary(aircraft: list[dict]) -> dict | None:
     """The aircraft a message is mainly about: its sender, else its first addressee (skipping unresolved ones)."""
     for role in ("sender", "addressee"):
-        for a in aircraft:
-            if a.get("role") == role and a.get("callsign"):
-                return a
+        for mention in aircraft:
+            if mention.get("role") == role and mention.get("callsign"):
+                return mention
     return None
 
 
 def message_id(clip: str, n: int, m: int) -> str:
+    """The id of message m of transmission n in a clip: <clip>.<n>.<m>."""
     return f"{clip}.{n}.{m}"
 
 
@@ -123,38 +126,39 @@ def flat_records(doc: dict) -> list[dict]:
     t0 = datetime.fromisoformat(doc["ts_utc"])
     l0 = datetime.fromisoformat(doc["ts_local"])
     out = []
-    for t in doc["transmissions"]:
-        for m_i, m in enumerate(t["messages"], 1):
-            pr = primary(m["aircraft"])
-            rec = {
-                "id": message_id(doc["clip"], t["n"], m_i),
+    for transmission in doc["transmissions"]:
+        for m_i, message in enumerate(transmission["messages"], 1):
+            main = primary(message["aircraft"])
+            record = {
+                "id": message_id(doc["clip"], transmission["n"], m_i),
                 "clip": doc["clip"],
-                "n": t["n"],
+                "n": transmission["n"],
                 "m": m_i,
-                "ts_utc": (t0 + timedelta(seconds=t["t0_s"])).isoformat(),
-                "ts_local": (l0 + timedelta(seconds=t["t0_s"])).isoformat(),
-                "duration_s": round(t["t1_s"] - t["t0_s"], 2),
+                "ts_utc": (t0 + timedelta(seconds=transmission["t0_s"])).isoformat(),
+                "ts_local": (l0 + timedelta(seconds=transmission["t0_s"])).isoformat(),
+                "duration_s": round(transmission["t1_s"] - transmission["t0_s"], 2),
                 "audio": doc["audio"],
-                "audio_start_s": t["t0_s"],
-                "audio_end_s": t["t1_s"],
-                "text": m["text"],
-                "speaker": t["speaker"],
-                "confidence": t.get("confidence", "medium"),
-                "aircraft": m["aircraft"],
-                "callsign": pr["callsign"] if pr else None,
+                "audio_start_s": transmission["t0_s"],
+                "audio_end_s": transmission["t1_s"],
+                "text": message["text"],
+                "speaker": transmission["speaker"],
+                "confidence": transmission.get("confidence", "medium"),
+                "aircraft": message["aircraft"],
+                "callsign": main["callsign"] if main else None,
             }
-            rec |= {k: m.get(k) for k in (*MESSAGE_KEYS, *WORD_FACT_KEYS)}
-            rec |= {k: (t.get("airport") or {}).get(k) if m_i == 1 else None for k in AIRPORT_KEYS}
-            if pr and pr.get("xpdr"):
-                rec["xpdr"] = pr["xpdr"]
-            out.append(rec)
-    for u in doc.get("aircraft_updates") or []:
-        refs = [k - 1 for k in u.get("messages") or [] if 1 <= k <= len(out)]
+            record |= {k: message.get(k) for k in (*MESSAGE_KEYS, *WORD_FACT_KEYS)}
+            record |= {k: (transmission.get("airport") or {}).get(k) if m_i == 1 else None for k in AIRPORT_KEYS}
+            if main and main.get("xpdr"):
+                record["xpdr"] = main["xpdr"]
+            out.append(record)
+    for update in doc.get("aircraft_updates") or []:
+        refs = [k - 1 for k in update.get("messages") or [] if 1 <= k <= len(out)]
         mine = [
             i
             for i, r in enumerate(out)
             if any(
-                a.get("callsign") == u["callsign"] and a.get("role") in ("sender", "addressee") for a in r["aircraft"]
+                a.get("callsign") == update["callsign"] and a.get("role") in ("sender", "addressee")
+                for a in r["aircraft"]
             )
         ]
         own_refs = [i for i in refs if i in mine]  # evidence that is really about this aircraft
@@ -165,29 +169,34 @@ def flat_records(doc: dict) -> list[dict]:
         else:
             i = max(refs) if refs else len(out) - 1
         if out:
-            out[i].setdefault("updates", []).append(u)
+            out[i].setdefault("updates", []).append(update)
     return out
 
 
 def state_updates(docs: list[dict]) -> list[dict]:
-    """The aircraft state updates of transcript documents as {callsign, ts (epoch s), state, status}, for aircraft.check_updates."""
+    """The aircraft state updates of transcript documents as {callsign, ts (epoch s), state, status},
+    for aircraft.check_updates."""
     out = []
-    for d in docs:
-        for r in flat_records(d):
-            for u in r.get("updates") or []:
-                x = (
+    for doc in docs:
+        for record in flat_records(doc):
+            for update in record.get("updates") or []:
+                sighting = (
                     next(
-                        (a.get("xpdr") for a in r["aircraft"] if a.get("callsign") == u["callsign"] and a.get("xpdr")),
+                        (
+                            a.get("xpdr")
+                            for a in record["aircraft"]
+                            if a.get("callsign") == update["callsign"] and a.get("xpdr")
+                        ),
                         None,
                     )
                     or {}
                 )
                 out.append(
                     {
-                        "callsign": u["callsign"],
-                        "ts": datetime.fromisoformat(r["ts_utc"]).timestamp(),
-                        "state": u["state"],
-                        "status": x.get("status"),
+                        "callsign": update["callsign"],
+                        "ts": datetime.fromisoformat(record["ts_utc"]).timestamp(),
+                        "state": update["state"],
+                        "status": sighting.get("status"),
                     }
                 )
     return out

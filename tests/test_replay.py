@@ -247,7 +247,8 @@ def test_until_local_keeps_only_what_arrived_by_that_time():
 
 
 def test_simulated_time_stands_still_while_a_clip_is_analysed(tmp_path):
-    """Analysing a clip (speech-to-text + LLM) takes real seconds; at 10x the roster, ages and fading raced ahead of the radio."""
+    """Analysing a clip (speech-to-text + LLM) takes real seconds; at 10x the roster,
+    ages and fading raced ahead of the radio."""
     t = picture.Tracker(CFG, root=tmp_path)
     real = FakeReal()
     seen = []
@@ -385,3 +386,36 @@ def test_control_rejects_bad_input_with_a_clear_message(tmp_path):
     for bad in (None, 0, 500, "5"):
         with pytest.raises(ValueError, match="speed must be"):
             rp.control("speed", bad)
+
+
+def test_select_records_explains_why_nothing_is_left(tmp_path):
+    import pytest
+
+    from sdr_aviation.replay import select_records
+
+    with pytest.raises(LookupError, match="Nothing to replay"):
+        select_records(CFG, root=tmp_path)
+    doc = {
+        "clip": "2026-11-30T060000Z",
+        "ts_utc": T0.isoformat(),
+        "ts_local": "2026-11-30T08:00:00+02:00",
+        "duration_s": 3.0,
+        "audio": "a/x.wav",
+        "transmissions": [
+            {"n": 1, "speaker": "aircraft", "t0_s": 0.0, "t1_s": 3.0, "messages": [{"aircraft": [], "text": "x"}]}
+        ],
+    }
+    (tmp_path / "l").mkdir()
+    (tmp_path / "l" / "2026-11-30.transcript.jsonl").write_text(json.dumps(doc) + "\n")
+    assert len(select_records(CFG, root=tmp_path)) == 1
+    with pytest.raises(LookupError, match="time range"):
+        select_records(CFG, start="09:00", root=tmp_path)
+
+
+def test_build_plays_stored_records_on_an_empty_tracker(tmp_path):
+    from sdr_aviation.replay import build
+
+    tracker, ctrl, play = build(CFG, [rec(0)], speed=1000, idle_cap_s=1, temp_root=tmp_path)
+    assert tracker.root == tmp_path / "live" and ctrl.tracker is tracker
+    ctrl.run()
+    assert [e["callsign"] for e in tracker.snapshot()["feed"]] == ["CSN"]

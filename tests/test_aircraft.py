@@ -127,9 +127,11 @@ def test_check_updates_counts_impossible_jumps():
 
 
 def test_no_shortcut_after_takeoff_or_go_around():
-    """Edge timings are only minimums, so cheap hops through hub states (level, inbound, descending, outbound) could add up to
-    an impossible path. After leaving the runway nothing may reach a descent, the circuit or an approach quickly."""
-    # from climbing (taking_off adds 10 s); tight LLHZ circuits reach downwind 84-104 s after the takeoff clearance (2026-12-01)
+    """Edge timings are only minimums, so cheap hops through hub states (level, inbound, descending,
+    outbound) could add up to an impossible path. After leaving the runway nothing may reach a descent,
+    the circuit or an approach quickly."""
+    # from climbing (taking_off adds 10 s); tight LLHZ circuits reach downwind 84-104 s after the takeoff clearance
+    # (2026-12-01)
     floors = {
         "descending": 60,
         "inbound": 80,

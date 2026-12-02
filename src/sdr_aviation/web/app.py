@@ -31,6 +31,7 @@ def require_json(request: Request) -> None:
 
 
 def create_app(tracker: Tracker, root: Path = ROOT, replay=None) -> FastAPI:
+    """The FastAPI app: the dashboard page, /api/state, /api/replay (replay only) and /audio (WAV only)."""
     app = FastAPI(title="sdr-aviation")
     audio = (root / "data" / "audio").resolve()
     app.mount("/static", StaticFiles(directory=STATIC), name="static")  # fonts and Leaflet, bundled: works offline

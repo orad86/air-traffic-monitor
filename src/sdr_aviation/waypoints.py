@@ -29,6 +29,8 @@ PREFIXES = "מלבהוש"  # from / to / at / the / and / that
 
 @dataclass(frozen=True)
 class Mention:
+    """A reporting point named in a call: its id, English name, the words heard and whether the spelling was exact."""
+
     id: str
     en: str
     heard: str
@@ -44,12 +46,9 @@ def _forms() -> list[tuple[str, str, str]]:
     return out
 
 
-def _tokens(text: str) -> list[str]:
-    return tokens(text)
-
-
 def detect(text: str, cutoff: float = 0.82) -> list[Mention]:
-    toks = _tokens(text)
+    """The reporting points named in a call, exact spellings and known mis-hearings first, then fuzzy matches."""
+    toks = tokens(text)
     forms = _forms()
     exact = {f: (i, en) for i, en, f in forms}
     mis = {w: i for i, ws in LIKELY_MISHEARD.items() for w in ws}

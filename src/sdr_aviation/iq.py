@@ -34,6 +34,9 @@ DEMOD_DEFAULTS = dict(
 
 
 class AmDemod:
+    """AM demodulator for raw dongle IQ: shift the channel to DC, channel filter, envelope (or sync) detector,
+    carrier removal, voice filter, decimate to audio."""
+
     def __init__(
         self,
         iq_rate: int = 240_000,
@@ -65,6 +68,7 @@ class AmDemod:
         return self.process_iq(to_complex(raw))
 
     def process_iq(self, iq: np.ndarray) -> tuple[np.ndarray, float]:
+        """Demodulate one block of complex IQ; returns (audio samples, RF power of the block in dB)."""
         iq = iq.astype(np.complex128)
         iq -= iq.mean()  # remove the dongle's DC spike
         if self.shift_hz:  # bring the channel from +shift_hz to DC

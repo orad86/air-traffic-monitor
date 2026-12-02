@@ -25,6 +25,7 @@ class SimClock:
         self._lock = threading.Lock()
 
     def now(self) -> datetime:
+        """The simulated time now."""
         with self._lock:
             return self._now()
 
@@ -34,24 +35,28 @@ class SimClock:
         return self._base + timedelta(seconds=(self._real() - self._t0) * self.speed)
 
     def set_speed(self, speed: float) -> None:
+        """Change the speed (simulated seconds per real second) without moving the simulated time."""
         with self._lock:
             self._base, self._t0 = self._now(), self._real()
             self.speed = speed
 
     def pause(self) -> None:
+        """Stop the simulated time."""
         with self._lock:
             self._base, self._t0 = self._now(), self._real()
             self.paused = True
 
     def resume(self) -> None:
+        """Let the simulated time run again (a no-op when it already runs)."""
         with self._lock:
             if self.paused:  # resuming a running clock must not move it back to where it was last paused
                 self._t0, self.paused = self._real(), False
 
-    def jump_to(self, t: datetime) -> None:
+    def jump_to(self, moment: datetime) -> None:
+        """Move the simulated time forward to `moment` (never backwards)."""
         with self._lock:
-            if t > self._now():  # never go backwards
-                self._base, self._t0 = t, self._real()
+            if moment > self._now():  # never go backwards
+                self._base, self._t0 = moment, self._real()
 
 
 def load_records(cfg: dict, root: Path = ROOT, day: str | None = None, fresh: bool = False) -> list[dict]:
@@ -68,15 +73,16 @@ def load_records(cfg: dict, root: Path = ROOT, day: str | None = None, fresh: bo
 
 def from_local(records: list[dict], hhmm: str) -> list[dict]:
     """The records that start at or after hh:mm (local time) of the first record's day: replay from that moment on."""
-    h, m = map(int, hhmm.split(":"))
-    cutoff = datetime.fromisoformat(records[0]["ts_local"]).replace(hour=h, minute=m, second=0, microsecond=0)
+    hours, minutes = map(int, hhmm.split(":"))
+    cutoff = datetime.fromisoformat(records[0]["ts_local"]).replace(hour=hours, minute=minutes, second=0, microsecond=0)
     return [r for r in records if datetime.fromisoformat(r["ts_utc"]) >= cutoff]
 
 
 def until_local(records: list[dict], hhmm: str) -> list[dict]:
-    """The records that have arrived by hh:mm (local time) of the first record's day: replay up to that moment and stop."""
-    h, m = map(int, hhmm.split(":"))
-    cutoff = datetime.fromisoformat(records[0]["ts_local"]).replace(hour=h, minute=m, second=0, microsecond=0)
+    """The records that have arrived by hh:mm (local time) of the first record's day:
+    replay up to that moment and stop."""
+    hours, minutes = map(int, hhmm.split(":"))
+    cutoff = datetime.fromisoformat(records[0]["ts_local"]).replace(hour=hours, minute=minutes, second=0, microsecond=0)
     return [r for r in records if arrival(r) <= cutoff]
 
 
@@ -94,24 +100,24 @@ def retranscribing_apply(tracker, records: list[dict], cfg: dict, transcribe_fn,
     pool = ThreadPoolExecutor(workers)
     futures = {r["id"]: pool.submit(transcribe_fn, ROOT / r["audio"], cfg) for r in records}
 
-    def apply(rec: dict) -> dict | None:
+    def apply(record: dict) -> dict | None:
         try:
-            res = futures[rec["id"]].result()
+            res = futures[record["id"]].result()
             text, extra = res if isinstance(res, tuple) else (res, {})  # transcribe_clip: (text, extra)
         except Exception as err:  # a failed API call must not stop the replay
-            log(f"   transcription failed for {rec['audio']}: {err}")
+            log(f"   transcription failed for {record['audio']}: {err}")
             return None
         if text:
-            return tracker.ingest(rec | {"text": text} | extra)  # a list: one record per message
+            return tracker.ingest(record | {"text": text} | extra)  # a list: one record per message
         return None
 
     apply.pool = pool
     return apply
 
 
-def arrival(rec: dict) -> datetime:
+def arrival(record: dict) -> datetime:
     """When a call 'arrives' on screen: the end of the recording."""
-    return datetime.fromisoformat(rec["ts_utc"]) + timedelta(seconds=rec.get("duration_s") or 0)
+    return datetime.fromisoformat(record["ts_utc"]) + timedelta(seconds=record.get("duration_s") or 0)
 
 
 class Replay:
@@ -133,7 +139,7 @@ class Replay:
         stop=None,
     ):
         self.tracker, self.records, self.idle_cap_s = tracker, records, idle_cap_s
-        self.speed, self._apply_fn = float(speed), apply or tracker._apply
+        self.speed, self._apply_fn = float(speed), apply or tracker.apply
         self._sleep, self._real, self._stop = sleep, real, stop
         self._lock, self._cache = threading.RLock(), {}
         self._restart = self._next = False
@@ -153,6 +159,7 @@ class Replay:
 
     def status(self) -> dict:
         # no self._lock here: the tracker calls this while holding its own lock, and run() takes the two the other way
+        """The replay state for the dashboard: progress, speed, paused/running, preparing n / N."""
         span = (arrival(self.records[-1]) - self._start()).total_seconds() or 1
         pos = (self.clock.now() - self._start()).total_seconds() / span
         preparing = self._preparing  # read once: prepare() may set it to None meanwhile
@@ -199,21 +206,22 @@ class Replay:
         return self.status()
 
     def prepare(self, apply_fn, log=lambda m: None) -> None:
-        """Analyse every record up front (transcription + LLM take real seconds per clip) and cache the results, then start
-        the clock: playback is instant and follows the chosen speed, instead of crawling at API speed. `apply_fn` works on a
-        separate tracker, so the dashboard stays empty meanwhile; the progress is in status()["preparing"]."""
+        """Analyse every record up front (transcription + LLM take real seconds per clip) and cache the results,
+        then start the clock: playback is instant and follows the chosen speed,
+        instead of crawling at API speed. `apply_fn` works on a separate tracker,
+        so the dashboard stays empty meanwhile; the progress is in status()["preparing"]."""
         with self._lock:
             self.clock.pause()
             self._preparing = [0, len(self.records)]
-        for i, rec in enumerate(self.records, 1):
+        for i, record in enumerate(self.records, 1):
             if self._stopped():
                 break
             try:
-                res = apply_fn(rec)
+                res = apply_fn(record)
             except Exception as err:  # one failed clip must not stop the replay
-                log(f"   analysis failed for {rec.get('id')}: {err}")
+                log(f"   analysis failed for {record.get('id')}: {err}")
                 res = None
-            self._cache[rec["id"]] = (
+            self._cache[record["id"]] = (
                 [res] if isinstance(res, dict) else res if isinstance(res, list) else []
             )  # failed/empty: apply nothing
             self._preparing[0] = i
@@ -223,16 +231,16 @@ class Replay:
             self._new_clock()
 
     # ---- playback ---------------------------------------------------------
-    def _play_one(self, rec: dict) -> None:
-        if rec["id"] in self._cache:
-            for r in self._cache[rec["id"]]:
-                self.tracker._apply(r)
+    def _play_one(self, record: dict) -> None:
+        if record["id"] in self._cache:
+            for message in self._cache[record["id"]]:
+                self.tracker.apply(message)
             return
         with self._lock:  # analysing a clip (transcription + LLM) takes real seconds: simulated time must
             self._busy = True  # stand still meanwhile, or the roster, ages and fading race ahead of the radio
             self.clock.pause()
         try:
-            result = self._apply_fn(rec)
+            result = self._apply_fn(record)
         finally:
             with self._lock:
                 self._busy = False
@@ -241,7 +249,7 @@ class Replay:
         if isinstance(result, dict):  # one record, or a list: one per message of a clip
             result = [result]
         if isinstance(result, list):
-            self._cache[rec["id"]] = result
+            self._cache[record["id"]] = result
 
     def _stopped(self) -> bool:
         return self._stop is not None and self._stop.is_set()
@@ -263,27 +271,27 @@ class Replay:
                     break
                 self._sleep(0.1)
                 continue
-            rec = self.records[self.index]
-            t = arrival(rec)
+            record = self.records[self.index]
+            at = arrival(record)
             while not (self._restart or self._stopped()):
                 if self._next:
                     break
                 if self.clock.paused:
                     self._sleep(0.05)
                     continue
-                wait = (t - self.clock.now()).total_seconds() / self.clock.speed
+                wait = (at - self.clock.now()).total_seconds() / self.clock.speed
                 if wait <= 0:
                     break
                 if wait > self.idle_cap_s:  # skip the idle part of a long quiet stretch
-                    self.clock.jump_to(t - timedelta(seconds=self.idle_cap_s * self.clock.speed))
+                    self.clock.jump_to(at - timedelta(seconds=self.idle_cap_s * self.clock.speed))
                     continue
                 self._sleep(min(0.05, wait))
             if self._restart or self._stopped():
                 continue
             with self._lock:
-                self.clock.jump_to(t)
+                self.clock.jump_to(at)
                 self._next = False
-            self._play_one(rec)
+            self._play_one(record)
             self.index += 1
         return self.index
 
@@ -300,3 +308,65 @@ def run_replay(
 ) -> int:
     """Non-interactive replay to the end. Returns how many were replayed."""
     return Replay(tracker, records, speed, idle_cap_s, apply, sleep, real, stop).run()
+
+
+def select_records(
+    cfg: dict,
+    day: str = "",
+    start: str = "",
+    until: str = "",
+    fresh: bool = False,
+    retranscribe: bool = False,
+    root: Path = ROOT,
+) -> list[dict]:
+    """The records a replay plays: stored analyses, the transcripts (fresh) or the recordings (retranscribe), of one UTC
+    day or all, from / until a local hh:mm of the first day. Raises LookupError with a message when nothing is left."""
+    day = day or None
+    records = load_captures(cfg, root, day) if retranscribe else load_records(cfg, root, day, fresh)
+    if not records:
+        raise LookupError("Nothing to replay: no recorded analyses found. Run `run` or `analyze-log` first.")
+    if start:
+        records = from_local(records, start)
+    if until and records:
+        records = until_local(records, until)
+    if not records:
+        raise LookupError("Nothing recorded in that time range.")
+    return records
+
+
+def build(
+    cfg: dict,
+    records: list[dict],
+    speed: float,
+    idle_cap_s: float,
+    temp_root: Path,
+    fresh: bool = False,
+    retranscribe: bool = False,
+    log=print,
+):
+    """(tracker, controller, play) for a replay. The tracker starts empty under temp_root (the real logs are never
+    written); play() runs the replay and blocks. Analysing a clip (speech-to-text + LLM) takes real seconds, so with
+    fresh/retranscribe every clip is first analysed on a SEPARATE tracker (progress shown on the dashboard), then
+    played from that cache at the chosen speed."""
+    from .picture import Tracker
+
+    tracker = Tracker(cfg, root=temp_root / "live", transponder_root=ROOT)
+    prep = Tracker(cfg, root=temp_root / "prep", transponder_root=ROOT) if (fresh or retranscribe) else None
+    apply = prep.ingest if fresh else None
+    if retranscribe:
+        from .transcribe import transcribe_clip  # every call of a clip, like the live pipeline
+
+        apply = retranscribing_apply(prep, records, cfg, transcribe_clip, log=log)
+    ctrl = Replay(tracker, records, speed, idle_cap_s)
+
+    def analyse(record: dict):
+        at = arrival(record)
+        prep.clock = lambda: at  # the simulated moment of this clip (roster, context)
+        return apply(record)
+
+    def play() -> None:
+        if apply:
+            ctrl.prepare(analyse, log=log)
+        ctrl.run(wait_after_done=True)
+
+    return tracker, ctrl, play

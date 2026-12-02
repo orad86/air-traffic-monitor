@@ -2,7 +2,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from sdr_aviation import aircraft as ac
-from sdr_aviation import schema
+from sdr_aviation import prompt, resolve, schema
 from sdr_aviation.picture import Tracker
 from tests.test_picture import FakeAPI, make, xpdr_log
 
@@ -288,10 +288,7 @@ def test_prompt_carries_each_aircrafts_state_history_and_last_messages(tmp_path)
     t.ingest(clip(40, f"{CWC_W} base"), api)
     p = api.prompts[0]
     assert '"state": "downwind"' in p and '"state_s_ago"' in p and "downwind (" in p and f"{CWC_W} downwind" in p
-    assert (
-        "STATE" in __import__("sdr_aviation.picture", fromlist=["x"]).SYSTEM
-        and "cannot jump" in __import__("sdr_aviation.picture", fromlist=["x"]).SYSTEM
-    )
+    assert "STATE" in prompt.SYSTEM and "cannot jump" in prompt.SYSTEM
 
 
 def test_state_updates_of_documents_feed_the_checker(tmp_path):
@@ -356,7 +353,8 @@ def test_a_vague_repeat_of_the_same_state_does_not_reset_its_age(tmp_path):
 
 
 def test_a_transponder_sighting_older_than_the_call_does_not_override_it(tmp_path):
-    """CDK at 500 ft seen 10 s BEFORE 'cleared to land': later the map must not call it 'level' from that old sighting."""
+    """CDK at 500 ft seen 10 s BEFORE 'cleared to land': later the map must not call it 'level' from that old
+    sighting."""
     t, cfg = make(tmp_path)
     xpdr_log(
         tmp_path,
@@ -391,8 +389,9 @@ def test_heard_once_without_transponder_is_listed_not_drawn_and_fades(tmp_path):
 
 
 def test_a_clearance_ends_when_the_state_moves_past_it(tmp_path):
-    """CDJ reported base with "cleared takeoff" still on its card; CSN kept "number two" (2026-12-01). The model also copies
-    the old clearance from the prompt: one that does not fit the new state is dropped."""
+    """CDJ reported base with "cleared takeoff" still on its card;
+    CSN kept "number two" (2026-12-01). The model also copies the old clearance from the prompt:
+    one that does not fit the new state is dropped."""
     t, _ = make(tmp_path)
     feed(t, 0, f"{CWC_W} cleared takeoff", [upd(state="taking_off", clearance="cleared takeoff", runway="28")])
     assert t.aircraft["CWC"]["clearance"] == "cleared takeoff"
@@ -443,7 +442,8 @@ def test_a_reported_point_is_not_moved_along_the_leg(tmp_path):
 
 
 def test_number_two_behind_traffic_on_final_is_not_on_final(tmp_path):
-    """ "CSN, number two, traffic ahead of you on final": the model said CSN final (2026-12-01); it is one leg behind."""
+    """ "CSN, number two, traffic ahead of you on final": the model said CSN final (2026-12-01);
+    it is one leg behind."""
     t, _ = make(tmp_path)
     text = "Charlie Whiskey Charlie, מספר שתיים, לפניך בפיינל"
     feed(t, 0, text, [upd(state="final", clearance="number two")], speaker="tower", role="addressee")
@@ -488,7 +488,8 @@ def test_a_repeated_leg_report_does_not_restart_the_leg(tmp_path):
 
 
 def test_the_circuit_side_is_kept_only_when_it_was_said(tmp_path):
-    """The model set CSN's circuit side by itself and drew its downwind south of the runway (LLHZ circuits are north)."""
+    """The model set CSN's circuit side by itself and drew its downwind south of the runway (LLHZ circuits are
+    north)."""
     t, _ = make(tmp_path)
     feed(t, 0, f"{CWC_W} downwind", [upd(state="downwind", runway="28", circuit_side="left")])
     assert "circuit_side" not in t.aircraft["CWC"]
@@ -516,8 +517,8 @@ def two(t, at, text, updates):
 
 
 def test_number_two_follows_the_aircraft_ahead_and_moves_up_when_it_lands(tmp_path):
-    """The user: when the traffic ahead lands, number two becomes number one. CSN kept "number two" for 5 minutes after CGB,
-    the aircraft ahead, had landed (2026-12-01)."""
+    """The user: when the traffic ahead lands, number two becomes number one. CSN kept "number two" for 5 minutes after
+    CGB, the aircraft ahead, had landed (2026-12-01)."""
     t, _ = make(tmp_path)
     feed(t, 0, f"{CWC_W} final", [upd(state="final", runway="28")])
     two(
@@ -578,8 +579,8 @@ def test_measured_ground_beats_an_impossible_airborne_state(tmp_path):
 def test_a_snapped_proposal_never_replaces_the_aircraft_own_one():
     tx = [{"messages": [{"text": f"{CWC_W} final", "aircraft": [{"callsign": "CWC", "role": "sender"}]}]}]
     own, misheard = upd(state="final"), upd(cs="CWD", state="downwind")  # CWD is one letter off CWC
-    assert [u["state"] for u in Tracker._resolve_updates([own, misheard], tx)] == ["final"]
-    assert [u["state"] for u in Tracker._resolve_updates([misheard, own], tx)] == ["final"]
+    assert [u["state"] for u in resolve.resolve_updates([own, misheard], tx)] == ["final"]
+    assert [u["state"] for u in resolve.resolve_updates([misheard, own], tx)] == ["final"]
 
 
 def test_a_bug_in_the_prompt_is_not_hidden_as_the_fallback(tmp_path, monkeypatch):
@@ -596,5 +597,5 @@ def test_times_with_different_offsets_compare_as_times(tmp_path, monkeypatch):
     t.aircraft["CWC"] = {"callsign": "CWC", "history": ["x"], "last_seen": "2026-11-30T08:00:00+02:00"}  # 06:00 UTC
     now = T0 + timedelta(seconds=60)
     monkeypatch.setattr(t, "roster", lambda ts, memory=False: ([{"callsign": "CWC", "age_s": 30}], True))
-    (ac,) = t._view(now)
+    (ac,) = t.aircraft_view(now)
     assert ac["last_seen"] == "2026-11-30T06:00:30+00:00"  # the newer transponder sighting

@@ -1,7 +1,7 @@
 """Aircraft state: what an aircraft is doing, and which changes of that are physically possible.
 
-Each aircraft is an object with a *state* (taxiing, holding, taking off, climbing, downwind, final, ...). A message does not
-overwrite facts: it proposes a state, and the proposal is checked against the previous state:
+Each aircraft is an object with a *state* (taxiing, holding, taking off, climbing, downwind, final,
+...). A message does not overwrite facts: it proposes a state, and the proposal is checked against the previous state:
 
 - reachable: the new state must be reachable from the previous one over the state graph in the time that has passed
   (each edge has a minimum number of seconds). `final -> downwind` is not an edge; `holding -> downwind` takes minutes.
@@ -91,7 +91,8 @@ _EDGES: dict[str, dict[str, int]] = {
     "lined_up": {"taking_off": 5, "holding": 5, "taxiing": 10},
     "taking_off": {"climbing": 10, "rollout": 10},
     "rollout": {"taxiing": 10, "parked": 20, "taking_off": 10, "holding": 15, "lined_up": 15},
-    # measured 2026-12-01: "number two, traffic on base" 84 s and "downwind" 104 s after the takeoff clearance (tight circuits)
+    # measured 2026-12-01: "number two, traffic on base" 84 s and "downwind" 104 s after the takeoff clearance (tight
+    # circuits)
     "climbing": {
         "level": 90,
         "outbound": 45,
@@ -203,9 +204,9 @@ def uncertainty_m(state: str | None, age_s: float) -> float:
 
 
 def infer(state: str | None, status: str | None, trend: str | None) -> tuple[str | None, str | None]:
-    """Between messages the transponder keeps talking: (state, why) when it contradicts the stored state, else (state, None).
-    Said taxiing/holding but the transponder is airborne: it took off (climbing if it is climbing, else level). Said it was
-    flying but the transponder is on the ground: it landed (rollout)."""
+    """Between messages the transponder keeps talking: (state, why) when it contradicts the stored state, else (state,
+    None). Said taxiing/holding but the transponder is airborne: it took off (climbing if it is climbing,
+    else level). Said it was flying but the transponder is on the ground: it landed (rollout)."""
     if not state or state == "unknown" or not status:
         return state, None
     if status == "airborne" and state in GROUND_ONLY:
@@ -232,24 +233,24 @@ def advance(state: str | None, age_s: float | None) -> tuple[str | None, float]:
     """Walk the expected path (_NEXT) for age_s seconds: (state now, seconds already spent in it)."""
     if not state or state == "unknown" or age_s is None or state in _KEEPS:
         return state, max(0.0, age_s or 0.0)
-    s, left = state, max(0.0, age_s)
-    while s in _NEXT and left >= _NEXT[s][1]:
-        left -= _NEXT[s][1]
-        s = _NEXT[s][0]
-    return s, left
+    current, left = state, max(0.0, age_s)
+    while current in _NEXT and left >= _NEXT[current][1]:
+        left -= _NEXT[current][1]
+        current = _NEXT[current][0]
+    return current, left
 
 
 def project(state: str | None, age_s: float | None, stale_s: float = STALE_S) -> tuple[str | None, str | None]:
-    """The state an aircraft is most likely in now, age_s seconds after its last evidence: (state, why) when that differs
-    from the stored state, else (state, None). Circuit legs move on (downwind -> base -> final -> landing -> rollout ->
-    taxiing), a takeoff becomes a climb; a state that stays unconfirmed for stale_s becomes unknown: the map must not keep
-    drawing an aircraft on final 10 minutes after it was cleared to land."""
+    """The state an aircraft is most likely in now, age_s seconds after its last evidence: (state,
+    why) when that differs from the stored state, else (state, None). Circuit legs move on (downwind -> base -> final
+    -> landing -> rollout -> taxiing), a takeoff becomes a climb; a state that stays unconfirmed for stale_s becomes
+    unknown: the map must not keep drawing an aircraft on final 10 minutes after it was cleared to land."""
     if not state or state == "unknown" or age_s is None or state in _KEEPS:
         return state, None
-    s, left = advance(state, age_s)
-    if left >= stale_s and s not in _KEEPS:
+    current, left = advance(state, age_s)
+    if left >= stale_s and current not in _KEEPS:
         return "unknown", f"nothing heard for {int(age_s)} s (was {state})"
-    return s, (f"was {state} {int(age_s)} s ago, probably {s} now" if s != state else None)
+    return current, (f"was {state} {int(age_s)} s ago, probably {current} now" if current != state else None)
 
 
 # how long an aircraft takes to fly a leg: its drawn position moves along the leg over this time instead of standing on
@@ -264,10 +265,10 @@ LEG_S = {
 
 
 def leg_progress(state: str | None, age_s: float | None) -> tuple[str | None, float | None]:
-    """(state now, how far along its leg 0..1) for an aircraft last evidenced in `state` age_s seconds ago; the fraction is
-    None for states that are not a leg of the circuit (parked, holding, level, ...)."""
-    s, spent = advance(state, age_s)
-    return s, (min(1.0, spent / LEG_S[s]) if s in LEG_S else None)
+    """(state now, how far along its leg 0..1) for an aircraft last evidenced in `state` age_s seconds ago;
+    the fraction is None for states that are not a leg of the circuit (parked, holding, level, ...)."""
+    current, spent = advance(state, age_s)
+    return current, (min(1.0, spent / LEG_S[current]) if current in LEG_S else None)
 
 
 _APPROACH = {"crosswind", "downwind", "base", "final", "landing", "overhead", "inbound", "descending", "level"}
@@ -279,14 +280,14 @@ def clearance_fits(clearance: str | None, state: str | None) -> bool:
     stays on the card of an aircraft that reports base."""
     if not clearance or not state or state == "unknown":
         return False
-    c = clearance.lower()
-    if re.search(r"take ?off|depart|line ?up|lined up", c):
+    said = clearance.lower()
+    if re.search(r"take ?off|depart|line ?up|lined up", said):
         return state in ("holding", "lined_up", "taking_off")
-    if re.search(r"land|touch|\bgo[ -]?around\b|option|low ?pass|approach", c):
+    if re.search(r"land|touch|\bgo[ -]?around\b|option|low ?pass|approach", said):
         return state in ("downwind", "base", "final", "landing")
-    if re.search(r"taxi|hold|park|apron|vacate|ramp", c):
+    if re.search(r"taxi|hold|park|apron|vacate|ramp", said):
         return state in GROUND_ONLY
-    if re.search(r"number|follow|extend|behind|downwind|base|final|circuit|report|join|orbit", c):
+    if re.search(r"number|follow|extend|behind|downwind|base|final|circuit|report|join|orbit", said):
         return state in _APPROACH
     return True
 
@@ -298,12 +299,13 @@ _BEHIND = {"final": "base", "base": "downwind", "downwind": "downwind"}
 
 
 def sequenced_behind(text: str) -> str | None:
-    """ "number two, traffic ahead of you on final" ("מספר שתיים, לפניך בפיינל"): the leg the TRAFFIC AHEAD is on, else None.
-    The addressee is behind it; the model keeps putting the addressee on that leg (CSN 'final', CDK 'base', 2026-12-01)."""
-    t = (text or "").lower()
-    if not (re.search(_NUMBER, t) and re.search(_AHEAD, t)):
+    """ "number two, traffic ahead of you on final" ("מספר שתיים, לפניך בפיינל"): the leg the TRAFFIC AHEAD is on,
+    else None. The addressee is behind it; the model keeps putting the addressee on that leg (CSN 'final', CDK 'base',
+    2026-12-01)."""
+    said = (text or "").lower()
+    if not (re.search(_NUMBER, said) and re.search(_AHEAD, said)):
         return None
-    hits = [(m.start(), leg) for leg, pat in _LEG_WORDS for m in re.finditer(pat, t)]
+    hits = [(m.start(), leg) for leg, pat in _LEG_WORDS for m in re.finditer(pat, said)]
     return max(hits)[1] if hits else None  # the leg named last is where the traffic is
 
 
@@ -331,10 +333,10 @@ def rank(state: str | None, frac: float | None) -> float | None:
     return None
 
 
-def from_rank(r: float) -> tuple[str, float]:
+def from_rank(rank: float) -> tuple[str, float]:
     """The leg and progress for a circuit rank (the inverse of rank)."""
-    r = min(max(r, 0.0), 3.999)
-    return CIRCUIT[int(r)], r - int(r)
+    rank = min(max(rank, 0.0), 3.999)
+    return CIRCUIT[int(rank)], rank - int(rank)
 
 
 _SEQ_WORDS = {
@@ -358,10 +360,10 @@ _SEQ_WORDS = {
 
 def sequence_number(clearance: str | None) -> int | None:
     """ "number two" / "number 3" / "מספר שתיים" -> 2 / 3: the place in the landing sequence, else None."""
-    m = re.search(r"(?:number|no\.?|מספר)\s*(\d|[a-zא-ת]+)", (clearance or "").lower())
-    if not m:
+    match = re.search(r"(?:number|no\.?|מספר)\s*(\d|[a-zא-ת]+)", (clearance or "").lower())
+    if not match:
         return None
-    w = m.group(1)
+    w = match.group(1)
     n = int(w) if w.isdigit() else _SEQ_WORDS.get(w)
     return n if n and 1 <= n <= 6 else None
 
@@ -381,20 +383,24 @@ def check_updates(updates: list[dict], stale_s: float = STALE_S) -> list[dict]:
     ones: [{callsign, ts, prev, new, why}]. Used to measure how often the history contains an impossible jump."""
     last: dict[str, tuple[str, float]] = {}
     bad = []
-    for u in sorted(updates, key=lambda u: u["ts"]):
-        prev = last.get(u["callsign"])
+    for update in sorted(updates, key=lambda u: u["ts"]):
+        prev = last.get(update["callsign"])
         ok, why = validate(
-            prev[0] if prev else None, (u["ts"] - prev[1]) if prev else None, u["state"], u.get("status"), stale_s
+            prev[0] if prev else None,
+            (update["ts"] - prev[1]) if prev else None,
+            update["state"],
+            update.get("status"),
+            stale_s,
         )
         if not ok:
             bad.append(
                 {
-                    "callsign": u["callsign"],
-                    "ts": u["ts"],
+                    "callsign": update["callsign"],
+                    "ts": update["ts"],
                     "prev": prev[0] if prev else None,
-                    "new": u["state"],
+                    "new": update["state"],
                     "why": why,
                 }
             )
-        last[u["callsign"]] = (u["state"], u["ts"])
+        last[update["callsign"]] = (update["state"], update["ts"])
     return bad

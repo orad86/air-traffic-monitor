@@ -18,7 +18,8 @@ LABELS = ROOT / "data/eval/labels.jsonl"
 
 
 def words(text: str) -> list[str]:
-    """Lower-case words. Phonetic-alphabet runs become letters ("Charlie Sierra November" -> "csn"); spoken numbers become digits."""
+    """Lower-case words. Phonetic-alphabet runs become letters ("Charlie Sierra November" -> "csn");
+    spoken numbers become digits."""
     text = drop_apostrophes(text.lower())  # keep צ'רלי in one piece
     toks = re.sub(r"[^\w\s]", " ", text.replace("-", " ")).split()
     out: list[tuple[str, bool]] = []  # (word, is_letter_run)
@@ -37,7 +38,8 @@ _NOT_CALLSIGNS = {"qnh", "vfr", "atc", "ctr", "ifr", "tma", "atis"}
 
 
 def callsign_runs(text: str) -> list[str]:
-    """Callsign-like tokens in a transcript: letter runs (spelled phonetically or typed, e.g. 'csn', 'wk') of 2-3 letters."""
+    """Callsign-like tokens in a transcript: letter runs (spelled phonetically or typed, e.g. 'csn',
+    'wk') of 2-3 letters."""
     return [w for w in words(text) if re.fullmatch(r"[a-z]{2,3}", w) and w not in _NOT_CALLSIGNS]
 
 
@@ -56,6 +58,7 @@ def callsign_recall(ref: str, hyp: str) -> float | None:
 
 
 def wer(ref: str, hyp: str) -> float:
+    """Word error rate of a hypothesis against a reference transcript (normalised words)."""
     r, h = words(ref), words(hyp)
     if not r:
         return 0.0 if not h else 1.0
@@ -73,6 +76,7 @@ def load_labels(path: Path = LABELS) -> dict[str, dict]:
 
 
 def save_label(entry: dict, text: str, path: Path = LABELS) -> None:
+    """Append a hand-checked transcript for one clip to the labels file."""
     append_jsonl(path, {"id": entry["id"], "audio": entry["audio"], "text": text})
 
 
@@ -156,46 +160,47 @@ def clip_traffic(path: Path, root: Path = ROOT) -> list[dict]:
     return transponder.traffic_at(clip_ts(path), config.load(), root)
 
 
-def run_variant(path: Path, v: dict, api=None, root: Path = ROOT) -> str:
+def run_variant(path: Path, variant: dict, api=None, root: Path = ROOT) -> str:
+    """Transcribe one clip with an eval variant (model, prompt, demodulation, call splitting) and return the text."""
     api = api or client()
-    if v.get("demod") is not None:
-        tmp = redemod_wav(path, v["demod"])
+    if variant.get("demod") is not None:
+        tmp = redemod_wav(path, variant["demod"])
         try:
-            return run_variant(tmp, {k: x for k, x in v.items() if k != "demod"}, api, root)
+            return run_variant(tmp, {k: x for k, x in variant.items() if k != "demod"}, api, root)
         finally:
             tmp.unlink(missing_ok=True)
-    if v.get("calls") is not None:  # every call of the clip transcribed on its own (the live default)
+    if variant.get("calls") is not None:  # every call of the clip transcribed on its own (the live default)
         from . import config
         from . import transcribe as tr
 
         cfg = config.load()
-        cfg = {**cfg, "transcribe": {**cfg["transcribe"], "split_calls": True, "split_gap_s": v["calls"]}}
+        cfg = {**cfg, "transcribe": {**cfg["transcribe"], "split_calls": True, "split_gap_s": variant["calls"]}}
         return tr.transcribe_clip(path, cfg, api)[0]
-    traffic = clip_traffic(path, root) if v.get("xpdr") else None  # transponder-aware variant
-    kw = {"model": v["model"] or config.model("transcribe")}
-    if v.get("language"):
-        kw["language"] = v["language"]
-    if v.get("languages"):  # gpt-transcribe: list of expected languages instead of `language`
-        kw["languages"] = v["languages"]
-    if v.get("keywords"):  # gpt-transcribe: literal terms that may appear
-        kw["keywords"] = v["keywords"]
-    if v.get("prompt"):
+    traffic = clip_traffic(path, root) if variant.get("xpdr") else None  # transponder-aware variant
+    kw = {"model": variant["model"] or config.model("transcribe")}
+    if variant.get("language"):
+        kw["language"] = variant["language"]
+    if variant.get("languages"):  # gpt-transcribe: list of expected languages instead of `language`
+        kw["languages"] = variant["languages"]
+    if variant.get("keywords"):  # gpt-transcribe: literal terms that may appear
+        kw["keywords"] = variant["keywords"]
+    if variant.get("prompt"):
         from . import transponder
 
         kw["prompt"] = (
-            v["prompt"]
-            if isinstance(v["prompt"], str)
-            else build_prompt(transponder.callsigns(traffic) if traffic and v.get("stt_hints") else None)
+            variant["prompt"]
+            if isinstance(variant["prompt"], str)
+            else build_prompt(transponder.callsigns(traffic) if traffic and variant.get("stt_hints") else None)
         )
-    with _wav_file(path, v["prep"]) as f:
+    with _wav_file(path, variant["prep"]) as f:
         return api.audio.transcriptions.create(file=f, **kw).text.strip()
 
 
-def _scorable(v: dict, label: dict, root: Path) -> bool:
+def _scorable(variant: dict, label: dict, root: Path) -> bool:
     audio_path = root / label["audio"]
-    if v.get("demod") is not None and not audio_path.with_suffix(".cu8").exists():
+    if variant.get("demod") is not None and not audio_path.with_suffix(".cu8").exists():
         return False
-    return not v.get("only_with_traffic") or bool(clip_traffic(audio_path, root))
+    return not variant.get("only_with_traffic") or bool(clip_traffic(audio_path, root))
 
 
 def evaluate_detail(root: Path = ROOT, variants: dict | None = None, api=None) -> dict[str, dict]:
@@ -218,6 +223,7 @@ def evaluate_detail(root: Path = ROOT, variants: dict | None = None, api=None) -
 
 
 def labels_with_iq(root: Path = ROOT) -> int:
+    """How many labelled clips still have their raw IQ (needed by the demodulation variants)."""
     return sum(
         (root / label["audio"]).with_suffix(".cu8").exists()
         for label in load_labels(root / "data/eval/labels.jsonl").values()

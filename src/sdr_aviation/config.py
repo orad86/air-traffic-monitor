@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @dataclass(frozen=True)
 class Radio:
+    """The [radio] section: how the dongle is tuned and demodulated."""
+
     frequency_mhz: float
     gain: float
     ppm: int
@@ -32,9 +34,11 @@ def load(path: Path | None = None) -> dict:
 
 
 def radio(cfg: dict) -> Radio:
+    """The [radio] section as a Radio."""
     return Radio(**cfg["radio"])
 
 
 def model(kind: str) -> str:
-    """The OpenAI model for a stage ("transcribe" or "extract"): $TRANSCRIBE_MODEL / $EXTRACT_MODEL, else the default."""
+    """The OpenAI model for a stage ("transcribe" or "extract"): $TRANSCRIBE_MODEL / $EXTRACT_MODEL,
+    else the default."""
     return os.environ.get(f"{kind.upper()}_MODEL") or MODEL_DEFAULTS[kind]

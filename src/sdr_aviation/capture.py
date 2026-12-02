@@ -38,10 +38,10 @@ def run_capture(
     """Capture until interrupted (or max_seconds of voice). Returns number of transmissions saved.
 
     on_traffic gets each burst record ({"ts", "aircraft"}) or {"error": text} when a burst failed."""
-    r = config.radio(cfg)
-    sq = Squelch(cfg["squelch"], r.sample_rate, block_s=BLOCK_S)
-    xp = cfg["transponder"]
-    bursts_on = xp["enabled"]
+    tuning = config.radio(cfg)
+    sq = Squelch(cfg["squelch"], tuning.sample_rate, block_s=BLOCK_S)
+    transponder_cfg = cfg["transponder"]
+    bursts_on = transponder_cfg["enabled"]
     stream_factory = stream_factory or radio.stream_demod
     burst_fn = burst_fn or (lambda c: transponder.scan(c))
     max_blocks = int(max_seconds / BLOCK_S) if max_seconds else None
@@ -50,17 +50,22 @@ def run_capture(
     _prune(cfg)
 
     def burst_due() -> bool:
-        return bursts_on and not sq.active and sq.idle_s >= xp["quiet_s"] and clock() - last_burst >= xp["interval_s"]
+        return (
+            bursts_on
+            and not sq.active
+            and sq.idle_s >= transponder_cfg["quiet_s"]
+            and clock() - last_burst >= transponder_cfg["interval_s"]
+        )
 
     while True:
         stream, got_block = None, False
         try:
-            stream = stream_factory(r)
+            stream = stream_factory(tuning)
             for block, level, raw in stream:
                 got_block, reopen_tries = True, 0
                 seg = sq.feed(block, level, raw)
                 if seg:
-                    on_entry(save_segment(seg, cfg, radio=r))
+                    on_entry(save_segment(seg, cfg, radio=tuning))
                     saved += 1
                     if saved % 50 == 0:
                         _prune(cfg)
@@ -82,10 +87,10 @@ def run_capture(
             getattr(stream, "close", lambda: None)()  # releases the dongle before the burst
         after_burst, last_burst = True, clock()
         try:
-            rec = burst_fn(cfg)
-            transponder.log_burst(rec, cfg)
+            burst = burst_fn(cfg)
+            transponder.log_burst(burst, cfg)
             failures = 0
-            on_traffic(rec)
+            on_traffic(burst)
         except Exception as err:  # a failed burst must never stop the voice capture
             failures += 1
             on_traffic({"error": str(err)})
