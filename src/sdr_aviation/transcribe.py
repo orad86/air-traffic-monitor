@@ -10,7 +10,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import config
+from .airport import load_points
 from .config import ROOT
+from .phonetic import LETTER_WORD, callsign_words
 from .storage import append_jsonl
 
 OPENAI_TIMEOUT_S = 60  # one stuck request must not hold the single worker thread for the SDK's 10-minute default
@@ -26,20 +28,17 @@ def client():
     return OpenAI(timeout=OPENAI_TIMEOUT_S)
 
 
-PROMPT_ALPHABET = (
-    "צ'רלי, וויסקי, קילו, דלתא, ג'ולייט, סיירה, נובמבר, יאנקי, פוקסטרוט, אוסקר, ויקטור, פאפא, "
-    "גולף, אלפא, ברבו, הוטל, אינדיה, לימה, מייק, רומיאו, טנגו, יוניפורם, זולו, אקו, קוויבק, אקס-ריי"
-)
-
-
-PROMPT_POINTS = "בצרה, שפיים, אפולוניה, ארנה, הצוק, קאנטרי קלאב, גני עם, פרדס, רוקח, וינגייט, בני דרור"
+# The prompt vocabulary, generated from the tables so a renamed letter or point cannot drift. The order is part of the
+# prompt (most frequent first) and must not change without an eval (tests/test_stt_prompt.py).
+_ALPHABET_ORDER = "CWKDJSNYFOVPGABHILMRTUZEQX"
+_POINT_ORDER = ("BAZRA", "SFAIM", "APOLN", "ARENA", "HTZUK", "KNTRY", "GNYAM", "PARDS", "ROKCH", "VINGT", "DEROR")
+PROMPT_ALPHABET = ", ".join(LETTER_WORD[c] for c in _ALPHABET_ORDER)
+PROMPT_POINTS = ", ".join(load_points()[p]["he"] for p in _POINT_ORDER)
 
 
 def build_prompt(callsigns: list[str] | None = None) -> str:
     """Vocabulary and conventions only. No example calls: on weak audio the model echoes or invents what the prompt shows.
     `callsigns` (transponder traffic, only with [transponder] stt_hints) are named as a possible-aircraft list."""
-    from .phonetic import callsign_words
-
     near = (
         f" מטוסים בקרבת השדה כעת (ייתכן שיוזכרו): {'; '.join(callsign_words(c) for c in callsigns[:6])}."
         if callsigns

@@ -8,6 +8,10 @@ from __future__ import annotations
 
 import math
 import re
+from functools import lru_cache
+
+from .config import ROOT
+from .storage import read_json
 
 M_PER_NM = 1852.0
 GROUND_ZONES = {"apron", "taxiway", "holding_point", "runway"}
@@ -147,10 +151,10 @@ class Airport:
         return None
 
 
+POINTS_FILE = ROOT / "data/reference/llhz_points.json"
+
+
+@lru_cache(maxsize=1)
 def load_points() -> dict[str, dict]:
-    import json
-
-    from .config import ROOT
-
-    pts = json.loads((ROOT / "data/reference/llhz_points.json").read_text(encoding="utf-8"))["points"]
-    return {p["id"]: p for p in pts}
+    """The VFR reporting points by code (BAZRA, ...): Hebrew and English names, coordinates. Read once; do not mutate."""
+    return {p["id"]: p for p in read_json(POINTS_FILE)["points"]}
