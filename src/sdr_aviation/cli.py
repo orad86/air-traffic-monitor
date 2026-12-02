@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import deque
+from datetime import UTC
 
 import numpy as np
 import typer
@@ -135,7 +136,12 @@ def label(newest_first: bool = True) -> None:
 
     cfg = config.load()
     log_dir = config.ROOT / cfg["storage"]["log_dir"]
-    entries = [json.loads(l) for p in sorted(log_dir.glob("????-??-??.jsonl")) for l in p.read_text().splitlines() if l]
+    entries = [
+        json.loads(line)
+        for p in sorted(log_dir.glob("????-??-??.jsonl"))
+        for line in p.read_text().splitlines()
+        if line
+    ]
     done = load_labels()
     todo = [e for e in entries if e["id"] not in done][:: -1 if newest_first else 1]
     typer.echo(
@@ -228,7 +234,7 @@ def iq_info(
     """RF diagnostics of saved IQ: carrier offset (and the ppm that would centre it), carrier strength,
     modulation depth, ADC level and clipping. Ends with the median suggested ppm."""
     import statistics
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from .iq import analyze, sidecar
 
@@ -236,7 +242,7 @@ def iq_info(
     if clips:
         paths = [_clip(c)[1] for c in clips]
     else:
-        d = day or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        d = day or datetime.now(UTC).strftime("%Y-%m-%d")
         paths = sorted((config.ROOT / cfg["storage"]["audio_dir"] / d).glob("*.cu8"))
     ppms = []
     typer.echo(f"{'clip':10} {'dur':>5} {'carrier Hz':>10} {'dB':>4} {'ppm':>6} {'mod':>5} {'adc lsb':>7} {'clip%':>6}")
@@ -380,7 +386,7 @@ def state_check(
     """Replay the stored transcripts' aircraft state updates and list the impossible transitions (a jump the state graph or the
     transponder rules out). The measure of how often the history contains something impossible."""
     import json
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     from . import aircraft, schema
 
@@ -388,12 +394,12 @@ def state_check(
     docs = []
     for p in sorted((config.ROOT / cfg["storage"]["log_dir"]).glob("????-??-??.transcript.jsonl")):
         if not day or p.name.startswith(day):
-            docs += [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l]
+            docs += [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line]
     ups = schema.state_updates(docs)
     bad = aircraft.check_updates(ups)
     typer.echo(f"{len(docs)} clip(s), {len(ups)} state update(s), {len(bad)} impossible transition(s)")
     for b in bad:
-        typer.echo(f"  {datetime.fromtimestamp(b['ts'], timezone.utc):%Y-%m-%d %H:%M:%S}  {b['callsign']}: {b['why']}")
+        typer.echo(f"  {datetime.fromtimestamp(b['ts'], UTC):%Y-%m-%d %H:%M:%S}  {b['callsign']}: {b['why']}")
 
 
 def _serve(tracker, host: str, port: int, replay=None) -> None:

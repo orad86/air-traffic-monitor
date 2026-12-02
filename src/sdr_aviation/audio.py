@@ -88,7 +88,7 @@ def split_calls(
             cuts.append((a + 1 + b) // 2)
     bounds = [0, *cuts, len(voiced)]
     out = []
-    for i, (a, b) in enumerate(zip(bounds[:-1], bounds[1:])):
+    for a, b in zip(bounds[:-1], bounds[1:]):
         speech = float(voiced[a:b].sum()) * win_s
         if speech >= min_speech_s:
             end = len(x) if b == len(voiced) else b * n  # the last piece keeps the remainder after the last block
@@ -97,9 +97,9 @@ def split_calls(
 
 
 def write_tmp(x: np.ndarray, sr: int) -> Path:
-    f = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-    f.write(to_wav_bytes(x, sr).getvalue())
-    f.close()
+    """Write audio to a temporary WAV file (the caller deletes it)."""
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
+        f.write(to_wav_bytes(x, sr).getvalue())
     return Path(f.name)
 
 
@@ -121,12 +121,12 @@ def denoise(x: np.ndarray, sr: int, strength: float = 1.6, floor: float = 0.12) 
     from scipy import signal
 
     n = 512
-    _, _, S = signal.stft(x, sr, nperseg=n, noverlap=n * 3 // 4)
-    mag = np.abs(S)
+    _, _, spec = signal.stft(x, sr, nperseg=n, noverlap=n * 3 // 4)
+    mag = np.abs(spec)
     noise = np.percentile(mag, 15, axis=1, keepdims=True)
     gain = np.clip((mag - strength * noise) / (mag + 1e-9), floor, 1.0)
     gain = signal.convolve2d(gain, np.ones((3, 3)) / 9, mode="same", boundary="symm")  # smooth: less musical noise
-    _, y = signal.istft(S * gain, sr, nperseg=n, noverlap=n * 3 // 4)
+    _, y = signal.istft(spec * gain, sr, nperseg=n, noverlap=n * 3 // 4)
     return y[: len(x)].astype(np.float32)
 
 

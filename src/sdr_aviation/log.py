@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import wave
 from dataclasses import asdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -94,7 +94,7 @@ def prune_iq(storage: dict, root: Path = ROOT, keep_ids: set[str] = frozenset(),
     days = storage.get("iq_keep_days", 14)
     if not days:
         return 0
-    cutoff = ((now or datetime.now(timezone.utc)) - timedelta(days=days)).strftime("%Y-%m-%d")
+    cutoff = ((now or datetime.now(UTC)) - timedelta(days=days)).strftime("%Y-%m-%d")
     removed = 0
     for d in (root / storage["audio_dir"]).glob("????-??-??"):
         if d.name >= cutoff:

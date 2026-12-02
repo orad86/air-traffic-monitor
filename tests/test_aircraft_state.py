@@ -1,12 +1,13 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from sdr_aviation import aircraft as ac, schema
+from sdr_aviation import aircraft as ac
+from sdr_aviation import schema
 from sdr_aviation.picture import Tracker
 from tests.test_picture import FakeAPI, make, xpdr_log
 
 CWC_W = "Charlie Whiskey Charlie"
-T0 = datetime(2026, 11, 30, 6, 0, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 11, 30, 6, 0, 0, tzinfo=UTC)
 
 
 def clip(at_s, text, cid=None):
@@ -305,7 +306,7 @@ def test_state_updates_of_documents_feed_the_checker(tmp_path):
     feed(t, 0, f"{CWC_W} final", [upd(state="final")])
     feed(t, 30, f"{CWC_W} downwind", [upd(state="downwind")])
     feed(t, 90, f"{CWC_W} base", [upd(state="base")])
-    docs = [json.loads(l) for l in next((tmp_path / "l").glob("*.transcript.jsonl")).read_text().splitlines()]
+    docs = [json.loads(line) for line in next((tmp_path / "l").glob("*.transcript.jsonl")).read_text().splitlines()]
     bad = ac.check_updates(schema.state_updates(docs))
     assert [(b["prev"], b["new"]) for b in bad] == [("final", "downwind")]
 

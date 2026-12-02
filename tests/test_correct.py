@@ -1,9 +1,10 @@
 import json
+from datetime import UTC
 from types import SimpleNamespace
 
 import numpy as np
 
-from sdr_aviation import audio, config, correct, picture, pipeline
+from sdr_aviation import audio, config, correct, pipeline
 
 CFG = config.load()
 
@@ -90,14 +91,15 @@ def test_process_entry_with_fusion_stores_raw_hypotheses_and_fused_text(tmp_path
 
 
 def test_tracker_correction_context_lists_active_callsigns_and_recent_calls(tmp_path):
-    from tests.test_picture import FakeAPI as PicAPI, make, row
+    from tests.test_picture import FakeAPI as PicAPI
+    from tests.test_picture import make, row
 
     t, _ = make(tmp_path)
     t.ingest(row(1, "צ'רלי וויסקי קילו עם הרוח"), PicAPI({"callsign": "CWK", "phase": "circuit"}))
     t.ingest(row(2, "צ'רלי סיירה נובמבר"), PicAPI({"callsign": "CSN", "phase": "inbound", "confidence": "low"}))
-    from datetime import datetime, timezone
+    from datetime import datetime
 
-    t.clock = lambda: datetime(2026, 11, 30, 6, 10, tzinfo=timezone.utc)  # ten minutes after the sample calls
+    t.clock = lambda: datetime(2026, 11, 30, 6, 10, tzinfo=UTC)  # ten minutes after the sample calls
     ctx = t.correction_context()
     assert ctx["known"] == ["CWK"] and ctx["recent"] == [
         "צ'רלי וויסקי קילו עם הרוח"

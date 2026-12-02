@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 
@@ -33,7 +33,7 @@ def block_db(block: np.ndarray) -> float:
 
 
 class Squelch:
-    def __init__(self, cfg: dict, sample_rate: int, block_s: float = 0.1, clock=lambda: datetime.now(timezone.utc)):
+    def __init__(self, cfg: dict, sample_rate: int, block_s: float = 0.1, clock=lambda: datetime.now(UTC)):
         self.sr, self.block_s, self.clock = sample_rate, block_s, clock
         self.open_db = cfg["open_db"]
         self.close_db = cfg["open_db"] - cfg.get("close_margin_db", 3.0)

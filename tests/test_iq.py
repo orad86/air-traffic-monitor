@@ -1,5 +1,6 @@
 import numpy as np
 
+from sdr_aviation import iq as iqmod
 from sdr_aviation.iq import AmDemod
 
 FS = 240_000
@@ -44,8 +45,6 @@ def test_rf_level_tracks_signal_for_squelch():
 
 
 # ---- offset tuning, sync detector, saved-clip tools --------------------------------------------------
-
-from sdr_aviation import iq as iqmod
 
 
 def tone_freq(a, sr=16000):

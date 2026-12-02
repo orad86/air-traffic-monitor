@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import wave
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -66,7 +66,7 @@ def log_usage(kind: str, model: str, **extra) -> None:
     """Append one API call to the usage log."""
     path = USAGE_LOG
     path.parent.mkdir(parents=True, exist_ok=True)
-    row = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "kind": kind, "model": model, **extra}
+    row = {"ts": datetime.now(UTC).isoformat(timespec="seconds"), "kind": kind, "model": model, **extra}
     with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(row) + "\n")
 

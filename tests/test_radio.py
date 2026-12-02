@@ -18,7 +18,6 @@ def test_rtl_fm_cmd_uses_config(monkeypatch):
 
 def test_stream_closes_process_when_consumer_stops(monkeypatch):
     """Stopping iteration must not hang even if the child ignores SIGTERM."""
-    import subprocess
     import sys
     import time
 

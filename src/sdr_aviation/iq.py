@@ -93,13 +93,13 @@ def find_carrier(iq: np.ndarray, rate: int, center_hz: float, search_hz: float =
     """Strongest spectral line within +-search_hz of center_hz. Returns (offset from center_hz in Hz, its height
     above the median of the search window in dB). Resolution is rate/len(iq) (about 0.2 Hz for 5 s)."""
     n = len(iq)
-    X = np.abs(np.fft.fft((iq - iq.mean()) * np.hanning(n))) ** 2
+    power = np.abs(np.fft.fft((iq - iq.mean()) * np.hanning(n))) ** 2
     f = np.fft.fftfreq(n, 1 / rate)
     m = np.abs(f - center_hz) <= search_hz
     if not m.any():
         return 0.0, 0.0
-    i = np.argmax(X[m])
-    return float(f[m][i] - center_hz), float(10 * np.log10(X[m][i] / (np.median(X[m]) + 1e-20)))
+    i = np.argmax(power[m])
+    return float(f[m][i] - center_hz), float(10 * np.log10(power[m][i] / (np.median(power[m]) + 1e-20)))
 
 
 def analyze(raw: bytes, meta: dict) -> dict:

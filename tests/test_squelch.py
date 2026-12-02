@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import numpy as np
 
@@ -30,7 +30,7 @@ def voice(sec, amp=0.05):
 
 
 def run(signal):
-    sq, out = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=timezone.utc)), []
+    sq, out = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=UTC)), []
     n = SR // 10
     for i in range(0, len(signal) - n + 1, n):
         seg = sq.feed(signal[i : i + n])
@@ -67,7 +67,7 @@ def test_log_roundtrip(tmp_path):
 
 
 def test_raw_iq_stays_aligned_with_audio():
-    sq, out = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=timezone.utc)), []
+    sq, out = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=UTC)), []
     sig = np.concatenate([noise(5), voice(2), noise(4)])
     n = SR // 10
     for k, i in enumerate(range(0, len(sig) - n + 1, n)):
@@ -111,7 +111,7 @@ def test_prune_iq_keeps_recent_and_labelled(tmp_path):
         d.mkdir(parents=True, exist_ok=True)
         for suf in (".cu8", ".cu8.json", ".wav"):
             (d / (stamp + suf)).write_bytes(b"x")
-    n = log.prune_iq(storage, tmp_path, keep_ids={"2026-11-01T110000Z"}, now=datetime(2026, 12, 1, tzinfo=timezone.utc))
+    n = log.prune_iq(storage, tmp_path, keep_ids={"2026-11-01T110000Z"}, now=datetime(2026, 12, 1, tzinfo=UTC))
     assert n == 1
     left = sorted(str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*.cu8*"))
     assert left == [
@@ -125,7 +125,7 @@ def test_prune_iq_keeps_recent_and_labelled(tmp_path):
 
 
 def test_idle_seconds_and_rewarm():
-    sq = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=timezone.utc))
+    sq = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=UTC))
     n = SR // 10
     quiet = noise(6)
     idle = []
@@ -140,7 +140,7 @@ def test_idle_seconds_and_rewarm():
 
 
 def test_idle_resets_while_a_call_is_open():
-    sq = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=timezone.utc))
+    sq = Squelch(CFG, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=UTC))
     n = SR // 10
     sig = np.concatenate([noise(5), voice(2)])
     for i in range(0, len(sig) - n + 1, n):

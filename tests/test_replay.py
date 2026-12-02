@@ -1,10 +1,10 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sdr_aviation import config, picture
 from sdr_aviation.replay import Replay, SimClock, load_records, run_replay
 
-T0 = datetime(2026, 11, 30, 6, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 11, 30, 6, 0, tzinfo=UTC)
 CFG = config.load() | {"storage": {"audio_dir": "a", "log_dir": "l"}}
 
 

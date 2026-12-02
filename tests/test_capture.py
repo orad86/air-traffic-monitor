@@ -48,7 +48,6 @@ def test_burst_only_after_the_channel_was_quiet(monkeypatch):
 
 def test_no_burst_while_a_transmission_is_open_and_call_is_saved(monkeypatch):
     # warm-up, short quiet (3 s), a 12 s call, then silence: the burst must come after the call, not during it
-    order = []
     monkeypatch.setattr(capture, "_prune", lambda cfg: None)
     n, entries, logged, bursts = run(monkeypatch, [stream((QUIET, 60), (LOUD, 120), (QUIET, 130)), stream((QUIET, 3))])
     assert n == 1 and len(entries) == 1 and entries[0]["dur"] > 10

@@ -16,12 +16,12 @@ import os
 import re
 import threading
 from collections import deque
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from . import aircraft as acft
 from . import hebrew_numbers, phonetic, schema, transponder, waypoints
-from .airport import GROUND_ZONES, ZONES, Airport, load_points
+from .airport import GROUND_ZONES, Airport, load_points
 from .config import ROOT
 from .transcribe import llm_client, log_usage
 
@@ -262,7 +262,7 @@ class Tracker:
         self.ap = Airport(cfg["airport"])
         self.lock = threading.RLock()
         self.version = 0
-        self.clock = lambda: datetime.now(timezone.utc)  # replaced by a simulated clock in replay mode
+        self.clock = lambda: datetime.now(UTC)  # replaced by a simulated clock in replay mode
         self.replay: dict | None = None
         self.aircraft: dict[str, dict] = {}
         self.airport = {"runway_in_use": None, "runway_ts": None, "wind": None, "qnh": None, "ops": []}
@@ -336,11 +336,11 @@ class Tracker:
         out = []
         old, new = self._log_dir() / f"{day}.picture.jsonl", self._log_dir() / f"{day}.transcript.jsonl"
         if old.exists():
-            out += [json.loads(l) for l in old.read_text(encoding="utf-8").splitlines() if l]
+            out += [json.loads(line) for line in old.read_text(encoding="utf-8").splitlines() if line]
         if new.exists():
-            for l in new.read_text(encoding="utf-8").splitlines():
-                if l:
-                    out += schema.flat_records(json.loads(l))
+            for line in new.read_text(encoding="utf-8").splitlines():
+                if line:
+                    out += schema.flat_records(json.loads(line))
         return out
 
     # ---- state update (pure, no LLM) ------------------------------------
@@ -721,7 +721,7 @@ class Tracker:
             f"AIRPORT STATE: {json.dumps(airport, ensure_ascii=False)}\n"
             f"ACTIVE AIRCRAFT: {json.dumps(active, ensure_ascii=False)}\n"
             + (xp + "\n" if xp else "")
-            + f"RECENT TRANSMISSIONS (oldest first):\n"
+            + "RECENT TRANSMISSIONS (oldest first):\n"
             + ("\n".join(lines) or "(none)")
             + f"\n\nNEW CLIP [{label(row['id'])}] {t_new:%H:%M:%S}{gap_new}; PIECES in time order:\n{listing}"
             + (f"\nRULE HINTS (callsign candidates): {hint}" if hint else "")
@@ -1177,8 +1177,8 @@ class Tracker:
             usage = 0
             up = self._log_dir() / "usage.jsonl"
             if up.exists():
-                today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-                usage = sum(1 for l in up.read_text().splitlines() if f'"ts": "{today}' in l)
+                today = datetime.now(UTC).strftime("%Y-%m-%d")
+                usage = sum(1 for line in up.read_text().splitlines() if f'"ts": "{today}' in line)
             return {
                 "version": self.version,
                 "now": now.isoformat(timespec="seconds"),

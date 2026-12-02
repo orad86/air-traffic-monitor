@@ -13,8 +13,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import audio, phonetic
-from . import transponder
+from . import audio, phonetic, transponder
 from .transcribe import PROMPT_ALPHABET, PROMPT_POINTS, build_prompt, client, log_usage
 
 SCHEMA = {

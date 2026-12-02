@@ -51,9 +51,9 @@ def pending_picture(cfg: dict, root: Path = ROOT) -> list[dict]:
     log_dir = root / cfg["storage"]["log_dir"]
     done = set()
     for p in log_dir.glob("*.picture.jsonl"):
-        done |= {json.loads(l)["id"] for l in p.read_text().splitlines() if l}
+        done |= {json.loads(line)["id"] for line in p.read_text().splitlines() if line}
     for p in log_dir.glob("*.transcript.jsonl"):
-        done |= {json.loads(l)["clip"] for l in p.read_text().splitlines() if l}
+        done |= {json.loads(line)["clip"] for line in p.read_text().splitlines() if line}
     out = []
     for p in sorted(log_dir.glob("*.tx.jsonl")):
         out += [
@@ -67,7 +67,7 @@ def pending(cfg: dict, root: Path = ROOT) -> list[dict]:
     log_dir = root / cfg["storage"]["log_dir"]
     done = set()
     for p in log_dir.glob("*.tx.jsonl"):
-        done |= {json.loads(l)["id"] for l in p.read_text().splitlines() if l}
+        done |= {json.loads(line)["id"] for line in p.read_text().splitlines() if line}
     out = []
     for p in sorted(log_dir.glob("????-??-??.jsonl")):
         out += [e for e in map(json.loads, filter(None, p.read_text().splitlines())) if e["id"] not in done]

@@ -1,8 +1,10 @@
 import gzip
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
-from sdr_aviation import config, transponder as xp
+from sdr_aviation import config
+from sdr_aviation import transponder as xp
 
 CFG = config.load() | {"storage": {"audio_dir": "a", "log_dir": "l"}}
 REG = {
@@ -12,7 +14,7 @@ REG = {
     "738064": {"reg": "4X-EKB", "type": "B738"},
     "73922e": {"reg": "4X-CXZ", "type": None},
 }
-T0 = datetime(2026, 12, 1, 9, 0, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 12, 1, 9, 0, 0, tzinfo=UTC)
 
 
 def ac(hex_, **kw):
@@ -158,7 +160,7 @@ def test_burst_runs_dump1090_and_always_stops_it(tmp_path, monkeypatch):
         def __init__(self, cmd, **kw):
             seen["cmd"] = cmd
             out = cmd[cmd.index("--write-json") + 1]
-            open(f"{out}/aircraft.json", "w").write(json.dumps(DOC))
+            Path(out, "aircraft.json").write_text(json.dumps(DOC))
             self.stopped = False
 
         def poll(self):

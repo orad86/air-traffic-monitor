@@ -20,7 +20,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 
@@ -68,7 +68,7 @@ def update_registry(path: Path = REGISTRY_PATH, fetch=None) -> int:
     manual = {h: v for h, v in _read_registry(path).items() if v.get("manual")}
     doc = {
         "source": DB_URL,
-        "updated": datetime.now(timezone.utc).date().isoformat(),
+        "updated": datetime.now(UTC).date().isoformat(),
         "aircraft": dict(sorted((new | manual).items())),
     }
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -206,7 +206,7 @@ def parse(doc: dict, registry: dict, cfg: dict) -> list[dict]:
 def scan(cfg: dict, registry: dict | None = None, now: datetime | None = None, **kw) -> dict:
     """One burst: {"ts", "aircraft"}."""
     reg = load_registry() if registry is None else registry
-    ts = (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
+    ts = (now or datetime.now(UTC)).isoformat(timespec="seconds")
     return {"ts": ts, "aircraft": parse(burst(cfg, **kw), reg, cfg)}
 
 
@@ -232,7 +232,7 @@ def _read(p: Path) -> list[dict]:
     hit = _cache.get(p)
     if hit and hit[0] == st.st_mtime and hit[1] == st.st_size:
         return hit[2]
-    rows = [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l]
+    rows = [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line]
     _cache[p] = (st.st_mtime, st.st_size, rows)
     return rows
 

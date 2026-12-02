@@ -1,7 +1,7 @@
 import numpy as np
-import pytest
 
-from sdr_aviation import audio, config, transcribe as tr
+from sdr_aviation import audio, config
+from sdr_aviation import transcribe as tr
 
 SR = 16000
 rng = np.random.default_rng(1)

@@ -7,19 +7,18 @@ import json
 import os
 import re
 import wave
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
 
-from .config import ROOT
 from . import audio
+from .config import ROOT
+from .hebrew_numbers import numbers as _numbers
 from .phonetic import letter_for
 from .transcribe import build_prompt, client
 
 LABELS = ROOT / "data/eval/labels.jsonl"
-
-
-from .hebrew_numbers import numbers as _numbers
 
 
 def words(text: str) -> list[str]:
@@ -28,11 +27,11 @@ def words(text: str) -> list[str]:
     toks = re.sub(r"[^\w\s]", " ", text.replace("-", " ")).split()
     out: list[tuple[str, bool]] = []  # (word, is_letter_run)
     for t in _numbers(toks):
-        L = letter_for(t) if not t.isdigit() else None
-        if L and out and out[-1][1]:
-            out[-1] = (out[-1][0] + L.lower(), True)
-        elif L:
-            out.append((L.lower(), True))
+        letter = letter_for(t) if not t.isdigit() else None
+        if letter and out and out[-1][1]:
+            out[-1] = (out[-1][0] + letter.lower(), True)
+        elif letter:
+            out.append((letter.lower(), True))
         else:
             out.append((t, False))
     return [w for w, _ in out]
@@ -89,10 +88,10 @@ def _norm_level(x: np.ndarray, sr: int) -> np.ndarray:
 
 
 def _prep(x: np.ndarray, sr: int) -> np.ndarray:
-    X = np.fft.rfft(x)
+    spectrum = np.fft.rfft(x)
     f = np.fft.rfftfreq(len(x), 1 / sr)
-    X[(f < 300) | (f > 3400)] = 0
-    y = np.fft.irfft(X, len(x))
+    spectrum[(f < 300) | (f > 3400)] = 0
+    y = np.fft.irfft(spectrum, len(x))
     return np.clip(y / (np.percentile(np.abs(y), 99.5) + 1e-9) * 0.7, -1, 1)
 
 
@@ -175,11 +174,9 @@ def redemod_wav(path: Path, params: dict, sr: int = 16_000) -> Path:
     return audio.write_tmp(demod_clip(cu8.read_bytes(), sidecar(cu8), sr, **params), sr)
 
 
-def clip_ts(path: Path):
+def clip_ts(path: Path) -> datetime:
     """UTC time of a clip from its path (data/audio/2026-11-30/064339.wav -> 2026-11-30 06:43:39Z)."""
-    from datetime import datetime, timezone
-
-    return datetime.strptime(f"{path.parent.name} {path.stem[:6]}", "%Y-%m-%d %H%M%S").replace(tzinfo=timezone.utc)
+    return datetime.strptime(f"{path.parent.name} {path.stem[:6]}", "%Y-%m-%d %H%M%S").replace(tzinfo=UTC)
 
 
 def clip_traffic(path: Path, root: Path = ROOT) -> list[dict]:
@@ -198,7 +195,8 @@ def run_variant(path: Path, v: dict, api=None, root: Path = ROOT) -> str:
         finally:
             tmp.unlink(missing_ok=True)
     if v.get("calls") is not None:  # every call of the clip transcribed on its own (the live default)
-        from . import config, transcribe as tr
+        from . import config
+        from . import transcribe as tr
 
         cfg = config.load()
         cfg = {**cfg, "transcribe": {**cfg["transcribe"], "split_calls": True, "split_gap_s": v["calls"]}}
@@ -255,10 +253,10 @@ def evaluate_detail(root: Path = ROOT, variants: dict | None = None, api=None) -
     labels = load_labels(root / "data/eval/labels.jsonl")
     out = {}
     for name, v in (variants or VARIANTS).items():
-        todo = [l for l in labels.values() if _scorable(v, l, root)]
-        hyps = [run_variant(root / l["audio"], v, api, root) for l in todo]
-        w = [wer(l["text"], h) for l, h in zip(todo, hyps)]
-        c = [r for l, h in zip(todo, hyps) if (r := callsign_recall(l["text"], h)) is not None]
+        todo = [label for label in labels.values() if _scorable(v, label, root)]
+        hyps = [run_variant(root / label["audio"], v, api, root) for label in todo]
+        w = [wer(label["text"], h) for label, h in zip(todo, hyps)]
+        c = [r for label, h in zip(todo, hyps) if (r := callsign_recall(label["text"], h)) is not None]
         out[name] = {
             "wer": sum(w) / len(w) if w else float("nan"),
             "callsign": sum(c) / len(c) if c else float("nan"),
@@ -274,5 +272,6 @@ def evaluate(root: Path = ROOT, variants: dict | None = None, api=None) -> dict[
 
 def labels_with_iq(root: Path = ROOT) -> int:
     return sum(
-        (root / l["audio"]).with_suffix(".cu8").exists() for l in load_labels(root / "data/eval/labels.jsonl").values()
+        (root / label["audio"]).with_suffix(".cu8").exists()
+        for label in load_labels(root / "data/eval/labels.jsonl").values()
     )

@@ -87,8 +87,8 @@ def candidates(text: str) -> list[Candidate]:
     i = 0
     while i < n:
         run, j = [], i
-        while j < n and (L := letter_for(toks[j])):
-            run.append(L)
+        while j < n and (letter := letter_for(toks[j])):
+            run.append(letter)
             j += 1
         if run:
             letters = "".join(run)

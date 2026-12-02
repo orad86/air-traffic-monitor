@@ -1,7 +1,7 @@
 import json
+from datetime import UTC
 
-from sdr_aviation import pipeline, replay, schema
-from sdr_aviation import picture
+from sdr_aviation import picture, pipeline, replay, schema
 from sdr_aviation.picture import Tracker
 from tests.test_picture import BASE, CFG, FakeAPI, make, row, xpdr_log
 
@@ -241,10 +241,10 @@ def test_empty_text_is_skipped(tmp_path):
 
 
 def test_roster_and_snapping_work_per_message(tmp_path):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     t, cfg = make(tmp_path)
-    t.clock = lambda: datetime(2026, 11, 30, 6, 2, 0, tzinfo=timezone.utc)
+    t.clock = lambda: datetime(2026, 11, 30, 6, 2, 0, tzinfo=UTC)
     xpdr_log(
         tmp_path,
         cfg,
@@ -349,11 +349,11 @@ def _strict(node, path="schema"):
     """OpenAI strict structured outputs: every object lists all its properties as required, and forbids extras."""
     bad = []
     if isinstance(node, dict):
-        if node.get("type") == "object":
-            if node.get("additionalProperties") is not False or sorted(node.get("required", [])) != sorted(
-                node.get("properties", {})
-            ):
-                bad.append(path)
+        if node.get("type") == "object" and (
+            node.get("additionalProperties") is not False
+            or sorted(node.get("required", [])) != sorted(node.get("properties", {}))
+        ):
+            bad.append(path)
         for k, v in node.items():
             bad += _strict(v, f"{path}.{k}")
     elif isinstance(node, list):
@@ -462,10 +462,10 @@ def test_match_labels_say_how_the_aircraft_was_found(tmp_path):
 
 
 def test_radio_position_that_the_transponder_contradicts_is_not_shown(tmp_path):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     t, cfg = make(tmp_path)
-    t.clock = lambda: datetime(2026, 11, 30, 6, 2, 0, tzinfo=timezone.utc)
+    t.clock = lambda: datetime(2026, 11, 30, 6, 2, 0, tzinfo=UTC)
     xpdr_log(
         tmp_path,
         cfg,
@@ -491,10 +491,10 @@ def test_radio_position_that_the_transponder_contradicts_is_not_shown(tmp_path):
 
 
 def test_consistent_radio_and_transponder_keep_the_position(tmp_path):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     t, cfg = make(tmp_path)
-    t.clock = lambda: datetime(2026, 11, 30, 6, 2, 0, tzinfo=timezone.utc)
+    t.clock = lambda: datetime(2026, 11, 30, 6, 2, 0, tzinfo=UTC)
     xpdr_log(tmp_path, cfg, [{"hex": "1", "callsign": "CWC", "ga": True, "alt_ft": 800, "msgs": 9}])
     t.ingest(
         row(1, "Charlie Whiskey Charlie downwind"), FakeAPI({"callsign": "CWC", "phase": "circuit", "zone": "downwind"})

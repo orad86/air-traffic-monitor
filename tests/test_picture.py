@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from sdr_aviation import config
@@ -112,7 +112,7 @@ def row(n, text):
 def follow_feed(t):
     """Like a live dashboard right after the newest call: the clock is the time of the last message."""
     t.clock = lambda: (
-        datetime.fromisoformat(t.feed[-1]["ts_utc"]) if t.feed else datetime(2026, 11, 30, 6, 0, tzinfo=timezone.utc)
+        datetime.fromisoformat(t.feed[-1]["ts_utc"]) if t.feed else datetime(2026, 11, 30, 6, 0, tzinfo=UTC)
     )
     return t
 
@@ -315,10 +315,10 @@ def test_ambiguous_short_form_is_dropped_not_guessed(tmp_path):
 
 
 def test_roster_is_the_aircraft_list_with_the_radio_merged_in(tmp_path):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     t, cfg = make(tmp_path)
-    t.clock = lambda: datetime(2026, 11, 30, 6, 1, 0, tzinfo=timezone.utc)
+    t.clock = lambda: datetime(2026, 11, 30, 6, 1, 0, tzinfo=UTC)
     xpdr_log(tmp_path, cfg, [CWC, CSN, {"hex": "7394f9", "callsign": "CGR", "ga": True, "alt_ft": 500, "msgs": 3}])
     t.ingest(row(1, "צ'רלי וויסקי צ'רלי עם הרוח"), FakeAPI({"callsign": "CWC", "zone": "downwind", "phase": "circuit"}))
     s = t.snapshot()
@@ -338,9 +338,9 @@ def test_aircraft_fade_out_after_window_without_evidence(tmp_path):
     t, cfg = make(tmp_path)
     xpdr_log(tmp_path, cfg, [CWC])
     t.ingest(row(1, "צ'רלי וויסקי צ'רלי עם הרוח"), FakeAPI({"callsign": "CWC", "zone": "downwind"}))
-    t.clock = lambda: datetime(2026, 11, 30, 6, 10, 0, tzinfo=timezone.utc)
+    t.clock = lambda: datetime(2026, 11, 30, 6, 10, 0, tzinfo=UTC)
     assert [a["callsign"] for a in t.snapshot()["aircraft"]] == ["CWC"]  # 9 minutes: still on the list
-    t.clock = lambda: datetime(2026, 11, 30, 6, 20, 0, tzinfo=timezone.utc)
+    t.clock = lambda: datetime(2026, 11, 30, 6, 20, 0, tzinfo=UTC)
     assert t.snapshot()["aircraft"] == [] and "CWC" in t.aircraft  # nothing for > window_s: gone, history kept
 
 

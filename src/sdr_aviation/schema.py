@@ -113,7 +113,7 @@ def pieces_of(row: dict) -> list[dict]:
     dur = float(row.get("duration_s") or 0)
     src = [p for p in row.get("pieces", []) if (p.get("text") or "").strip()]
     if not src:
-        src = [{"start_s": None, "text": l.strip()} for l in (row.get("text") or "").split("\n") if l.strip()]
+        src = [{"start_s": None, "text": line.strip()} for line in (row.get("text") or "").split("\n") if line.strip()]
     out = []
     for i, p in enumerate(src):
         d = {"text": p["text"].strip(), "attempts": p.get("attempts", 1)}

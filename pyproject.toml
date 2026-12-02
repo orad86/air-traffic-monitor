@@ -48,7 +48,12 @@ select = ["E", "F", "W", "B", "UP", "SIM", "I", "N"]
 ignore = [
     "E501",    # long lines: enforced after the readability pass (see issue #45)
     "SIM108",  # ternaries are not always clearer
+    "B905",    # zip(strict=) on every pairwise zip adds noise
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"src/sdr_aviation/cli.py" = ["B008"]  # typer declares options as call defaults
+"tests/*" = ["E731"]                  # small lambdas as fakes are fine in tests
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
