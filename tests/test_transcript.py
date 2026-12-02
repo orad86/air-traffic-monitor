@@ -222,8 +222,10 @@ def _strict(node, path="schema"):
 
 def test_llm_schema_is_valid_for_strict_structured_outputs():
     assert _strict(picture.SCHEMA) == []
-    msg_props = set(picture.MESSAGE_SCHEMA["properties"])
-    assert set(schema.FACT_KEYS) | {"aircraft", "text"} == msg_props
+    assert set(schema.MESSAGE_KEYS) | {"aircraft", "text"} == set(picture.MESSAGE_SCHEMA["properties"])      # what was said
+    assert {"callsign", "state", "messages", "confidence", "reason"} | set(schema.UPDATE_KEYS) == set(picture.UPDATE_SCHEMA["properties"])
+    assert set(picture.UPDATE_SCHEMA["properties"]["state"]["enum"]) == set(__import__("sdr_aviation.aircraft", fromlist=["x"]).STATES)
+    assert set(picture.SCHEMA["properties"]) == {"transmissions", "aircraft_updates"}
 
 
 def test_prompt_describes_transmissions_messages_and_the_verbatim_rule():

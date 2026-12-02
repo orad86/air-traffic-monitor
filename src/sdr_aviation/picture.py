@@ -18,6 +18,7 @@ from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from . import aircraft as acft
 from . import hebrew_numbers, phonetic, schema, transponder, waypoints
 from .airport import GROUND_ZONES, ZONES, Airport, load_points
 from .config import ROOT
@@ -51,13 +52,20 @@ MESSAGE_SCHEMA = _obj({
     "reply_to": _nullable("string"),
     "intent": {"type": "string"},
     "summary_en": {"type": "string"},
-    "phase": _nullable("string", PHASES),
-    "zone": _nullable("string", ZONES),
-    "position_point": _nullable("string", list(POINTS)),
+})
+
+UPDATE_SCHEMA = _obj({
+    "callsign": {"type": "string"},
+    "state": {"type": "string", "enum": list(acft.STATES)},
+    "messages": {"type": "array", "items": {"type": "integer"}},
+    "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
+    "reason": {"type": "string"},
     "runway": _nullable("string"),
-    "circuit_side": _nullable("string", ["left", "right"]),
-    "distance_nm": _nullable("number"),
+    "clearance": _nullable("string"),
     "altitude_ft": _nullable("number"),
+    "position_point": _nullable("string", list(POINTS)),
+    "distance_nm": _nullable("number"),
+    "circuit_side": _nullable("string", ["left", "right"]),
     "origin": _nullable("string"),
     "destination": _nullable("string"),
     "aircraft_type": _nullable("string"),
@@ -70,7 +78,7 @@ SCHEMA = _obj({"transmissions": {"type": "array", "items": _obj({
     "airport": _obj({"runway_in_use": _nullable("string"), "wind": _nullable("string"), "qnh": _nullable("string"),
                      "airport_ops": _nullable("string")}),
     "messages": {"type": "array", "items": MESSAGE_SCHEMA},
-})}})
+})}, "aircraft_updates": {"type": "array", "items": UPDATE_SCHEMA}})
 
 
 def _knowledge() -> str:
@@ -149,19 +157,33 @@ invent one. heard = the callsign words as they appear in the text, or null.
 - reply_to: label of the earlier message this one answers (the [label] in RECENT TRANSMISSIONS), else null.
 - intent: short English phrase (inbound, request taxi, ready for departure, cleared takeoff, report downwind, readback, landing \
 clearance, runway vacated, ...). summary_en: one English sentence.
-- position_point: the reporting point (code) the aircraft is at, over, abeam or reports; null if none.
-- phase/zone/runway/circuit_side/distance_nm/altitude_ft/origin/destination/aircraft_type/position_note (per message): only what \
-this message says or clearly implies about ITS aircraft; null otherwise. zone is relative to the airport (apron, taxiway, \
-holding_point, runway, departure, crosswind, downwind, base, final, inbound, outbound, overhead). altitude_ft in feet (a pilot \
-may say altitude as "one thousand"); distance in nautical miles. runway: runway number mentioned for this aircraft (10 or 28; \
-the old numbers 11/29 mean 10/28).
 - airport (per transmission, not per message): runway_in_use only when the tower states the runway in use or active runway/\
 landing direction, or a pilot is clearly told to land/depart on it; wind and qnh only if stated (e.g. "280/10", "1014"); \
 airport_ops: ramp, taxiway, holding point, vehicles, closures, sweeper, parachute/helicopter activity, or other airport \
 operations mentioned. Null when not stated. Wind and QNH said in a transmission belong here even when a clearance carries them.
 - confidence (per transmission): how sure you are of callsigns and meaning. If the words are fragmentary or do not make \
-aviation sense, say so in summary_en, set confidence "low" and leave the structured fields null: do not invent clearances, \
-positions or altitudes that the words do not support.
+aviation sense, say so in summary_en, set confidence "low" and do not invent clearances, positions or altitudes \
+that the words do not support.
+- aircraft_updates: one entry for EACH aircraft that sends or receives a message in this clip (not for "mentioned" ones): its STATE \
+after the clip. States: parked; taxiing; holding (at the holding point, waiting); lined_up (on the runway, ready); taking_off (rolling or \
+just rotated); rollout (after touchdown, on the runway); climbing; level (flying level in the area); descending; inbound (towards the \
+airport, e.g. from Bazra); outbound (leaving); overhead; crosswind; downwind; base; final; landing (touching down); unknown.
+  Every aircraft in ACTIVE AIRCRAFT shows its current state, how long ago it was established, its last messages and its transponder \
+(status airborne/ground, altitude, trend). Decide the new state from ALL of that, never from the words alone:
+  - An aircraft changes state gradually and cannot jump. From final it goes to landing, rollout and taxiing, or climbing on a go-around; \
+it does not become downwind or holding. It cannot be in the circuit seconds after takeoff, nor holding seconds after downwind. The longer \
+ago its last state, the more it may have changed; after a few minutes of silence anything is possible.
+  - The transponder is measured, not guessed: status ground means a ground state (parked, taxiing, holding, lined_up, rollout, or taking_off/\
+landing); status airborne an airborne one. Altitude and trend tell climbing, level or descending.
+  - A message says what the aircraft does or is told to do ("cleared for takeoff": it is lined_up or taking_off; "report downwind": it is \
+joining the circuit). If that cannot be true for this aircraft given its state, the callsign was probably misheard: attribute the message \
+to the aircraft it fits, or keep the current state and set confidence "low".
+  - confidence: "high" when the words and the transponder agree, "medium" when only the words say it, "low" when they conflict or it is a \
+guess. reason: one short sentence. messages: the numbers (1 = the first message of the clip, counting in order over all transmissions) of the \
+messages that are your evidence. callsign: exactly as in the aircraft list of those messages.
+  - runway (10 or 28; the old numbers 11/29 mean 10/28), clearance ("cleared to land 28", "hold short", "number two", ...), altitude_ft (feet; a \
+pilot may say "one thousand"), position_point (the reporting point code the aircraft is at, over, abeam or reports), distance_nm, \
+circuit_side, origin, destination, aircraft_type, position_note: only what the messages say about THIS aircraft; null otherwise.
 Answer only with the JSON object."""
 
 
@@ -303,9 +325,65 @@ class Tracker:
                 targets = [(cs, rec.get("xpdr"))]
             for c, x in targets:
                 self._update_aircraft(c, rec, x, ts, rid)
+            for u in rec.get("updates") or []:                  # state proposals (rows from before aircraft states have none)
+                if (c := norm_callsign(u.get("callsign"))):
+                    self._apply_state(c, u, rec, ts, rid)
 
             self.feed.append(self._feed_entry(rec, cs))
             self.version += 1
+
+    def _apply_state(self, cs: str, u: dict, rec: dict, ts: str, rid: str | None) -> None:
+        """Apply one state proposal: check it against the aircraft's previous state and the transponder, accept it (with low
+        confidence and a flag when it is impossible), then place the aircraft. Replaying the log gives the same result."""
+        ac = self.aircraft.setdefault(cs, {"callsign": cs, "history": []})
+        state = u["state"]
+        x = next((a.get("xpdr") for a in rec.get("aircraft") or [] if norm_callsign(a.get("callsign")) == cs and a.get("xpdr")),
+                 rec.get("xpdr") if rec.get("callsign") == cs else None)
+        status = (x or {}).get("status") or (transponder.status(x) if x else None)
+        prev, prev_ts = ac.get("state"), ac.get("state_ts")
+        age = (_parse(ts) - _parse(prev_ts)).total_seconds() if prev_ts else None
+        ok, why = acft.validate(prev, age, state, status)
+        conf = u.get("confidence") or "medium"
+        if not ok:
+            conf = "low"                     # the history or the proposal is wrong; nothing silently jumps: keep it, say so
+        ac["flags"] = [why] if why else []
+        ac["state"], ac["state_ts"], ac["state_conf"], ac["state_reason"] = state, ts, conf, u.get("reason")
+        ac["transitions"] = (ac.get("transitions", []) + [{"ts": ts, "from": prev, "to": state, "confidence": conf, "valid": ok,
+                                                            "why": why, "evidence": rec["id"]}])[-30:]
+        ac["phase"], zone = state, acft.STATE_ZONE.get(state)             # the dashboard reads phase / zone
+        ac["zone"] = zone
+        if zone is None:
+            ac.pop("zone")
+        ac["on_ground"] = state in acft.GROUND_ONLY or state == "taking_off"
+        for k_src, k_dst in (("clearance", "clearance"), ("origin", "origin"), ("destination", "destination"),
+                             ("aircraft_type", "aircraft_type"), ("position_note", "position_note"), ("circuit_side", "circuit_side")):
+            if u.get(k_src) is not None:
+                ac[k_dst] = u[k_src]
+        ac["runway"] = self.ap.norm_runway(u.get("runway")) or ac.get("runway") or rid
+        if u.get("altitude_ft") is not None:
+            ac["altitude_ft"] = u["altitude_ft"]
+        elif ac["on_ground"]:
+            ac.pop("altitude_ft", None)
+        pt = POINTS.get(u.get("position_point") or rec.get("position_point") or "")
+        if pt:
+            ac["lat"], ac["lon"], ac["pos_ts"], ac["position_label"] = pt["lat"], pt["lon"], ts, pt["en"]
+            ac["point"] = u.get("position_point") or rec.get("position_point")
+        elif zone:
+            pos = self.ap.locate(zone, ac.get("runway") or self.airport["runway_in_use"], ac.get("circuit_side"), u.get("distance_nm"))
+            if pos:
+                ac["lat"], ac["lon"], ac["pos_ts"] = pos[0], pos[1], ts
+                ac.pop("position_label", None)
+        if x:                                 # measured facts last: altitude, ADS-B position, air/ground
+            self._apply_xpdr(ac, x, u.get("altitude_ft"), ts)
+
+    def _apply_xpdr(self, ac: dict, x: dict, said_alt, ts: str) -> None:
+        ac["xpdr"] = x
+        st = x.get("status") or transponder.status(x)
+        if st == "airborne" and said_alt is None and x.get("alt_ft") is not None:
+            ac["altitude_ft"] = x["alt_ft"]
+        if x.get("lat") is not None:          # ADS-B aircraft: a real position
+            ac["lat"], ac["lon"], ac["pos_ts"], ac["pos_src"] = x["lat"], x["lon"], ts, "adsb"
+            ac.pop("position_label", None)
 
     def _update_aircraft(self, cs: str, rec: dict, x: dict | None, ts: str, rid: str | None) -> None:
         ac = self.aircraft.setdefault(cs, {"callsign": cs, "history": []})
@@ -348,8 +426,20 @@ class Tracker:
                 ac.pop("position_label", None)
 
     # ---- LLM -------------------------------------------------------------
+    def _state_view(self, ac: dict, now: datetime) -> dict:
+        """What the model needs to decide an aircraft's next state: its current state and how old it is, the last transitions
+        and what was said to or by it recently."""
+        if not ac.get("state"):
+            return {}
+        cs = ac["callsign"]
+        recent = [f for f in self.feed if any(a.get("callsign") == cs for a in f.get("aircraft") or [])][-3:]
+        return {"state": ac["state"], "state_s_ago": int((now - _parse(ac["state_ts"])).total_seconds()),
+                "state_confidence": ac.get("state_conf"), "clearance": ac.get("clearance"), "runway": ac.get("runway"),
+                "last_states": [f'{t["to"]} ({int((now - _parse(t["ts"])).total_seconds())} s ago)' for t in ac.get("transitions", [])[-3:]],
+                "last_messages": [f'{f["speaker"]}: {f["text"][:70]}' for f in recent]}
+
     def _active_entry(self, r: dict, now: datetime) -> dict:
-        """One roster aircraft for the prompt: transponder facts, plus what was said on the radio if it was heard."""
+        """One roster aircraft for the prompt: transponder facts, plus its state and what was said on the radio if it was heard."""
         ac = self.aircraft.get(r["callsign"]) or {}
         d = {"callsign": r["callsign"], "type": r.get("type"), "status": r.get("status"), "altitude_ft": r.get("alt_ft"),
              "trend": r.get("trend"), "transponder_s_ago": r["age_s"]}
@@ -357,7 +447,8 @@ class Tracker:
             d |= {"radio_seen_s_ago": int((now - _parse(ac["last_seen"])).total_seconds()), "phase": ac.get("phase"),
                   "zone": ac.get("zone"), "point": ac.get("point"), "runway": ac.get("runway"), "from": ac.get("origin"),
                   "to": ac.get("destination"), "last_intent": ac.get("intent")}
-        return {k: v for k, v in d.items() if v is not None}
+            d |= self._state_view(ac, now)
+        return {k: v for k, v in d.items() if v is not None and v != [] and v != {}}
 
     def _context(self, row: dict, pieces: list[dict]) -> str:
         now = _parse(row["ts_utc"])
@@ -373,7 +464,7 @@ class Tracker:
                         "callsign": ac["callsign"], "seen_s_ago": age, "phase": ac.get("phase"),
                         "zone": ac.get("zone"), "point": ac.get("point"), "runway": ac.get("runway"), "altitude_ft": ac.get("altitude_ft"),
                         "from": ac.get("origin"), "to": ac.get("destination"), "type": ac.get("aircraft_type"),
-                        "last_intent": ac.get("intent")}.items() if v is not None})
+                        "last_intent": ac.get("intent")}.items() if v is not None} | self._state_view(ac, now))
             a = self.airport
             airport = {k: v for k, v in {"runway_in_use": a["runway_in_use"], "wind": a["wind"], "qnh": a["qnh"],
                                          "recent_ops": [o["text"] for o in a["ops"][-5:]]}.items() if v}
@@ -487,6 +578,24 @@ class Tracker:
         schema.locate(timed, transmissions, float(row.get("duration_s") or 0))
 
     @staticmethod
+    def _resolve_updates(raw: list[dict], transmissions: list[dict]) -> list[dict]:
+        """Keep the state proposals that belong to an aircraft this clip really concerns (sender or addressee after the callsign
+        checks): a proposal for a callsign that did not survive them is a mis-hearing: moved to the nearest concerned aircraft
+        (one letter off) or dropped. One update per aircraft, the last one wins."""
+        concerned = {a["callsign"] for t in transmissions for m in t["messages"] for a in m["aircraft"]
+                     if a["callsign"] and a["role"] in ("sender", "addressee")}
+        n_msgs = sum(len(t["messages"]) for t in transmissions)
+        out: dict[str, dict] = {}
+        for u in raw:
+            cs = norm_callsign(u.get("callsign"))
+            if cs not in concerned:
+                cs = phonetic.closest(cs, list(concerned)) if cs else None
+            if not cs or u.get("state") not in acft.STATES:
+                continue
+            out[cs] = {**u, "callsign": cs, "messages": [k for k in u.get("messages") or [] if 1 <= k <= n_msgs]}
+        return list(out.values())
+
+    @staticmethod
     def _fallback(pieces: list[dict]) -> list[dict]:
         """The model's answer did not match the transcript (or failed): keep every piece as its own message, no aircraft,
         low confidence (shown in the log, changes nothing in the picture). Words are never lost."""
@@ -502,24 +611,27 @@ class Tracker:
             return []
         texts = [p["text"] for p in pieces]
         ctx = self._known(_parse(row["ts_utc"]))
-        trs, structure = None, "llm"
+        trs, structure, out_updates = None, "llm", []
         for _ in range(2):                                         # the model must reproduce the words exactly; one retry
             try:
-                got = [t for t in self.extract(self._context(row, pieces), api).get("transmissions") or [] if t.get("messages")]
+                answer = self.extract(self._context(row, pieces), api)
+                got = [t for t in answer.get("transmissions") or [] if t.get("messages")]
             except Exception as err:                               # API/JSON failure: fall through to the fallback
                 log_usage("picture_error", "-", error=str(err)[:200])
                 continue
             if got and schema.partition_ok(texts, got):
-                trs = got
+                trs, out_updates = got, answer.get("aircraft_updates") or []
                 break
         if trs is None:
             trs, structure = self._fallback(pieces), "fallback"
             for t in trs:
                 t["airport"] = {}
+        raw_updates = [] if structure == "fallback" else (out_updates or [])
         self._finish(trs, pieces, row, ctx)
+        updates = self._resolve_updates(raw_updates, trs)
         doc = {"schema_version": schema.SCHEMA_VERSION, "clip": row["id"], "ts_utc": row["ts_utc"], "ts_local": row["ts_local"],
                "duration_s": row.get("duration_s"), "audio": row["audio"], "structure": structure,
-               "incomplete": row.get("incomplete", 0), "pieces": pieces, "transmissions": trs}
+               "incomplete": row.get("incomplete", 0), "pieces": pieces, "transmissions": trs, "aircraft_updates": updates}
         path = self._log_dir() / f"{row['id'][:10]}.transcript.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
         with open(path, "a", encoding="utf-8") as f:
@@ -542,7 +654,18 @@ class Tracker:
             ac["heard_radio"] = bool(ac["history"])
             ac["xpdr"] = {k: r[k] for k in ("alt_ft", "trend", "on_ground", "status", "lat", "lon", "dist_nm", "age_s") if r.get(k) is not None}
             airborne_zone = ac.get("zone") not in GROUND_ZONES and ac.get("zone") is not None
-            if (r.get("status") == "airborne" and ac.get("zone") in GROUND_ZONES) or (r.get("status") == "ground" and airborne_zone):
+            shown, why = acft.infer(ac.get("state"), r.get("status"), r.get("trend")) if ac.get("state") else (None, None)
+            if why:
+                # Between messages the transponder moved the aircraft on: said holding, now airborne (it took off), or said
+                # downwind, now on the ground (it landed). Show what the transponder implies, with low confidence, and do not
+                # draw the position from the old words.
+                ac["state_inferred"], ac["phase"], ac["state_conf"] = shown, shown, "low"
+                ac["flags"] = [*ac.get("flags", []), why]
+                for k in ("zone", "point", "lat", "lon", "pos_ts", "position_label", "circuit_side"):
+                    ac.pop(k, None)
+                ac["radio_conflict"] = True
+            elif ac.get("state") is None and ((r.get("status") == "airborne" and ac.get("zone") in GROUND_ZONES)
+                                              or (r.get("status") == "ground" and airborne_zone)):
                 # What was last said contradicts the transponder now (said "holding point", transponder 2400 ft; said "downwind",
                 # transponder on the ground): the words are stale or wrong, so do not draw or describe the aircraft by them.
                 for k in ("zone", "phase", "point", "lat", "lon", "pos_ts", "position_label", "circuit_side"):
@@ -561,6 +684,13 @@ class Tracker:
                 ac["aircraft_type"] = r["type"]
             out.append(ac)
         return sorted(out, key=lambda a: a["last_seen"], reverse=True)
+
+    @staticmethod
+    def _ring(ac: dict, now: datetime) -> dict:
+        """pos_unc_m: how far from its drawn position the aircraft may be, growing with the time since the evidence for it."""
+        if ac.get("lat") is not None and ac.get("pos_ts") and ac.get("pos_src") != "adsb":
+            ac["pos_unc_m"] = round(acft.uncertainty_m(ac.get("state") or ac.get("phase"), (now - _parse(ac["pos_ts"])).total_seconds()))
+        return ac
 
     def snapshot(self) -> dict:
         with self.lock:
@@ -581,8 +711,8 @@ class Tracker:
                             "frequency": self.cfg["radio"]["frequency_mhz"],
                             "circuits": {rid: self.ap.circuit(rid) for rid in self.ap.ids},
                             "points": list(POINTS.values())},
-                "aircraft": self._roster_view(now, roster) if gated else
-                            sorted((dict(a) for a in self.aircraft.values()), key=lambda a: a["last_seen"], reverse=True),
+                "aircraft": [self._ring(a, now) for a in (self._roster_view(now, roster) if gated else
+                             sorted((dict(a) for a in self.aircraft.values()), key=lambda a: a["last_seen"], reverse=True))],
                 "feed": list(self.feed),
                 "traffic": self.traffic(now),
                 "api_calls_today": usage,

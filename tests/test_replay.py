@@ -148,3 +148,102 @@ def test_retranscribing_apply_accepts_transcribe_clip_results(tmp_path):
     apply2 = replay.retranscribing_apply(T(), [rec], CFG, lambda p, c: "plain text", workers=1)
     assert apply2(rec)["text"] == "plain text"
     apply2.pool.shutdown()
+
+
+def test_until_local_keeps_only_what_arrived_by_that_time():
+    from sdr_aviation.replay import until_local
+
+    def r(local, utc, dur=3.0):
+        return {"ts_local": f"2026-12-01T{local}+02:00", "ts_utc": f"2026-12-01T{utc}+00:00", "duration_s": dur}
+
+    recs = [r("11:28:00", "09:28:00"), r("11:29:50", "09:29:50"), r("11:29:59", "09:29:59"), r("11:31:00", "09:31:00")]
+    kept = until_local(recs, "11:30")
+    assert [x["ts_local"][11:19] for x in kept] == ["11:28:00", "11:29:50"]            # arrival = end of the recording: 11:29:59 ends at 11:30:02
+    assert len(until_local(recs, "11:45")) == 4 and until_local(recs, "11:00") == []
+
+
+def test_simulated_time_stands_still_while_a_clip_is_analysed(tmp_path):
+    """Analysing a clip (speech-to-text + LLM) takes real seconds; at 10x the roster, ages and fading raced ahead of the radio."""
+    t = picture.Tracker(CFG, root=tmp_path); real = FakeReal(); seen = []
+
+    def slow(r):
+        seen.append(rp.clock.now())
+        real.t += 100                                  # 100 real seconds = 1000 simulated at 10x
+        seen.append(rp.clock.now())
+
+    rp = Replay(t, [rec(0)], speed=10, apply=slow, sleep=real.sleep, real=real)
+    rp._play_one(rec(0))
+    assert seen[0] == seen[1] and not rp.clock.paused and not rp.status()["paused"]
+    real.t += 1
+    assert rp.clock.now() == seen[0] + timedelta(seconds=10)                   # and it runs again afterwards
+
+
+def test_a_pause_pressed_during_analysis_is_kept(tmp_path):
+    t = picture.Tracker(CFG, root=tmp_path); real = FakeReal()
+
+    def apply(r):
+        rp.control("pause")
+        real.t += 100
+
+    rp = Replay(t, [rec(0)], speed=10, apply=apply, sleep=real.sleep, real=real)
+    rp._play_one(rec(0))
+    assert rp.status()["paused"] and rp.clock.paused                           # not resumed behind the user's back
+    now = rp.clock.now(); real.t += 50
+    assert rp.clock.now() == now
+    rp.control("toggle")                                                       # space = play
+    real.t += 1
+    assert not rp.status()["paused"] and rp.clock.now() == now + timedelta(seconds=10)
+
+
+def test_play_pressed_during_analysis_resumes_afterwards(tmp_path):
+    t = picture.Tracker(CFG, root=tmp_path); real = FakeReal()
+
+    def apply(r):
+        rp.control("pause"); rp.control("play")
+        assert rp.clock.paused                                                 # still held until the analysis ends
+        real.t += 100
+
+    rp = Replay(t, [rec(0)], speed=10, apply=apply, sleep=real.sleep, real=real)
+    rp._play_one(rec(0))
+    assert not rp.clock.paused and not rp.status()["paused"]
+
+
+def test_prepare_analyses_everything_up_front_then_plays_from_the_cache(tmp_path):
+    t = picture.Tracker(CFG, root=tmp_path); real = FakeReal()
+    recs = [rec(0, "CSN"), rec(1, "CWK"), rec(2, "CGB")]
+    calls, progress, running = [], [], []
+
+    def analyse(r):
+        calls.append(r["id"]); progress.append(rp.status()["preparing"]["done"]); running.append(rp.status()["running"])
+        if r["id"] == recs[2]["id"]:
+            raise RuntimeError("api down")                             # one failed clip must not stop the replay
+        return [r]                                                     # a list of records, as picture.Tracker.ingest returns
+
+    rp = Replay(t, recs, speed=10, sleep=real.sleep, real=real)
+    rp.prepare(analyse)
+    assert calls == [r["id"] for r in recs] and progress == [0, 1, 2] and running == [False, False, False]   # the clock is held meanwhile
+    assert rp.status()["preparing"] is None and not rp.clock.paused and t.snapshot()["aircraft"] == []         # nothing shown yet
+    assert rp.run() == 3
+    assert len(calls) == 3                                                  # played from the cache: no second analysis
+    assert {a["callsign"] for a in t.snapshot()["aircraft"]} == {"CSN", "CWK"}          # the failed clip applied nothing
+    assert t.snapshot()["replay"]["done"] and t.snapshot()["replay"]["preparing"] is None
+
+
+def test_status_reports_whether_the_clock_runs(tmp_path):
+    t = picture.Tracker(CFG, root=tmp_path); real = FakeReal()
+    rp = Replay(t, [rec(0)], speed=10, sleep=real.sleep, real=real)
+    assert rp.status()["running"] is True and rp.status()["preparing"] is None
+    rp.control("pause")
+    assert rp.status()["running"] is False and rp.status()["paused"] is True
+
+
+def test_from_local_keeps_the_records_that_start_at_or_after_that_time():
+    from sdr_aviation.replay import from_local, until_local
+
+    def r(local, utc):
+        return {"ts_local": f"2026-12-01T{local}+02:00", "ts_utc": f"2026-12-01T{utc}+00:00", "duration_s": 3.0}
+
+    recs = [r("11:29:58", "09:29:58"), r("11:30:00", "09:30:00"), r("11:31:10", "09:31:10"), r("11:49:00", "09:49:00")]
+    assert [x["ts_local"][11:19] for x in from_local(recs, "11:30")] == ["11:30:00", "11:31:10", "11:49:00"]    # starts at 11:30 or later
+    assert [x["ts_local"][11:19] for x in until_local(from_local(recs, "11:30"), "11:40")] == ["11:30:00", "11:31:10"]
+    assert from_local(recs, "12:00") == []

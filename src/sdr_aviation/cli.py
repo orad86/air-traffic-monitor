@@ -312,6 +312,27 @@ def analyze_log() -> None:
             typer.echo(_fmt(r))
 
 
+@app.command("state-check")
+def state_check(day: str = typer.Option("", help="Only this UTC day, e.g. 2026-12-01 (default: every stored day)")) -> None:
+    """Replay the stored transcripts' aircraft state updates and list the impossible transitions (a jump the state graph or the
+    transponder rules out). The measure of how often the history contains something impossible."""
+    import json
+    from datetime import datetime, timezone
+
+    from . import aircraft, schema
+
+    cfg = config.load()
+    docs = []
+    for p in sorted((config.ROOT / cfg["storage"]["log_dir"]).glob("????-??-??.transcript.jsonl")):
+        if not day or p.name.startswith(day):
+            docs += [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l]
+    ups = schema.state_updates(docs)
+    bad = aircraft.check_updates(ups)
+    typer.echo(f"{len(docs)} clip(s), {len(ups)} state update(s), {len(bad)} impossible transition(s)")
+    for b in bad:
+        typer.echo(f"  {datetime.fromtimestamp(b['ts'], timezone.utc):%Y-%m-%d %H:%M:%S}  {b['callsign']}: {b['why']}")
+
+
 def _serve(tracker, host: str, port: int, replay=None) -> None:
     import uvicorn
 
@@ -334,6 +355,8 @@ def replay(
     speed: float = typer.Option(10, help="Simulated seconds per real second"),
     idle_cap: float = typer.Option(4, help="Longest real-time pause between calls (quiet stretches are skipped)"),
     day: str = typer.Option("", help="Only this UTC day, e.g. 2026-11-30 (default: everything)"),
+    start: str = typer.Option("", "--from", help="Start at this local time of the first day, e.g. 11:30 (default: from the beginning)"),
+    until: str = typer.Option("", help="Stop at this local time of the first day, e.g. 11:30 (default: play everything)"),
     fresh: bool = typer.Option(False, "--fresh", help="Re-analyse the stored transcripts with the current rules (uses the LLM)"),
     retranscribe: bool = typer.Option(False, "--retranscribe", help="Transcribe every recording again with the current prompt, then analyse (uses the API)"),
     fuse: bool = typer.Option(False, "--fuse", help="With --retranscribe: use the correction step (several transcriptions fused by an LLM; ~6 API calls per call)"),
@@ -345,7 +368,7 @@ def replay(
     from pathlib import Path
 
     from .picture import Tracker
-    from .replay import Replay, load_captures, load_records, retranscribing_apply
+    from .replay import Replay, from_local, load_captures, load_records, retranscribing_apply, until_local
 
     if fuse and not retranscribe:
         typer.echo("--fuse needs --retranscribe (the correction step works on the audio).")
@@ -355,17 +378,35 @@ def replay(
     if not records:
         typer.echo("Nothing to replay: no recorded analyses found. Run `run` or `analyze-log` first.")
         raise typer.Exit(1)
+    if start:
+        records = from_local(records, start)
+    if until and records:
+        records = until_local(records, until)
+    if not records:
+        typer.echo("Nothing recorded in that time range.")
+        raise typer.Exit(1)
     tracker = Tracker(cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-")), xpdr_root=config.ROOT)   # empty state, nothing written to real logs
 
-    apply = tracker.ingest if fresh else None
+    # Analysing a clip (speech-to-text + LLM) takes real seconds. So with --fresh/--retranscribe every clip is analysed UP FRONT
+    # on a separate tracker (progress shown on the dashboard), then played from the cache at the chosen speed.
+    prep = Tracker(cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-prep-")), xpdr_root=config.ROOT) if (fresh or retranscribe) else None
+    apply = prep.ingest if fresh else None
     if retranscribe:
         from .transcribe import transcribe_clip as transcribe_fn      # every call of a clip, like the live pipeline
 
-        apply = retranscribing_apply(tracker, records, cfg, transcribe_fn, log=lambda m: typer.echo(m, err=True), fuse=fuse)
+        apply = retranscribing_apply(prep, records, cfg, transcribe_fn, log=lambda m: typer.echo(m, err=True), fuse=fuse)
 
-    ctrl = Replay(tracker, records, speed, idle_cap, apply=apply)
+    ctrl = Replay(tracker, records, speed, idle_cap)
+
+    def analyse(rec: dict):
+        from .replay import arrival
+
+        prep.clock = lambda a=arrival(rec): a                          # the simulated moment of this clip (roster, context)
+        return apply(rec)
 
     def play() -> None:
+        if apply:
+            ctrl.prepare(analyse, log=lambda m: typer.echo(m, err=True))
         ctrl.run(wait_after_done=True)
 
     typer.echo(f"Replaying {len(records)} transmissions at {speed:g}x ({records[0]['ts_local'][:16]} .. {records[-1]['ts_local'][11:16]}). "
