@@ -65,6 +65,13 @@ def load_records(cfg: dict, root: Path = ROOT, day: str | None = None, fresh: bo
     return sorted(out, key=lambda r: r["ts_utc"])
 
 
+def from_local(records: list[dict], hhmm: str) -> list[dict]:
+    """The records that start at or after hh:mm (local time) of the first record's day: replay from that moment on."""
+    h, m = map(int, hhmm.split(":"))
+    cutoff = datetime.fromisoformat(records[0]["ts_local"]).replace(hour=h, minute=m, second=0, microsecond=0)
+    return [r for r in records if datetime.fromisoformat(r["ts_utc"]) >= cutoff]
+
+
 def until_local(records: list[dict], hhmm: str) -> list[dict]:
     """The records that have arrived by hh:mm (local time) of the first record's day: replay up to that moment and stop."""
     h, m = map(int, hhmm.split(":"))

@@ -235,3 +235,15 @@ def test_status_reports_whether_the_clock_runs(tmp_path):
     assert rp.status()["running"] is True and rp.status()["preparing"] is None
     rp.control("pause")
     assert rp.status()["running"] is False and rp.status()["paused"] is True
+
+
+def test_from_local_keeps_the_records_that_start_at_or_after_that_time():
+    from sdr_aviation.replay import from_local, until_local
+
+    def r(local, utc):
+        return {"ts_local": f"2026-12-01T{local}+02:00", "ts_utc": f"2026-12-01T{utc}+00:00", "duration_s": 3.0}
+
+    recs = [r("11:29:58", "09:29:58"), r("11:30:00", "09:30:00"), r("11:31:10", "09:31:10"), r("11:49:00", "09:49:00")]
+    assert [x["ts_local"][11:19] for x in from_local(recs, "11:30")] == ["11:30:00", "11:31:10", "11:49:00"]    # starts at 11:30 or later
+    assert [x["ts_local"][11:19] for x in until_local(from_local(recs, "11:30"), "11:40")] == ["11:30:00", "11:31:10"]
+    assert from_local(recs, "12:00") == []

@@ -355,6 +355,7 @@ def replay(
     speed: float = typer.Option(10, help="Simulated seconds per real second"),
     idle_cap: float = typer.Option(4, help="Longest real-time pause between calls (quiet stretches are skipped)"),
     day: str = typer.Option("", help="Only this UTC day, e.g. 2026-11-30 (default: everything)"),
+    start: str = typer.Option("", "--from", help="Start at this local time of the first day, e.g. 11:30 (default: from the beginning)"),
     until: str = typer.Option("", help="Stop at this local time of the first day, e.g. 11:30 (default: play everything)"),
     fresh: bool = typer.Option(False, "--fresh", help="Re-analyse the stored transcripts with the current rules (uses the LLM)"),
     retranscribe: bool = typer.Option(False, "--retranscribe", help="Transcribe every recording again with the current prompt, then analyse (uses the API)"),
@@ -367,7 +368,7 @@ def replay(
     from pathlib import Path
 
     from .picture import Tracker
-    from .replay import Replay, load_captures, load_records, retranscribing_apply, until_local
+    from .replay import Replay, from_local, load_captures, load_records, retranscribing_apply, until_local
 
     if fuse and not retranscribe:
         typer.echo("--fuse needs --retranscribe (the correction step works on the audio).")
@@ -377,11 +378,13 @@ def replay(
     if not records:
         typer.echo("Nothing to replay: no recorded analyses found. Run `run` or `analyze-log` first.")
         raise typer.Exit(1)
-    if until:
+    if start:
+        records = from_local(records, start)
+    if until and records:
         records = until_local(records, until)
-        if not records:
-            typer.echo(f"Nothing recorded before {until}.")
-            raise typer.Exit(1)
+    if not records:
+        typer.echo("Nothing recorded in that time range.")
+        raise typer.Exit(1)
     tracker = Tracker(cfg, root=Path(tempfile.mkdtemp(prefix="sdr-replay-")), xpdr_root=config.ROOT)   # empty state, nothing written to real logs
 
     # Analysing a clip (speech-to-text + LLM) takes real seconds. So with --fresh/--retranscribe every clip is analysed UP FRONT
