@@ -64,5 +64,6 @@ dwell_s = 6               # seconds on 1090 MHz per burst (dump1090-fa; ~3-4 loc
 gain = 49.6               # fixed tuner gain: auto gain hears NOTHING at 1090 MHz on this dongle (49.6: ~14 frames/15 s vs 0)
 max_alt_ft = 3000         # ignore traffic above this (overflights)
 radius_nm = 6             # ADS-B visitors (with position) within this distance of LLHZ (Ben Gurion is ~10 nm away); Mode S has no position
-window_s = 180            # traffic heard in the last N seconds counts as "around"
+window_s = 300            # an aircraft heard in the last N seconds is "active": the transponder roster, the baseline of the air picture
+roster_only = true        # the aircraft list and map hold only aircraft on that roster; other callsigns stay in the feed, flagged (needs a recent burst, else radio-only)
 stt_hints = false         # also put nearby callsigns into the speech-to-text prompt (off: weak audio makes models echo prompts; enable only after eval)

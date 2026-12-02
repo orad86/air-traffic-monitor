@@ -30,6 +30,7 @@ DB_URL = "https://raw.githubusercontent.com/wiedehopf/tar1090-db/csv/aircraft.cs
 IL_BLOCK = (0x738000, 0x73FFFF)          # ICAO 24-bit addresses allocated to Israel (4X-)
 FIELD_ELEV_FT = 121                      # LLHZ
 NEAR_FIELD_FT = 300                      # a Mode S altitude below this is "at field level" (no squat switch on most GA)
+GROUND_ALT_FT = 250                      # at or below this and not climbing/descending: on the ground
 _REG = re.compile(r"^4X-([A-Z]{3})$")
 _FLIGHT = re.compile(r"^4X([A-Z]{3})$")
 _AIRLINE_CALL = re.compile(r"^[A-Z]{3}\d")                      # ELY221, ISR047: commercial flight, not LLHZ traffic
@@ -206,31 +207,66 @@ def _trend(series: list[tuple[datetime, int]], vrate) -> str | None:
     return None
 
 
-def traffic_at(ts: datetime | str, cfg: dict, root: Path = ROOT, window_s: float | None = None) -> list[dict]:
-    """Aircraft heard in the `window_s` before `ts` (latest sighting each, with age_s and an altitude trend).
-    Works for the present and for any logged past moment, so live runs, replays and eval see the same thing."""
-    if "transponder" not in cfg:
-        return []
-    ts = datetime.fromisoformat(ts) if isinstance(ts, str) else ts
-    window = timedelta(seconds=window_s or cfg.get("transponder", {}).get("window_s", 180))
+def status(a: dict, climb: str | None = None) -> str | None:
+    """'ground' / 'airborne' / None (unknown) from a Mode S sighting. GA has no squat switch: the flag is rarely set, so an
+    altitude at field level also means on the ground, unless the aircraft is climbing/descending *right now* (`climb`, from
+    the instantaneous vertical rate). The altitude trend over minutes must not be used: it still says "descending" for
+    minutes after touchdown."""
+    if a.get("on_ground"):
+        return "ground"
+    alt = a.get("alt_ft")
+    if alt is None:
+        return None
+    return "ground" if alt <= GROUND_ALT_FT and climb is None else "airborne"
+
+
+def _bursts(ts: datetime, window: timedelta, cfg: dict, root: Path) -> list[tuple[datetime, dict]]:
     days = {(ts - window).date().isoformat(), ts.date().isoformat()}
-    bursts = []
+    out = []
     for day in sorted(days):
         for b in _read(log_path(day, cfg, root)):
             bt = datetime.fromisoformat(b["ts"])
             if ts - window <= bt <= ts:
-                bursts.append((bt, b))
+                out.append((bt, b))
+    return sorted(out, key=lambda x: x[0])
+
+
+def _window(cfg: dict, window_s: float | None) -> timedelta:
+    return timedelta(seconds=window_s or cfg.get("transponder", {}).get("window_s", 300))
+
+
+def traffic_at(ts: datetime | str, cfg: dict, root: Path = ROOT, window_s: float | None = None) -> list[dict]:
+    """Aircraft heard in the `window_s` before `ts` (latest sighting each, with age_s, an altitude trend and the
+    air/ground status). Works for the present and for any logged past moment, so live runs, replays and eval see the
+    same thing."""
+    if "transponder" not in cfg:
+        return []
+    ts = datetime.fromisoformat(ts) if isinstance(ts, str) else ts
     latest: dict[str, tuple[datetime, dict]] = {}
     series: dict[str, list[tuple[datetime, int]]] = {}
-    for bt, b in sorted(bursts, key=lambda x: x[0]):
+    for bt, b in _bursts(ts, _window(cfg, window_s), cfg, root):
         for a in b["aircraft"]:
             latest[a["hex"]] = (bt, a)
             if a.get("alt_ft") is not None:
                 series.setdefault(a["hex"], []).append((bt, a["alt_ft"]))
     out = []
     for h, (bt, a) in latest.items():
-        out.append(a | {"age_s": int((ts - bt).total_seconds()), "trend": _trend(series.get(h, []), a.get("vrate"))})
+        v = a.get("vrate")
+        climb = (("climbing" if v > 0 else "descending") if isinstance(v, (int, float)) and abs(v) >= 300 else None)
+        out.append(a | {"age_s": int((ts - bt).total_seconds()), "trend": _trend(series.get(h, []), v), "status": status(a, climb)})
     return sorted(out, key=lambda e: (not e.get("ga"), e["age_s"], -(e.get("msgs") or 0)))
+
+
+def roster_at(ts: datetime | str, cfg: dict, root: Path = ROOT) -> tuple[list[dict], bool]:
+    """(roster, covered): the aircraft with a callsign heard in the window (the baseline of the air picture), and whether
+    any burst ran in that window at all. `covered` False means there is no transponder baseline to judge radio calls by
+    (not running, dongle failure): consumers then fall back to radio-only behaviour. An empty roster with `covered` True
+    means nobody is transmitting a transponder code right now."""
+    if "transponder" not in cfg:
+        return [], False
+    ts = datetime.fromisoformat(ts) if isinstance(ts, str) else ts
+    covered = bool(_bursts(ts, _window(cfg, None), cfg, root))
+    return [a for a in traffic_at(ts, cfg, root) if a.get("callsign")], covered
 
 
 # ---- views for the LLMs ----------------------------------------------------------------
@@ -244,14 +280,15 @@ def callsigns(traffic: list[dict]) -> list[str]:
 
 
 def describe(a: dict) -> str:
-    """One compact line, e.g. 'CWC (C152), 550 ft climbing, 12s ago'."""
+    """One compact line, e.g. 'CWC (C152), airborne, 550 ft climbing, 12s ago'."""
     who = a.get("callsign") or a.get("flight") or a["hex"].upper()
     parts = [who + (f" ({a['type']})" if a.get("type") else "")]
-    alt = a.get("alt_ft")
+    alt, st = a.get("alt_ft"), a.get("status")
     if a.get("on_ground"):
         parts.append("on the ground (transponder flag)")
     elif alt is not None:
-        parts.append(f"{alt} ft" + (" (at field level)" if alt <= NEAR_FIELD_FT else "") + (f" {a['trend']}" if a.get("trend") else ""))
+        word = {"ground": "on the ground (at field level)", "airborne": "airborne"}.get(st)
+        parts += [p for p in (word, f"{alt} ft" + (f" {a['trend']}" if a.get("trend") else "")) if p]
     else:
         parts.append("altitude unknown")
     if a.get("dist_nm") is not None:

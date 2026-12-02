@@ -3,7 +3,7 @@
 Each item says where it comes from: **[user]** told by the pilot/owner, **[notes]** the user's Aviation Training Vault (`Communications/Radiotelephony.md`), **[seen]** observed in our transcripts but not confirmed, **[web]** public guide (stabilize.co.il), **[unverified]**.
 
 ## Callsigns and alphabet
-- Three phonetic letters, mostly starting with C (Charlie); shortened to the last two (CWK -> "Whiskey Kilo"). **[user]**
+- Three phonetic letters, mostly starting with C (Charlie), also D (Delta) and B (Bravo, helicopters), less often A, O, H; shortened to the last two (CWK -> "Whiskey Kilo"). **[user]**
 - A call that begins with the callsign may be the tower or a pilot; a call that ends with it is mostly the pilot answering. **[user]**
 - Hebrew spellings of the NATO alphabet are in `src/sdr_aviation/phonetic.py`. **[seen]**
 

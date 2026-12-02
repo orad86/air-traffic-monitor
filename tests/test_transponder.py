@@ -97,11 +97,11 @@ def test_traffic_at_sees_new_bursts_in_a_cached_file(tmp_path):
 
 
 def test_prompt_line_and_describe():
-    t = [{"hex": "7394e3", "callsign": "CWC", "type": "C152", "alt_ft": 550, "trend": "climbing", "age_s": 12},
-         {"hex": "7394f9", "callsign": "CGR", "alt_ft": 100, "age_s": 40},
-         {"hex": "73922e", "callsign": None, "on_ground": True, "age_s": 5}]
+    t = [{"hex": "7394e3", "callsign": "CWC", "type": "C152", "alt_ft": 550, "trend": "climbing", "status": "airborne", "age_s": 12},
+         {"hex": "7394f9", "callsign": "CGR", "alt_ft": 100, "status": "ground", "age_s": 40},
+         {"hex": "73922e", "callsign": None, "on_ground": True, "status": "ground", "age_s": 5}]
     line = xp.prompt_line(t)
-    assert "CWC (C152), 550 ft climbing, 12s ago" in line and "CGR, 100 ft (at field level)" in line
+    assert "CWC (C152), airborne, 550 ft climbing, 12s ago" in line and "CGR, on the ground (at field level), 100 ft, 40s ago" in line
     assert "73922E, on the ground" in line and xp.prompt_line([]) == ""
 
 
@@ -140,3 +140,40 @@ def test_burst_failure_still_terminates(monkeypatch):
         raise AssertionError("expected RuntimeError")
     except RuntimeError as e:
         assert "busy" in str(e) and seen["terminated"]
+
+
+def test_status_ground_air_unknown():
+    assert xp.status({"on_ground": True}) == "ground"
+    assert xp.status({"alt_ft": 100}) == "ground"                       # GA without a squat switch: field level, not moving vertically
+    assert xp.status({"alt_ft": 100}, None) == "ground"
+    assert xp.status({"alt_ft": 100}, "climbing") == "airborne"         # just after rotation
+    assert xp.status({"alt_ft": 180}, "descending") == "airborne"       # short final
+    assert xp.status({"alt_ft": 600}) == "airborne" and xp.status({}) is None
+
+
+def test_traffic_at_carries_status(tmp_path):
+    _write(tmp_path, [(-60, [{"hex": "a", "callsign": "AAA", "ga": True, "alt_ft": 100},
+                             {"hex": "b", "callsign": "BBB", "ga": True, "alt_ft": 700},
+                             {"hex": "c", "callsign": "CCC", "ga": True}])])
+    t = {a["callsign"]: a["status"] for a in xp.traffic_at(T0, CFG, tmp_path)}
+    assert t == {"AAA": "ground", "BBB": "airborne", "CCC": None}
+
+
+def test_roster_needs_a_callsign_and_reports_coverage(tmp_path):
+    assert xp.roster_at(T0, CFG, tmp_path) == ([], False)                # no burst at all: no baseline
+    _write(tmp_path, [(-60, [{"hex": "a", "callsign": "AAA", "ga": True, "alt_ft": 500},
+                             {"hex": "z", "ga": True, "alt_ft": 500}])])  # a hex without a callsign is not on the roster
+    roster, covered = xp.roster_at(T0, CFG, tmp_path)
+    assert covered and [a["callsign"] for a in roster] == ["AAA"]
+    _write(tmp_path, [(-30, [])])                                        # a burst that heard nothing is still coverage
+    assert xp.roster_at(T0 + timedelta(seconds=250), CFG, tmp_path)[1] is True      # 280 s after the first burst, 250 s after the empty one
+    assert xp.roster_at(T0 + timedelta(seconds=400), CFG, tmp_path) == ([], False)  # everything older than the 300 s window
+
+
+def test_landed_aircraft_is_on_the_ground_even_though_its_altitude_trend_is_descending(tmp_path):
+    a = lambda alt, **k: [{"hex": "a", "callsign": "AAA", "ga": True, "alt_ft": alt} | k]
+    _write(tmp_path, [(-120, a(400)), (-60, a(100))])                    # touched down: 400 ft -> 100 ft
+    t = xp.traffic_at(T0, CFG, tmp_path)[0]
+    assert t["trend"] == "descending" and t["status"] == "ground"
+    _write(tmp_path, [(-20, a(180, vrate=-600))])                        # a short final, descending right now at 180 ft
+    assert xp.traffic_at(T0, CFG, tmp_path)[0]["status"] == "airborne"

@@ -131,8 +131,9 @@ def test_traffic_is_in_the_prompt_and_a_close_callsign_snaps_to_it(tmp_path):
     xpdr_log(tmp_path, cfg, [CWC, CSN])
     api = FakeAPI({"callsign": "CWC", "intent": "downwind", "phase": "circuit", "zone": "downwind"})
     rec = t.ingest(row(1, "צ'רלי וויסקי קילו עם הרוח"), api)          # heard CWK: one letter off the transponder's CWC
-    assert "TRANSPONDER TRAFFIC" in api.prompts[0] and "CWC (C152), 650 ft climbing" in api.prompts[0]
-    assert "CWC (known; start of call)" in api.prompts[0] or "close to known (heard CWK)" in api.prompts[0]
+    p = api.prompts[0]                                              # the roster IS the active-aircraft list
+    assert '"callsign": "CWC"' in p and '"status": "airborne"' in p and '"trend": "climbing"' in p and "transponder_s_ago" in p
+    assert "CWC (known; start of call)" in p or "close to known (heard CWK)" in p
     assert rec["callsign"] == "CWC" and rec["xpdr"]["alt_ft"] == 650 and rec["xpdr"]["trend"] == "climbing"
     ac = t.snapshot()["aircraft"][0]
     assert ac["callsign"] == "CWC" and ac["altitude_ft"] == 650 and ac["xpdr"]["alt_ft"] == 650     # measured altitude fills the gap
@@ -144,56 +145,90 @@ def test_llm_cannot_snap_to_a_transponder_callsign_the_words_do_not_support(tmp_
     xpdr_log(tmp_path, cfg, [CWC])
     api = FakeAPI({"callsign": "CWC", "intent": "inbound"})          # LLM picks the aircraft that is around ...
     rec = t.ingest(row(1, "צ'רלי סיירה נובמבר שפיים"), api)           # ... but the pilot clearly said CSN
-    assert rec["callsign"] == "CSN" and "xpdr" not in rec
+    assert rec["callsign"] is None and rec["heard_callsign"] == "CSN" and "xpdr" not in rec     # CSN shares only the C with CWC: not a snap
 
 
-def test_unlisted_callsign_is_still_accepted(tmp_path):
+def test_callsign_off_the_roster_is_a_mishearing_and_snaps_to_the_nearest_one(tmp_path):
     t, cfg = make(tmp_path)
-    xpdr_log(tmp_path, cfg, [CWC])
-    rec = t.ingest(row(1, "צ'רלי סיירה נובמבר"), FakeAPI({"callsign": "CSN"}))
-    assert rec["callsign"] == "CSN"
+    from datetime import datetime, timezone
+    t.clock = lambda: datetime(2026, 11, 30, 6, 1, 0, tzinfo=timezone.utc)
+    xpdr_log(tmp_path, cfg, [CWC, CSN])                               # a recent burst: the roster is the baseline
+    # the model hears "CWX" (the pilot said CWC): nobody transponds CWX, CWC is one letter away and the only close one
+    rec = t.ingest(row(1, "צ'רלי וויסקי אקסריי עם הרוח"), FakeAPI({"callsign": "CWX", "zone": "downwind", "phase": "circuit"}))
+    assert rec["callsign"] == "CWC" and rec["heard_callsign"] == "CWX" and rec["xpdr"]["alt_ft"] == 650
+    s = t.snapshot()
+    assert [a["callsign"] for a in s["aircraft"] if a["heard_radio"]] == ["CWC"] and "CWX" not in t.aircraft
 
 
-def test_transponder_facts_in_apply(tmp_path):
-    t, _ = make(tmp_path)
-    base = row(1, "x") | BASE
-    # an LLM that says "taxiing" for an aircraft the transponder reports at 900 ft: the measured altitude wins
-    t._apply(base | {"callsign": "CWC", "phase": "taxiing", "zone": "taxiway", "xpdr": {"alt_ft": 900, "trend": "level"}})
-    ac = t.aircraft["CWC"]
-    assert ac["on_ground"] is False and ac["altitude_ft"] == 900 and ac["xpdr"]["trend"] == "level"
-    # transponder ground flag: on the ground, stale altitude dropped
-    t._apply(row(2, "y") | BASE | {"callsign": "CWC", "xpdr": {"on_ground": True}})
-    assert t.aircraft["CWC"]["on_ground"] is True and "altitude_ft" not in t.aircraft["CWC"]
-    # a spoken altitude is kept; ADS-B position replaces the guessed one
-    t._apply(row(3, "z") | BASE | {"callsign": "CSN", "altitude_ft": 1200, "zone": "downwind",
-                                    "xpdr": {"alt_ft": 1150, "lat": 32.2, "lon": 34.85}})
-    ac = t.aircraft["CSN"]
-    assert ac["altitude_ft"] == 1200 and ac["xpdr"]["alt_ft"] == 1150
-    assert (ac["lat"], ac["lon"], ac["pos_src"]) == (32.2, 34.85, "adsb")
-
-
-def test_replay_of_picture_log_keeps_transponder_facts(tmp_path):
+def test_callsign_nobody_is_close_to_is_dropped_never_a_new_aircraft(tmp_path):
     t, cfg = make(tmp_path)
-    xpdr_log(tmp_path, cfg, [CWC])
-    t.ingest(row(1, "צ'רלי וויסקי צ'רלי עם הרוח"), FakeAPI({"callsign": "CWC", "zone": "downwind"}))
-    t2 = Tracker(cfg, root=tmp_path)                 # fresh process, replays *.picture.jsonl, no LLM
-    assert t2.aircraft["CWC"]["xpdr"]["alt_ft"] == 650
+    from datetime import datetime, timezone
+    t.clock = lambda: datetime(2026, 11, 30, 6, 1, 0, tzinfo=timezone.utc)
+    xpdr_log(tmp_path, cfg, [CWC, CSN])
+    api = FakeAPI({"callsign": "DBA", "intent": "request taxi", "phase": "taxiing", "runway_in_use": "28", "wind": "280/10"})
+    rec = t.ingest(row(1, "דלתא ברבו אלפא מונית"), api)               # DBA is 2+ letters from CWC and from CSN
+    assert rec["callsign"] is None and rec["heard_callsign"] == "DBA" and "xpdr" not in rec
+    s = t.snapshot()
+    assert set(a["callsign"] for a in s["aircraft"]) == {"CWC", "CSN"} and not any(a["heard_radio"] for a in s["aircraft"])
+    assert s["feed"][-1]["callsign"] is None and "DBA" not in t.aircraft           # the transcript is still in the log
+    assert s["airport"]["runway_in_use"] == "28" and s["airport"]["wind"] == "280/10"      # tower information still counts
 
 
-def test_correction_context_merges_traffic_callsigns(tmp_path):
+def test_ambiguous_mishearing_is_dropped_not_guessed(tmp_path):
+    t, cfg = make(tmp_path)
+    xpdr_log(tmp_path, cfg, [CWC, {"hex": "7394f4", "callsign": "CWK", "ga": True, "alt_ft": 500, "msgs": 7}])
+    rec = t.ingest(row(1, "צ'רלי וויסקי אקסריי"), FakeAPI({"callsign": "CWX"}))     # equally close to CWC and CWK
+    assert rec["callsign"] is None and rec["heard_callsign"] == "CWX"
+
+
+def test_roster_is_the_aircraft_list_with_the_radio_merged_in(tmp_path):
     from datetime import datetime, timezone
     t, cfg = make(tmp_path)
     t.clock = lambda: datetime(2026, 11, 30, 6, 1, 0, tzinfo=timezone.utc)
+    xpdr_log(tmp_path, cfg, [CWC, CSN, {"hex": "7394f9", "callsign": "CGR", "ga": True, "alt_ft": 500, "msgs": 3}])
+    t.ingest(row(1, "צ'רלי וויסקי צ'רלי עם הרוח"), FakeAPI({"callsign": "CWC", "zone": "downwind", "phase": "circuit"}))
+    s = t.snapshot()
+    by = {a["callsign"]: a for a in s["aircraft"]}
+    assert s["baseline"] is True and set(by) == {"CWC", "CSN", "CGR"}                   # silent aircraft are on the list too
+    assert by["CWC"]["heard_radio"] and by["CWC"]["zone"] == "downwind" and by["CWC"]["on_ground"] is False
+    assert by["CWC"]["altitude_ft"] == 650 and by["CWC"]["xpdr"]["trend"] == "climbing" and "lat" in by["CWC"]   # radio gave the position
+    assert by["CSN"]["heard_radio"] is False and by["CSN"]["on_ground"] is True and "lat" not in by["CSN"]       # 100 ft level: on the ground
+    assert by["CGR"]["on_ground"] is False and by["CGR"]["altitude_ft"] == 500
+
+
+def test_aircraft_that_left_the_roster_disappear_even_if_heard_on_the_radio(tmp_path):
+    from datetime import datetime, timezone
+    t, cfg = make(tmp_path)
+    xpdr_log(tmp_path, cfg, [CWC])
+    t.ingest(row(1, "צ'רלי וויסקי צ'רלי עם הרוח"), FakeAPI({"callsign": "CWC", "zone": "downwind"}))
+    t.clock = lambda: datetime(2026, 11, 30, 6, 2, 0, tzinfo=timezone.utc)
+    assert [a["callsign"] for a in t.snapshot()["aircraft"]] == ["CWC"]
+    xpdr_log(tmp_path, cfg, [], ts="2026-11-30T06:09:30+00:00")        # later bursts hear nobody: CWC left (landed, transponder off)
+    t.clock = lambda: datetime(2026, 11, 30, 6, 10, 0, tzinfo=timezone.utc)
+    s = t.snapshot()
+    assert s["baseline"] is True and s["aircraft"] == []
+    assert "CWC" in t.aircraft                                          # the radio history is kept, just not shown
+
+
+def test_without_a_recent_burst_the_picture_is_radio_only(tmp_path):
+    t, cfg = make(tmp_path)                                             # no transponder log at all
+    rec = t.ingest(row(1, "צ'רלי סיירה נובמבר מונית"), FakeAPI({"callsign": "CSN", "phase": "taxiing"}))
+    assert rec["callsign"] == "CSN" and "heard_callsign" not in rec
+    assert [a["callsign"] for a in t.snapshot()["aircraft"]] == ["CSN"] and t.snapshot()["baseline"] is False
+
+
+def test_roster_only_can_be_switched_off(tmp_path):
+    t, cfg = make(tmp_path)
+    cfg = cfg | {"transponder": dict(cfg["transponder"], roster_only=False)}
+    t.cfg = cfg
+    xpdr_log(tmp_path, cfg, [CWC])
+    rec = t.ingest(row(1, "צ'רלי סיירה נובמבר מונית"), FakeAPI({"callsign": "CSN", "phase": "taxiing"}))
+    assert rec["callsign"] == "CSN" and "CSN" in {a["callsign"] for a in t.snapshot()["aircraft"]}
+
+
+def test_snapped_callsign_replays_the_same(tmp_path):
+    t, cfg = make(tmp_path)
     xpdr_log(tmp_path, cfg, [CWC, CSN])
-    ctx = t.correction_context()
-    assert ctx["known"] == ["CWC", "CSN"] and ctx["traffic_callsigns"] == ["CWC", "CSN"] and len(ctx["traffic"]) == 2
-
-
-def test_replay_tracker_reads_the_real_transponder_log(tmp_path):
-    cfg = CFG | {"storage": {"audio_dir": "a", "log_dir": "l"}}
-    real, tmp = tmp_path / "real", tmp_path / "replay"
-    xpdr_log(real, cfg, [CWC])
-    t = Tracker(cfg, root=tmp, xpdr_root=real)
-    api = FakeAPI({"callsign": "CWC"})
-    t.ingest(row(1, "צ'רלי וויסקי קילו"), api)
-    assert "CWC (C152)" in api.prompts[0]
+    t.ingest(row(1, "צ'רלי וויסקי אקסריי עם הרוח"), FakeAPI({"callsign": "CWX", "zone": "downwind"}))
+    t2 = Tracker(cfg, root=tmp_path)                                    # fresh process, replays *.picture.jsonl, no LLM
+    assert "CWC" in t2.aircraft and "CWX" not in t2.aircraft

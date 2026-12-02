@@ -332,7 +332,7 @@ function txRow(f, showCs) {
 }
 function renderAircraft(s) {
   const list = s.aircraft.filter(a => secs(a.last_seen) < SHOW_S);
-  if (!list.length) { $("p-aircraft").innerHTML = '<div class="empty">No traffic heard yet</div>'; return; }
+  if (!list.length) { $("p-aircraft").innerHTML = `<div class="empty">${s.baseline ? "No transponders heard in the last minutes" : "No traffic heard yet"}</div>`; return; }
   $("p-aircraft").innerHTML = list.map(a => {
     const age = secs(a.last_seen);
     const thread = s.feed.filter(f => f.callsign === a.callsign);
@@ -341,8 +341,9 @@ function renderAircraft(s) {
     const route = (a.origin || a.destination) ? `${a.origin || "?"} → ${a.destination || "?"}` : "";
     const note = a.position_note && a.position_note.length <= 40 && !/^no |not /i.test(a.position_note) ? a.position_note : "";
     const xp = a.xpdr && a.xpdr.alt_ft != null ? `XPDR ${a.xpdr.alt_ft} ft${a.xpdr.trend ? " " + a.xpdr.trend : ""}` : a.xpdr && a.xpdr.on_ground ? "XPDR ground" : "";
-    const bits = [where, a.runway ? "RWY " + a.runway : "", a.on_ground ? "" : a.altitude_ft ? Math.round(a.altitude_ft) + " ft" : "", xp, route, a.aircraft_type, note].filter(Boolean);
-    const phase = a.phase && a.phase !== "unknown" ? a.phase : "";
+    const bits = [a.heard_radio === false ? "No radio contact yet" : "", where, a.runway ? "RWY " + a.runway : "", a.on_ground ? "" : a.altitude_ft ? Math.round(a.altitude_ft) + " ft" : "", xp, route, a.aircraft_type, note].filter(Boolean);
+    const st = a.xpdr && a.xpdr.status;
+    const phase = a.phase && a.phase !== "unknown" ? a.phase : st === "ground" ? "on ground" : st === "airborne" ? "airborne" : "";
     const known = !!(phase || a.zone || a.point);
     return `<article class="strip ${known && a.on_ground ? "gnd" : ""} ${selected === a.callsign ? "sel" : ""} ${age > OLD_S ? "old" : ""}" data-cs="${esc(a.callsign)}" tabindex="0">
       <div class="top">${!known ? SYM.unk : a.on_ground ? SYM.gnd : SYM.air}<span class="cs">${esc(a.callsign)}</span>
