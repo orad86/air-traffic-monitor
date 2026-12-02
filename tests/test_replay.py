@@ -160,3 +160,49 @@ def test_until_local_keeps_only_what_arrived_by_that_time():
     kept = until_local(recs, "11:30")
     assert [x["ts_local"][11:19] for x in kept] == ["11:28:00", "11:29:50"]            # arrival = end of the recording: 11:29:59 ends at 11:30:02
     assert len(until_local(recs, "11:45")) == 4 and until_local(recs, "11:00") == []
+
+
+def test_simulated_time_stands_still_while_a_clip_is_analysed(tmp_path):
+    """Analysing a clip (speech-to-text + LLM) takes real seconds; at 10x the roster, ages and fading raced ahead of the radio."""
+    t = picture.Tracker(CFG, root=tmp_path); real = FakeReal(); seen = []
+
+    def slow(r):
+        seen.append(rp.clock.now())
+        real.t += 100                                  # 100 real seconds = 1000 simulated at 10x
+        seen.append(rp.clock.now())
+
+    rp = Replay(t, [rec(0)], speed=10, apply=slow, sleep=real.sleep, real=real)
+    rp._play_one(rec(0))
+    assert seen[0] == seen[1] and not rp.clock.paused and not rp.status()["paused"]
+    real.t += 1
+    assert rp.clock.now() == seen[0] + timedelta(seconds=10)                   # and it runs again afterwards
+
+
+def test_a_pause_pressed_during_analysis_is_kept(tmp_path):
+    t = picture.Tracker(CFG, root=tmp_path); real = FakeReal()
+
+    def apply(r):
+        rp.control("pause")
+        real.t += 100
+
+    rp = Replay(t, [rec(0)], speed=10, apply=apply, sleep=real.sleep, real=real)
+    rp._play_one(rec(0))
+    assert rp.status()["paused"] and rp.clock.paused                           # not resumed behind the user's back
+    now = rp.clock.now(); real.t += 50
+    assert rp.clock.now() == now
+    rp.control("toggle")                                                       # space = play
+    real.t += 1
+    assert not rp.status()["paused"] and rp.clock.now() == now + timedelta(seconds=10)
+
+
+def test_play_pressed_during_analysis_resumes_afterwards(tmp_path):
+    t = picture.Tracker(CFG, root=tmp_path); real = FakeReal()
+
+    def apply(r):
+        rp.control("pause"); rp.control("play")
+        assert rp.clock.paused                                                 # still held until the analysis ends
+        real.t += 100
+
+    rp = Replay(t, [rec(0)], speed=10, apply=apply, sleep=real.sleep, real=real)
+    rp._play_one(rec(0))
+    assert not rp.clock.paused and not rp.status()["paused"]

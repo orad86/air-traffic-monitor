@@ -137,6 +137,7 @@ class Replay:
         self._sleep, self._real, self._stop = sleep, real, stop
         self._lock, self._cache = threading.RLock(), {}
         self._restart = self._next = False
+        self._user_paused = self._busy = False         # the user's pause, and the automatic stop while a clip is analysed
         self.index, self.done = 0, False
         self._new_clock()
         tracker.replay = self.status
@@ -152,17 +153,20 @@ class Replay:
     def status(self) -> dict:
         span = (arrival(self.records[-1]) - self._start()).total_seconds() or 1
         pos = (self.clock.now() - self._start()).total_seconds() / span
-        return {"speed": self.speed, "paused": self.clock.paused and not self.done, "done": self.done,
+        return {"speed": self.speed, "paused": self._user_paused and not self.done, "done": self.done,
                 "index": self.index, "total": len(self.records), "progress": round(min(1.0, max(0.0, pos)), 4)}
 
     def control(self, action: str, speed: float | None = None) -> dict:
         with self._lock:
             if action == "pause" and not self.done:
+                self._user_paused = True
                 self.clock.pause()
             elif action == "play":
-                self.clock.resume()
+                self._user_paused = False
+                if not self._busy:                      # while a clip is being analysed the clock is held; thawed afterwards
+                    self.clock.resume()
             elif action == "toggle" and not self.done:
-                self.clock.resume() if self.clock.paused else self.clock.pause()
+                return self.control("play" if self._user_paused else "pause")
             elif action == "speed" and speed and 0 < speed <= 120:
                 self.speed = float(speed)
                 self.clock.set_speed(self.speed)
@@ -180,7 +184,16 @@ class Replay:
             for r in self._cache[rec["id"]]:
                 self.tracker._apply(r)
             return
-        result = self._apply_fn(rec)
+        with self._lock:                                 # analysing a clip (transcription + LLM) takes real seconds: simulated time must
+            self._busy = True                            # stand still meanwhile, or the roster, ages and fading race ahead of the radio
+            self.clock.pause()
+        try:
+            result = self._apply_fn(rec)
+        finally:
+            with self._lock:
+                self._busy = False
+                if not self._user_paused:
+                    self.clock.resume()
         if isinstance(result, dict):                       # one record, or a list: one per message of a clip
             result = [result]
         if isinstance(result, list):
@@ -195,6 +208,7 @@ class Replay:
             if self._restart:
                 with self._lock:
                     self.tracker.reset()
+                    self._user_paused = False
                     self.index, self.done, self._restart, self._next = 0, False, False, False
                     self._new_clock()
             if self.index >= len(self.records):
