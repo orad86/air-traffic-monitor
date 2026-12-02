@@ -15,7 +15,6 @@ from __future__ import annotations
 import gzip
 import math
 import re
-import shutil
 import subprocess
 import tempfile
 import time
@@ -25,6 +24,7 @@ from pathlib import Path
 
 from . import storage
 from .config import ROOT
+from .radio import require_exe, spawned
 
 REGISTRY_PATH = ROOT / "data/reference/4x_aircraft.json"
 DB_URL = "https://raw.githubusercontent.com/wiedehopf/tar1090-db/csv/aircraft.csv.gz"
@@ -85,9 +85,7 @@ def load_registry(path: Path = REGISTRY_PATH) -> dict[str, dict]:
 
 # ---- one burst on 1090 MHz ---------------------------------------------------
 def dump1090_cmd(cfg: dict, out_dir: str) -> list[str]:
-    exe = shutil.which("dump1090") or shutil.which("dump1090-fa")
-    if not exe:
-        raise RuntimeError("dump1090 not found. Install with: brew install dump1090-fa")
+    exe = require_exe("dump1090", "dump1090-fa", install="brew install dump1090-fa")
     t, r, ap = cfg["transponder"], cfg["radio"], cfg["airport"]
     cmd = [
         exe,
@@ -113,8 +111,7 @@ def dump1090_cmd(cfg: dict, out_dir: str) -> list[str]:
 def burst(cfg: dict, popen=subprocess.Popen, sleep=time.sleep) -> dict:
     """Run dump1090 for dwell_s on 1090 MHz and return its aircraft.json. The dongle must not be in use."""
     with tempfile.TemporaryDirectory() as d:
-        proc = popen(dump1090_cmd(cfg, d), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
+        with spawned(dump1090_cmd(cfg, d), popen=popen) as proc:
             deadline, step = cfg["transponder"]["dwell_s"], 0.25
             waited = 0.0
             while waited < deadline:
@@ -122,13 +119,6 @@ def burst(cfg: dict, popen=subprocess.Popen, sleep=time.sleep) -> dict:
                 waited += step
                 if proc.poll() is not None:
                     raise RuntimeError("dump1090 stopped (is the dongle busy or unplugged?)")
-        finally:
-            proc.terminate()
-            try:
-                proc.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
         f = Path(d) / "aircraft.json"
         if not f.exists():
             raise RuntimeError("dump1090 wrote no aircraft.json (dwell too short?)")
