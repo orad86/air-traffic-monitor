@@ -11,7 +11,6 @@ data/log/YYYY-MM-DD.transcript.jsonl so the state can be rebuilt by replaying th
 from __future__ import annotations
 
 import json
-import os
 import re
 import threading
 from collections import deque
@@ -20,7 +19,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from . import aircraft as acft
-from . import hebrew_numbers, phonetic, schema, storage, transponder, waypoints
+from . import config, hebrew_numbers, phonetic, schema, storage, transponder, waypoints
 from .airport import GROUND_ZONES, Airport, load_points
 from .config import ROOT
 from .transcribe import client, log_usage, usage_today
@@ -271,8 +270,8 @@ class Tracker:
         """(roster, covered): the transponder roster at ts (aircraft with a callsign seen in the last window_s, or memory_s
         with memory=True), and whether a burst ran recently. The roster CONFIRMS aircraft (who, how high, air or ground);
         it is a sample, so an aircraft missing from it may still be on the frequency."""
-        xp = self.cfg.get("transponder", {})
-        return transponder.roster_at(ts, self.cfg, self.xpdr_root, xp.get("memory_s", 1800) if memory else None)
+        memory_s = self.cfg["transponder"]["memory_s"] if memory else None
+        return transponder.roster_at(ts, self.cfg, self.xpdr_root, memory_s)
 
     def _known(self, now: datetime) -> tuple[dict, dict, list[dict], bool]:
         """(radio, near, roster). radio: aircraft heard on the radio in the last active_min; near: callsigns the
@@ -659,7 +658,7 @@ class Tracker:
     def extract(self, context: str, api=None) -> dict:
         """One LLM call: the clip analysis as a dict (strict JSON schema)."""
         api = api or client()
-        model = os.environ.get("EXTRACT_MODEL", "gpt-5.4-mini")
+        model = config.model("extract")
         r = api.chat.completions.create(
             model=model,
             messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": context}],
@@ -892,7 +891,7 @@ class Tracker:
         forward when nothing was heard (aircraft.project: downwind -> base -> final -> landing ...; unknown when stale),
         then checked against a recent transponder sighting (aircraft.infer: said holding, now airborne)."""
         roster, covered = self.roster(now)
-        show_s = self.cfg.get("transponder", {}).get("window_s", 900)
+        show_s = self.cfg["transponder"]["window_s"]
         out: dict[str, dict] = {}
         for cs, a in self.aircraft.items():
             if a.get("last_seen") and (now - _parse(a["last_seen"])).total_seconds() <= show_s:

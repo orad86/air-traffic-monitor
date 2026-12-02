@@ -40,8 +40,8 @@ def run_capture(
     on_traffic gets each burst record ({"ts", "aircraft"}) or {"error": text} when a burst failed."""
     r = config.radio(cfg)
     sq = Squelch(cfg["squelch"], r.sample_rate, block_s=BLOCK_S)
-    xp = cfg.get("transponder", {})
-    bursts_on = bool(xp.get("enabled"))
+    xp = cfg["transponder"]
+    bursts_on = xp["enabled"]
     stream_factory = stream_factory or radio.stream_demod
     burst_fn = burst_fn or (lambda c: transponder.scan(c))
     max_blocks = int(max_seconds / BLOCK_S) if max_seconds else None

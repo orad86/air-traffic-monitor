@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -172,7 +171,7 @@ def run_variant(path: Path, v: dict, api=None, root: Path = ROOT) -> str:
         cfg = {**cfg, "transcribe": {**cfg["transcribe"], "split_calls": True, "split_gap_s": v["calls"]}}
         return tr.transcribe_clip(path, cfg, api)[0]
     traffic = clip_traffic(path, root) if v.get("xpdr") else None  # transponder-aware variant
-    kw = {"model": v["model"] or os.environ.get("TRANSCRIBE_MODEL", "gpt-4o-transcribe")}
+    kw = {"model": v["model"] or config.model("transcribe")}
     if v.get("language"):
         kw["language"] = v["language"]
     if v.get("languages"):  # gpt-transcribe: list of expected languages instead of `language`

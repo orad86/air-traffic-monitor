@@ -8,6 +8,7 @@ import typer
 from dotenv import load_dotenv
 
 from . import config, radio, storage
+from .iq import DEMOD_DEFAULTS as DEMOD
 
 app = typer.Typer(help="RTL-SDR aviation monitor (LLHZ 125.6).", no_args_is_help=True)
 
@@ -216,10 +217,10 @@ def iq_info(
 def redemod(
     clip: str = typer.Argument(..., help="Clip id (2026-12-01T074423Z) or path to its .wav/.cu8"),
     afc: bool = typer.Option(False, "--afc", help="Measure the carrier and centre it exactly first"),
-    detector: str = typer.Option("envelope", help="envelope | sync (synchronous; use with --afc)"),
-    channel_hz: float = typer.Option(6500, help="One-sided channel filter width"),
-    band: tuple[float, float] = typer.Option((250, 3400), help="Voice band-pass, Hz"),
-    agc_tau: float = typer.Option(0.4, help="Carrier AGC time constant, s"),
+    detector: str = typer.Option(DEMOD["detector"], help="envelope | sync (synchronous; use with --afc)"),
+    channel_hz: float = typer.Option(DEMOD["channel_hz"], help="One-sided channel filter width"),
+    band: tuple[float, float] = typer.Option(DEMOD["voice_band"], help="Voice band-pass, Hz"),
+    agc_tau: float = typer.Option(DEMOD["carrier_tau_s"], help="Carrier AGC time constant, s"),
     out: str = typer.Option("", help="Output WAV (default: next to the clip, <stamp>.<variant>.wav)"),
     play: bool = typer.Option(False, "--play", help="Play the original and then the new audio"),
     transcribe: bool = typer.Option(False, "--transcribe", help="Transcribe the original and the new audio"),
@@ -241,10 +242,10 @@ def redemod(
                 None,
                 [
                     "afc" if afc else "",
-                    detector if detector != "envelope" else "",
-                    f"ch{channel_hz:g}" if channel_hz != 6500 else "",
-                    f"band{band[0]:g}-{band[1]:g}" if tuple(band) != (250, 3400) else "",
-                    f"agc{agc_tau:g}" if agc_tau != 0.4 else "",
+                    detector if detector != DEMOD["detector"] else "",
+                    f"ch{channel_hz:g}" if channel_hz != DEMOD["channel_hz"] else "",
+                    f"band{band[0]:g}-{band[1]:g}" if tuple(band) != DEMOD["voice_band"] else "",
+                    f"agc{agc_tau:g}" if agc_tau != DEMOD["carrier_tau_s"] else "",
                 ],
             )
         )

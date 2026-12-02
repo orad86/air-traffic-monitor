@@ -1,4 +1,4 @@
-"""Load config.toml into plain dicts with a typed accessor for the radio."""
+"""Settings: config.toml (every tunable, no defaults in code) and the model names (environment variables)."""
 
 from __future__ import annotations
 
@@ -16,17 +16,25 @@ class Radio:
     gain: float
     ppm: int
     device: int
-    sample_rate: int
-    iq_rate: int = 240_000
-    channel_hz: float = 6_500
-    tune_offset_hz: float = 0  # tune the dongle this far below the target (keeps the channel off the DC spike)
+    sample_rate: int  # audio output rate of the demodulator
+    iq_rate: int
+    channel_hz: float
+    tune_offset_hz: float  # tune the dongle this far below the target (keeps the channel off the DC spike)
+
+
+MODEL_DEFAULTS = {"transcribe": "gpt-4o-transcribe", "extract": "gpt-5.4-mini"}  # overridden by TRANSCRIBE_MODEL, ...
 
 
 def load(path: Path | None = None) -> dict:
-    """Read config.toml (or the file named by $SDR_CONFIG)."""
+    """Read config.toml (or the file named by $SDR_CONFIG). Every key is required: code reads cfg[...] directly."""
     with open(path or os.environ.get("SDR_CONFIG") or ROOT / "config.toml", "rb") as f:
         return tomllib.load(f)
 
 
 def radio(cfg: dict) -> Radio:
     return Radio(**cfg["radio"])
+
+
+def model(kind: str) -> str:
+    """The OpenAI model for a stage ("transcribe" or "extract"): $TRANSCRIBE_MODEL / $EXTRACT_MODEL, else the default."""
+    return os.environ.get(f"{kind.upper()}_MODEL") or MODEL_DEFAULTS[kind]

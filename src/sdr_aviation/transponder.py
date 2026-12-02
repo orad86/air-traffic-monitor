@@ -92,7 +92,7 @@ def dump1090_cmd(cfg: dict, out_dir: str) -> list[str]:
     cmd = [
         exe,
         "--device",
-        str(r.get("device", 0)),
+        str(r["device"]),
         "--lat",
         str(ap["lat"]),
         "--lon",
@@ -103,9 +103,9 @@ def dump1090_cmd(cfg: dict, out_dir: str) -> list[str]:
         "--write-json-every",
         "1",
     ]
-    if t.get("gain"):
+    if t["gain"]:
         cmd += ["--gain", str(t["gain"])]
-    if r.get("ppm"):
+    if r["ppm"]:
         cmd += ["--ppm", str(r["ppm"])]
     return cmd
 
@@ -261,15 +261,13 @@ def _bursts(ts: datetime, window: timedelta, cfg: dict, root: Path) -> list[tupl
 
 
 def _window(cfg: dict, window_s: float | None) -> timedelta:
-    return timedelta(seconds=window_s or cfg.get("transponder", {}).get("window_s", 300))
+    return timedelta(seconds=window_s or cfg["transponder"]["window_s"])
 
 
 def traffic_at(ts: datetime | str, cfg: dict, root: Path = ROOT, window_s: float | None = None) -> list[dict]:
     """Aircraft heard in the `window_s` before `ts` (latest sighting each, with age_s, an altitude trend and the
     air/ground status). Works for the present and for any logged past moment, so live runs, replays and eval see the
     same thing."""
-    if "transponder" not in cfg:
-        return []
     ts = datetime.fromisoformat(ts) if isinstance(ts, str) else ts
     latest: dict[str, tuple[datetime, dict]] = {}
     series: dict[str, list[tuple[datetime, int]]] = {}
@@ -278,7 +276,7 @@ def traffic_at(ts: datetime | str, cfg: dict, root: Path = ROOT, window_s: float
             latest[a["hex"]] = (bt, a)
             if a.get("alt_ft") is not None:
                 series.setdefault(a["hex"], []).append((bt, a["alt_ft"]))
-    fresh_s = cfg["transponder"].get("fresh_s", 300)
+    fresh_s = cfg["transponder"]["fresh_s"]
     out = []
     for h, (bt, a) in latest.items():
         v = a.get("vrate")

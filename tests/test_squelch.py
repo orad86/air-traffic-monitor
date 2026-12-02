@@ -16,6 +16,7 @@ CFG = dict(
     warmup_s=1.0,
     close_margin_db=3.0,
     max_duration_s=60.0,
+    tail_s=0.3,
 )
 rng = np.random.default_rng(0)
 
@@ -116,7 +117,16 @@ def test_save_segment_writes_iq_sidecar_and_metrics(tmp_path):
     from sdr_aviation.config import Radio
     from tests.test_iq import am_iq
 
-    r = Radio(frequency_mhz=125.6, gain=0, ppm=0, device=0, sample_rate=SR, tune_offset_hz=40_000)
+    r = Radio(
+        frequency_mhz=125.6,
+        gain=0,
+        ppm=0,
+        device=0,
+        sample_rate=SR,
+        iq_rate=240_000,
+        channel_hz=6_500,
+        tune_offset_hz=40_000,
+    )
     seg = run(np.concatenate([noise(5), voice(2), noise(4)]))[0]
     seg.raw = am_iq(1.0, 0.3, offset=40_000 + 120)
     storage = {"audio_dir": "data/audio", "log_dir": "data/log", "save_iq": True}

@@ -34,10 +34,10 @@ class Airport:
         self.hdg = cfg["runway_heading_true"]
         self.length = cfg["runway_length_m"]
         self.ids = list(cfg["runway_ids"])
-        self.aliases = dict(cfg.get("runway_aliases", {}))
-        self.circuit_sides = dict(cfg.get("circuit_sides", {}))
-        self.downwind = cfg.get("downwind_offset_m", 1350)
-        self.apron_south = cfg.get("apron_side", "south") == "south"
+        self.aliases = dict(cfg["runway_aliases"])
+        self.circuit_sides = dict(cfg["circuit_sides"])
+        self.downwind = cfg["downwind_offset_m"]
+        self.apron_south = cfg["apron_side"] == "south"
 
     # --- runway names -------------------------------------------------
     def norm_runway(self, value) -> str | None:
