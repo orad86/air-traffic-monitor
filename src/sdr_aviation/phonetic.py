@@ -100,7 +100,7 @@ def candidates(text: str) -> list[Candidate]:
             for g, letters in enumerate(groups):  # several callsigns back to back: one candidate each
                 if len(letters) == 2 and i > 0 and _garbled_charlie(toks[i - 1]):
                     letters = "C" + letters  # callsigns mostly start with C: a mangled "Charlie" before 2 letters
-                if len(letters) >= 2 or letters == "C":
+                if len(letters) >= 2:  # a lone letter ("Charlie") names nobody
                     first, last = g == 0, g == len(groups) - 1
                     out.append(Candidate(letters, first and i < 3, last and n - j < 3 and i >= 3))
         i = max(j, i + 1)

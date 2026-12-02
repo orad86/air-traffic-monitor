@@ -201,7 +201,7 @@ def test_replay_control_endpoint(tmp_path):
     assert c.post("/api/replay", json={"action": "pause"}).json()["paused"] is True
     assert c.post("/api/replay", json={"action": "speed", "speed": 5}).json()["speed"] == 5
     assert c.post("/api/replay", json={"action": "play"}).json()["paused"] is False
-    assert c.post("/api/replay", json={"action": "nonsense"}).status_code == 400
+    assert c.post("/api/replay", json={"action": "nonsense"}).status_code == 422
     assert c.get("/api/state").json()["replay"]["total"] == 2
     plain = TestClient(create_app(picture.Tracker(CFG, root=tmp_path), root=tmp_path))
     assert plain.post("/api/replay", json={"action": "pause"}).status_code == 404
@@ -347,3 +347,39 @@ def test_from_local_keeps_the_records_that_start_at_or_after_that_time():
     ]  # starts at 11:30 or later
     assert [x["ts_local"][11:19] for x in until_local(from_local(recs, "11:30"), "11:40")] == ["11:30:00", "11:31:10"]
     assert from_local(recs, "12:00") == []
+
+
+def test_play_on_a_running_clock_does_not_move_it_back():
+    real = FakeReal()
+    c = SimClock(T0, 10, real)
+    c.pause()
+    real.t = 5
+    c.resume()
+    real.t = 10
+    before = c.now()
+    c.resume()  # "play" pressed while already running
+    assert c.now() == before == T0 + timedelta(seconds=50)
+
+
+def test_controls_are_ignored_while_preparing(tmp_path):
+    t = picture.Tracker(CFG, root=tmp_path)
+    real = FakeReal()
+    rp = Replay(t, [rec(0), rec(1)], speed=10, sleep=real.sleep, real=real)
+
+    def analyse(r):
+        rp.control("toggle")  # space pressed while PREPARING
+        return [r]
+
+    rp.prepare(analyse)
+    assert rp.status()["paused"] is False and rp.status()["running"] is True
+
+
+def test_control_rejects_bad_input_with_a_clear_message(tmp_path):
+    import pytest
+
+    rp = Replay(picture.Tracker(CFG, root=tmp_path), [rec(0)], speed=10)
+    with pytest.raises(ValueError, match="unknown replay action"):
+        rp.control("jump")
+    for bad in (None, 0, 500, "5"):
+        with pytest.raises(ValueError, match="speed must be"):
+            rp.control("speed", bad)

@@ -46,6 +46,33 @@ def test_detects_burst_and_ignores_noise():
     assert segs[0].peak_db - segs[0].floor_db > 20
 
 
+def test_clip_keeps_preroll_speech_and_tail():
+    # blocks 0-49 noise, 50-69 speech, then noise: the clip is the 5 pre-roll blocks, the speech and a 3-block tail
+    signal = np.concatenate([noise(5), voice(2), noise(4)])
+    sq = Squelch(CFG | {"tail_s": 0.3}, SR, clock=lambda: datetime(2026, 1, 1, tzinfo=UTC))
+    n, segs = SR // 10, []
+    for i in range(0, len(signal) - n + 1, n):
+        if seg := sq.feed(signal[i : i + n], raw=(i // n).to_bytes(2, "big")):
+            segs.append(seg)
+    kept = [int.from_bytes(segs[0].raw[k : k + 2], "big") for k in range(0, len(segs[0].raw), 2)]
+    assert kept == list(range(45, 73))
+    assert len(segs[0].audio) == len(kept) * n
+
+
+def test_rewarm_keeps_the_noise_floor():
+    sq = Squelch(CFG, SR)
+    n = SR // 10
+    quiet = noise(5)
+    for i in range(0, len(quiet) - n + 1, n):
+        sq.feed(quiet[i : i + n])
+    floor = sq.floor
+    sq.rewarm()
+    loud = voice(1.0, amp=0.5)  # retune transient during the new warm-up
+    for i in range(0, len(loud) - n + 1, n):
+        assert sq.feed(loud[i : i + n]) is None
+    assert sq.floor == floor
+
+
 def test_pure_noise_gives_nothing():
     assert run(noise(30)) == []
 

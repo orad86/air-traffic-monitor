@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Air Traffic Monitor</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
 <style>
   @font-face { font-family:"B612"; src:url(/static/fonts/B612-Regular.ttf); font-weight:400; font-display:swap; }
   @font-face { font-family:"B612"; src:url(/static/fonts/B612-Bold.ttf); font-weight:700; font-display:swap; }
@@ -34,6 +34,7 @@
   .cell.rwy b { font-size:26px; font-weight:700; color:var(--amber); }
   .cell.rwy b.unk { color:var(--faint); font-weight:400; }
   .grow { flex:1; border-right:0; }
+  [hidden] { display:none !important; }   /* display:flex rules must not show hidden elements (replay controls) */
   .mode { display:flex; align-items:center; gap:10px; padding:0 18px; border-left:1px solid var(--line); }
   .tag { font:700 10px/1 var(--mono); letter-spacing:.12em; padding:5px 8px; border:1px solid var(--line2); color:var(--mute); }
   .tag.replay { border-color:var(--amber); color:var(--amber); }
@@ -184,13 +185,13 @@
     <div class="foot"><button class="sw" id="auto" aria-pressed="false"><span class="box"></span>Auto-play audio</button><span id="count"></span></div>
   </aside>
 </main>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/static/vendor/leaflet/leaflet.js"></script>
 <script>
 const FADE_S = 5 * 60, DROP_S = 15 * 60, OLD_S = 15 * 60, SHOW_S = 2 * 3600;
 let state = null, selected = null, lastVersion = -1, lastRender = 0;
 const rendered = new Set(), markers = {};
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // Time follows the server clock, which is simulated during a replay.
 let simBase = Date.now(), realBase = Date.now(), simSpeed = 1, frozen = false;
@@ -267,7 +268,7 @@ function updateTraffic(traffic, radioList) {
     seen.add(t.hex);
     const age = t.age_s + secs(state.now);
     const alt = t.on_ground ? "GND" : t.alt_ft != null ? t.alt_ft : "";
-    const html = `<div class="trk adsb">${SYM.adsb}<i class="lead"></i><div class="blk"><b>${esc(t.callsign || t.flight || t.hex.toUpperCase())}</b><span>${alt}</span></div></div>`;
+    const html = `<div class="trk adsb">${SYM.adsb}<i class="lead"></i><div class="blk"><b>${esc(t.callsign || t.flight || t.hex.toUpperCase())}</b><span>${esc(alt)}</span></div></div>`;
     const icon = L.divIcon({ className: "", html });
     let m = xmarkers[t.hex];
     if (!m) m = xmarkers[t.hex] = L.marker([t.lat, t.lon], { icon, interactive: false }).addTo(map);
@@ -291,7 +292,7 @@ function updateMap(list, active) {
     seen.add(ac.callsign);
     const opacity = age < FADE_S ? 1 : Math.max(.3, 1 - (age - FADE_S) / (DROP_S - FADE_S));
     const alt = ac.on_ground ? "GND" : ac.altitude_ft ? Math.round(ac.altitude_ft) : "";
-    const html = `<div class="trk ${ac.on_ground ? "gnd" : ""} ${ac.state_conf === "low" ? "unc" : ""} ${selected === ac.callsign ? "sel" : ""}">${ac.on_ground ? SYM.gnd : SYM.air}<i class="lead"></i><div class="blk"><b>${esc(ac.callsign)}</b><span>${alt}</span></div></div>`;
+    const html = `<div class="trk ${ac.on_ground ? "gnd" : ""} ${ac.state_conf === "low" ? "unc" : ""} ${selected === ac.callsign ? "sel" : ""}">${ac.on_ground ? SYM.gnd : SYM.air}<i class="lead"></i><div class="blk"><b>${esc(ac.callsign)}</b><span>${esc(alt)}</span></div></div>`;
     const icon = L.divIcon({ className: "", html });
     let m = markers[ac.callsign];
     if (!m) { m = markers[ac.callsign] = L.marker([ac._lat, ac._lon], { icon }).addTo(map); m.on("click", () => select(ac.callsign)); }
@@ -372,7 +373,7 @@ function select(cs) {
   selected = selected === cs ? null : cs; const a = state.aircraft.find(x => x.callsign === cs);
   if (selected && a && a.lat != null) map.panTo([a.lat, a.lon]);
   render(state);
-  document.querySelector(`.ac[data-cs="${cs}"]`)?.scrollIntoView({ block: "nearest" });
+  document.querySelector(`.ac[data-cs="${CSS.escape(cs)}"]`)?.scrollIntoView({ block: "nearest" });
 }
 
 // ---------- audio ------------------------------------------------------------
@@ -432,7 +433,7 @@ $("c-play").onclick = () => post("toggle");
 $("c-next").onclick = () => post("next");
 $("spd").onclick = e => { const b = e.target.closest("button"); if (b) post("speed", Number(b.dataset.s)); };
 document.addEventListener("keydown", e => {
-  if (!state || !state.replay || e.target.matches("input, textarea")) return;
+  if (!state || !state.replay || state.replay.preparing || e.target.matches("input, textarea")) return;   // no controls while preparing
   if (e.key === " ") { e.preventDefault(); post("toggle"); }
   else if (e.key === "ArrowRight") post("next");
 });

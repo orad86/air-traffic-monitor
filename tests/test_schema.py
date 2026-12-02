@@ -141,6 +141,15 @@ def test_flat_records_one_per_message_airport_facts_once_per_burst():
     assert sc.clip_of(r2["id"]) == DOC["clip"] and sc.clip_of(DOC["clip"]) == DOC["clip"]
 
 
+def test_an_update_rides_on_a_message_of_its_own_aircraft():
+    # the model cites message 2 (CSN's) as evidence for CWC: the update goes on CWC's last message instead
+    doc = DOC | {"aircraft_updates": [{"callsign": "CWC", "state": "final", "messages": [2]}]}
+    recs = sc.flat_records(doc)
+    assert [len(r.get("updates", [])) for r in recs] == [0, 0, 1]
+    csn = DOC | {"aircraft_updates": [{"callsign": "CSN", "state": "downwind", "messages": [2]}]}
+    assert [len(r.get("updates", [])) for r in sc.flat_records(csn)] == [0, 1, 0]
+
+
 def test_primary_is_sender_then_first_addressee_never_mentioned():
     assert sc.primary([A("X", "mentioned"), A("Y", "addressee"), A("Z", "sender")])["callsign"] == "Z"
     assert sc.primary([A("X", "mentioned"), A("Y", "addressee")])["callsign"] == "Y"

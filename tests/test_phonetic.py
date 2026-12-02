@@ -90,3 +90,9 @@ def test_supported_accepts_dropped_letters_but_not_a_different_callsign():
     assert not phonetic.supported("CHA", "צ'רלי סיירה צ'רלי רומיאו")
     assert not phonetic.supported("CHA", "צ'רלי")  # a lone Charlie says nothing about who it is
     assert phonetic.spelled("הרצליה מגדל וצ'רלי") == [] and phonetic.spelled("צ'רלי וויסקי") == ["CW"]
+
+
+def test_a_lone_charlie_names_nobody():
+    text = "צ'רלי, מותר לנחות מסלול 28"
+    assert p.candidates(text) == []
+    assert p.validate("CXY", text, {"CWC": 2}) is None

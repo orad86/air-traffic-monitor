@@ -8,8 +8,17 @@ import subprocess
 import tempfile
 import wave
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
+
+
+class Call(NamedTuple):
+    """One call cut out of a clip by split_calls."""
+
+    audio: np.ndarray
+    speech_s: float  # seconds of speech above the noise in it
+    start_s: float  # where it starts in the clip
 
 
 def read_wav(path) -> tuple[np.ndarray, int]:
@@ -67,8 +76,8 @@ def split_on_pauses(
 
 def split_calls(
     x: np.ndarray, sr: int, gap_s: float = 0.6, margin_db: float = 6.0, min_speech_s: float = 0.15, win_s: float = 0.05
-) -> list[tuple[np.ndarray, float]]:
-    """Cut a clip into single calls: (piece, seconds of speech) in time order.
+) -> list[Call]:
+    """Cut a clip into single calls, in time order.
 
     The squelch can stay open through pauses and join several transmissions into one clip (tower, pilot, readback), and
     the speech model then transcribes only one of them. Cuts go in the middle of each pause of at least gap_s, so every
@@ -76,7 +85,7 @@ def split_calls(
     pieces with no speech above the noise (min_speech_s) are skipped, as a noise-only piece makes the model hallucinate."""
     n = int(sr * win_s)
     if len(x) < n * 4:
-        return [(x, len(x) / sr)]
+        return [Call(x, len(x) / sr, 0.0)]
     blocks = x[: len(x) // n * n].reshape(-1, n)
     db = 20 * np.log10(np.sqrt((blocks**2).mean(1)) + 1e-9)
     voiced = db >= np.percentile(db, 15) + margin_db
@@ -91,9 +100,10 @@ def split_calls(
     for a, b in zip(bounds[:-1], bounds[1:]):
         speech = float(voiced[a:b].sum()) * win_s
         if speech >= min_speech_s:
+            start = 0 if a == 0 else a * n
             end = len(x) if b == len(voiced) else b * n  # the last piece keeps the remainder after the last block
-            out.append((x[0 if a == 0 else a * n : end], speech))
-    return out or [(x, float(voiced.sum()) * win_s)]
+            out.append(Call(x[start:end], speech, start / sr))
+    return out or [Call(x, float(voiced.sum()) * win_s, 0.0)]
 
 
 def write_tmp(x: np.ndarray, sr: int) -> Path:

@@ -15,6 +15,8 @@ from .log import prune_iq, save_segment
 from .squelch import Squelch
 
 BLOCK_S = 0.1
+REOPEN_TRIES = 5  # after a burst the dongle can still be busy for a moment: retry opening the voice stream
+REOPEN_WAIT_S = 1.0  # first wait; it grows with each try
 
 
 def _prune(cfg: dict) -> None:
@@ -31,6 +33,7 @@ def run_capture(
     stream_factory=None,
     burst_fn=None,
     clock=time.monotonic,
+    sleep=time.sleep,
 ) -> int:
     """Capture until interrupted (or max_seconds of voice). Returns number of transmissions saved.
 
@@ -43,15 +46,18 @@ def run_capture(
     burst_fn = burst_fn or (lambda c: transponder.scan(c))
     max_blocks = int(max_seconds / BLOCK_S) if max_seconds else None
     last_burst, failures, n, saved = float("-inf"), 0, 0, 0
+    after_burst, reopen_tries = False, 0
     _prune(cfg)
 
     def burst_due() -> bool:
         return bursts_on and not sq.active and sq.idle_s >= xp["quiet_s"] and clock() - last_burst >= xp["interval_s"]
 
     while True:
-        stream = stream_factory(r)
+        stream, got_block = None, False
         try:
+            stream = stream_factory(r)
             for block, level, raw in stream:
+                got_block, reopen_tries = True, 0
                 seg = sq.feed(block, level, raw)
                 if seg:
                     on_entry(save_segment(seg, cfg["storage"], radio=r))
@@ -65,9 +71,16 @@ def run_capture(
                     break
             else:
                 return saved  # stream ended (only happens with a finite fake stream)
+        except Exception:
+            if not (after_burst and not got_block and reopen_tries < REOPEN_TRIES):
+                raise
+            reopen_tries += 1  # the dongle is not free yet after the burst: wait and reopen, voice must go on
+            sleep(REOPEN_WAIT_S * reopen_tries)
+            sq.rewarm()  # the new stream starts with its own transient
+            continue
         finally:
             getattr(stream, "close", lambda: None)()  # releases the dongle before the burst
-        last_burst = clock()
+        after_burst, last_burst = True, clock()
         try:
             rec = burst_fn(cfg)
             transponder.log_burst(rec, cfg)

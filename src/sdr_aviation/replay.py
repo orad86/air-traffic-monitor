@@ -16,33 +16,42 @@ from .config import ROOT
 
 
 class SimClock:
-    """A clock that runs `speed` times faster than real time, and can be paused, re-timed and moved forward."""
+    """A clock that runs `speed` times faster than real time, and can be paused, re-timed and moved forward.
+
+    Thread-safe: the replay thread moves it while the web thread pauses it or changes its speed."""
 
     def __init__(self, start: datetime, speed: float, real=time.monotonic):
         self.speed, self.paused, self._real, self._base, self._t0 = speed, False, real, start, real()
+        self._lock = threading.Lock()
 
     def now(self) -> datetime:
+        with self._lock:
+            return self._now()
+
+    def _now(self) -> datetime:
         if self.paused:
             return self._base
         return self._base + timedelta(seconds=(self._real() - self._t0) * self.speed)
 
-    def _rebase(self) -> None:
-        self._base, self._t0 = self.now(), self._real()
-
     def set_speed(self, speed: float) -> None:
-        self._rebase()
-        self.speed = speed
+        with self._lock:
+            self._base, self._t0 = self._now(), self._real()
+            self.speed = speed
 
     def pause(self) -> None:
-        self._rebase()
-        self.paused = True
+        with self._lock:
+            self._base, self._t0 = self._now(), self._real()
+            self.paused = True
 
     def resume(self) -> None:
-        self._t0, self.paused = self._real(), False
+        with self._lock:
+            if self.paused:  # resuming a running clock must not move it back to where it was last paused
+                self._t0, self.paused = self._real(), False
 
     def jump_to(self, t: datetime) -> None:
-        if t > self.now():  # never go backwards
-            self._base, self._t0 = t, self._real()
+        with self._lock:
+            if t > self._now():  # never go backwards
+                self._base, self._t0 = t, self._real()
 
 
 def load_records(cfg: dict, root: Path = ROOT, day: str | None = None, fresh: bool = False) -> list[dict]:
@@ -179,9 +188,11 @@ class Replay:
         self.tracker.clock = self.clock.now
 
     def status(self) -> dict:
+        # no self._lock here: the tracker calls this while holding its own lock, and run() takes the two the other way
         span = (arrival(self.records[-1]) - self._start()).total_seconds() or 1
         pos = (self.clock.now() - self._start()).total_seconds() / span
-        prep = {"done": self._preparing[0], "total": self._preparing[1]} if self._preparing else None
+        preparing = self._preparing  # read once: prepare() may set it to None meanwhile
+        prep = {"done": preparing[0], "total": preparing[1]} if preparing else None
         return {
             "preparing": prep,
             "running": not self.clock.paused,
@@ -193,9 +204,19 @@ class Replay:
             "progress": round(min(1.0, max(0.0, pos)), 4),
         }
 
+    ACTIONS = ("pause", "play", "toggle", "speed", "next", "restart")
+
     def control(self, action: str, speed: float | None = None) -> dict:
+        """Apply one dashboard control. Controls are ignored while the clips are being prepared, and pause/next do
+        nothing once the replay has ended. Raises ValueError for an unknown action or a speed out of range."""
+        if action not in self.ACTIONS:
+            raise ValueError(f"unknown replay action: {action!r} (one of {', '.join(self.ACTIONS)})")
+        if action == "speed" and not (isinstance(speed, int | float) and 0 < speed <= 120):
+            raise ValueError("speed must be a number above 0 and at most 120")
         with self._lock:
-            if action == "pause" and not self.done:
+            if self._preparing is not None:
+                pass  # the clock starts when preparing ends
+            elif action == "pause" and not self.done:
                 self._user_paused = True
                 self.clock.pause()
             elif action == "play":
@@ -204,15 +225,13 @@ class Replay:
                     self.clock.resume()
             elif action == "toggle" and not self.done:
                 return self.control("play" if self._user_paused else "pause")
-            elif action == "speed" and speed and 0 < speed <= 120:
+            elif action == "speed":
                 self.speed = float(speed)
                 self.clock.set_speed(self.speed)
             elif action == "next" and not self.done:
                 self._next = True
             elif action == "restart":
                 self._restart = True
-            else:
-                raise ValueError(f"unknown replay action: {action}")
         return self.status()
 
     def prepare(self, apply_fn, log=lambda m: None) -> None:
@@ -236,6 +255,7 @@ class Replay:
             self._preparing[0] = i
         with self._lock:
             self._preparing = None
+            self._user_paused = False
             self._new_clock()
 
     # ---- playback ---------------------------------------------------------

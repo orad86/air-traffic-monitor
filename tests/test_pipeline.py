@@ -62,3 +62,29 @@ def test_prompt_has_alphabet_runway_and_hebrew_radio_words():
 def test_prompt_names_bazra_as_the_ctr_entry_and_exit_point():
     p = transcribe.build_prompt()
     assert "בצרה" in p and "הכניסה והיציאה" in p
+
+
+def test_usage_today_counts_todays_calls_and_reads_only_new_lines(tmp_path, monkeypatch):
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    log = tmp_path / "usage.jsonl"
+    monkeypatch.setattr(transcribe, "USAGE_LOG", log)
+    today = datetime.now(UTC)
+    rows = [{"ts": (today - timedelta(days=1)).isoformat(), "kind": "x"}, {"ts": today.isoformat(), "kind": "x"}]
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert transcribe.usage_today() == 1
+    transcribe.log_usage("picture", "m")
+    assert transcribe.usage_today() == 2
+    with open(log, "a") as f:
+        f.write('{"ts": "' + today.isoformat())  # a line still being written is not counted yet
+    assert transcribe.usage_today() == 2
+
+
+def test_worker_finishes_the_queue_on_close(monkeypatch):
+    seen = []
+    monkeypatch.setattr(pipeline, "process_entry", lambda e, cfg, context=None: {"text": "", **e})
+    w = pipeline.Worker({}, on_result=seen.append)
+    for i in range(3):
+        w.submit({"id": i})
+    assert w.close() == 0 and [r["id"] for r in seen] == [0, 1, 2]

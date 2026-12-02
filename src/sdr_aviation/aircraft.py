@@ -310,10 +310,10 @@ def clearance_fits(clearance: str | None, state: str | None) -> bool:
     c = clearance.lower()
     if re.search(r"take ?off|depart|line ?up|lined up", c):
         return state in ("holding", "lined_up", "taking_off")
-    if re.search(r"land|touch|go|option|low ?pass|approach", c):
+    if re.search(r"land|touch|\bgo[ -]?around\b|option|low ?pass|approach", c):
         return state in ("downwind", "base", "final", "landing")
     if re.search(r"taxi|hold|park|apron|vacate|ramp", c):
-        return state in GROUND_ONLY or state == "parked"
+        return state in GROUND_ONLY
     if re.search(r"number|follow|extend|behind|downwind|base|final|circuit|report|join|orbit", c):
         return state in _APPROACH
     return True

@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import wave
 from datetime import UTC, datetime
 from pathlib import Path
 
-import numpy as np
-
 from .config import ROOT
 
+OPENAI_TIMEOUT_S = 60  # one stuck request must not hold the single worker thread for the SDK's 10-minute default
 USAGE_LOG = ROOT / "data" / "log" / "usage.jsonl"  # one row per paid API call (tests point this elsewhere)
 
 
@@ -29,7 +29,7 @@ def client():
 
     if not os.environ.get("OPENAI_API_KEY"):
         raise RuntimeError("OPENAI_API_KEY is empty. Put your key in .env")
-    return OpenAI()
+    return OpenAI(timeout=OPENAI_TIMEOUT_S)
 
 
 PROMPT_ALPHABET = (
@@ -63,12 +63,37 @@ def build_prompt(callsigns: list[str] | None = None) -> str:
 
 
 def log_usage(kind: str, model: str, **extra) -> None:
-    """Append one API call to the usage log."""
+    """Append one API call to the usage log (one log per machine, also for replays)."""
     path = USAGE_LOG
     path.parent.mkdir(parents=True, exist_ok=True)
     row = {"ts": datetime.now(UTC).isoformat(timespec="seconds"), "kind": kind, "model": model, **extra}
     with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(row) + "\n")
+
+
+_usage = {"path": None, "day": None, "pos": 0, "count": 0}  # what usage_today() has read so far
+_usage_lock = threading.Lock()
+
+
+def usage_today() -> int:
+    """API calls logged today (UTC). Reads only what was appended since the last call: the dashboard asks every poll."""
+    path, today = USAGE_LOG, datetime.now(UTC).strftime("%Y-%m-%d")
+    with _usage_lock:
+        if (_usage["path"], _usage["day"]) != (path, today) or (path.exists() and path.stat().st_size < _usage["pos"]):
+            _usage.update(path=path, day=today, pos=0, count=0)  # new day, other file, or the file was rewritten
+        if not path.exists():
+            return 0
+        with open(path, "rb") as f:
+            f.seek(_usage["pos"])
+            chunk = f.read()
+        complete = chunk[: chunk.rfind(b"\n") + 1]  # a line still being written is read next time
+        for line in complete.splitlines():
+            try:
+                _usage["count"] += json.loads(line).get("ts", "").startswith(today)
+            except ValueError:
+                continue
+        _usage["pos"] += len(complete)
+        return _usage["count"]
 
 
 def _local(wav: Path, cfg: dict, callsigns: list[str] | None = None) -> str:
@@ -110,12 +135,15 @@ def transcribe_clip(wav: Path, cfg: dict, api=None, callsigns: list[str] | None 
         x, sr = audio.read_wav(wav)
     except (EOFError, wave.Error):  # not a readable WAV: nothing to cut, transcribe the file as it is
         return one(wav).strip(), {}
-    pieces = audio.split_calls(x, sr, t.get("split_gap_s", 0.6)) if t.get("split_calls", True) else [(x, len(x) / sr)]
+    if t.get("split_calls", True):
+        pieces = audio.split_calls(x, sr, t.get("split_gap_s", 0.6))
+    else:
+        pieces = [audio.Call(x, len(x) / sr, 0.0)]
     retries = int(t.get("piece_retries", 2))
     wps = float(t.get("max_words_per_s", 6))
 
-    def run(item: tuple[np.ndarray, float]) -> tuple[str, int, str | None]:
-        piece, speech = item
+    def run(call: audio.Call) -> tuple[str, int, str | None]:
+        piece, speech = call.audio, call.speech_s
         single = len(pieces) == 1  # the whole clip: its speech estimate is unreliable, no plausibility check
         ok = (lambda s: True) if single else (lambda s: plausible(s, speech, wps))
         path = wav if single else audio.write_tmp(piece, sr)
@@ -141,10 +169,9 @@ def transcribe_clip(wav: Path, cfg: dict, api=None, callsigns: list[str] | None 
     text = "\n".join(tx for tx, _, _ in done if tx)
     if len(pieces) == 1 and done[0][1] == 1:
         return text, {}
-    starts = np.cumsum([0] + [len(p) for p, _ in pieces[:-1]]) / sr
     out = []
-    for s, (_, sp), (tx, a, rej) in zip(starts, pieces, done):
-        p = {"start_s": round(float(s), 2), "speech_s": round(sp, 2), "text": tx, "attempts": a}
+    for call, (tx, a, rej) in zip(pieces, done):
+        p = {"start_s": round(call.start_s, 2), "speech_s": round(call.speech_s, 2), "text": tx, "attempts": a}
         if rej:
             p["rejected"] = rej
         out.append(p)
