@@ -236,7 +236,7 @@ def test_simulated_time_stands_still_while_a_clip_is_analysed(tmp_path):
         seen.append(rp.clock.now())
 
     rp = Replay(t, [message(0)], speed=10, apply=slow, sleep=real.sleep, real=real)
-    rp._play_one(message(0))
+    rp._play_one(message(0))  # one clip, not the whole replay (run() pauses the clock at the end)
     assert seen[0] == seen[1] and not rp.clock.paused and not rp.status()["paused"]
     real.t += 1
     assert rp.clock.now() == seen[0] + timedelta(seconds=10)  # and it runs again afterwards
@@ -251,7 +251,7 @@ def test_a_pause_pressed_during_analysis_is_kept(tmp_path):
         real.t += 100
 
     rp = Replay(t, [message(0)], speed=10, apply=apply, sleep=real.sleep, real=real)
-    rp._play_one(message(0))
+    rp._play_one(message(0))  # one clip, not the whole replay (run() pauses the clock at the end)
     assert rp.status()["paused"] and rp.clock.paused  # not resumed behind the user's back
     now = rp.clock.now()
     real.t += 50
@@ -272,7 +272,7 @@ def test_play_pressed_during_analysis_resumes_afterwards(tmp_path):
         real.t += 100
 
     rp = Replay(t, [message(0)], speed=10, apply=apply, sleep=real.sleep, real=real)
-    rp._play_one(message(0))
+    rp._play_one(message(0))  # one clip, not the whole replay (run() pauses the clock at the end)
     assert not rp.clock.paused and not rp.status()["paused"]
 
 
@@ -396,3 +396,15 @@ def test_build_plays_stored_records_on_an_empty_tracker(tmp_path):
     assert tracker.root == tmp_path / "live" and ctrl.tracker is tracker
     ctrl.run()
     assert [e["callsign"] for e in tracker.snapshot()["feed"]] == ["CSN"]
+
+
+def test_load_captures_has_every_recording_in_time_order(tmp_path):
+    from sdr_aviation import storage
+    from sdr_aviation.replay import load_captures
+
+    for day, hhmmss in (("2026-12-01", "091500"), ("2026-11-30", "080000"), ("2026-12-01", "090000")):
+        ts = f"{day}T{hhmmss[:2]}:{hhmmss[2:4]}:{hhmmss[4:]}+00:00"
+        row = {"id": f"{day}T{hhmmss}Z", "ts_utc": ts, "audio": f"a/{day}/{hhmmss}.wav"}  # never transcribed
+        storage.append_jsonl(storage.day_file(CFG, day, storage.CAPTURE, tmp_path), row)
+    assert [r["id"][11:17] for r in load_captures(CFG, tmp_path)] == ["080000", "090000", "091500"]
+    assert [r["id"][11:17] for r in load_captures(CFG, tmp_path, day="2026-12-01")] == ["090000", "091500"]

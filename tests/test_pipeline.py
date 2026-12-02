@@ -39,3 +39,17 @@ def test_worker_finishes_the_queue_on_close(monkeypatch):
     for i in range(3):
         w.submit({"id": i})
     assert w.close() == 0 and [r["id"] for r in seen] == [0, 1, 2]
+
+
+def test_worker_reports_a_failed_entry_and_keeps_going(monkeypatch):
+    def process(entry, cfg, hints=None):
+        if entry["id"] == 1:
+            raise TimeoutError("API timeout")
+        return {"text": "", **entry}
+
+    seen, errors = [], []
+    monkeypatch.setattr(pipeline, "process_entry", process)
+    w = pipeline.Worker({}, on_result=seen.append, on_error=lambda entry, err: errors.append((entry["id"], str(err))))
+    for i in range(3):
+        w.submit({"id": i})
+    assert w.close() == 0 and [r["id"] for r in seen] == [0, 2] and errors == [(1, "API timeout")]

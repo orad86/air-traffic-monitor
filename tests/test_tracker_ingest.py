@@ -316,9 +316,10 @@ def test_replay_caches_every_message_of_a_clip(tmp_path):
     t.apply = lambda r: seen.append(r)
     out = [{"id": "c.1.1", "ts_utc": rec["ts_utc"]}, {"id": "c.1.2", "ts_utc": rec["ts_utc"]}]
     rp = replay.Replay(t, [rec], apply=lambda r: out)
-    rp._play_one(rec)  # analysed once ...
+    rp.run()  # analysed once ...
     seen.clear()
-    rp._play_one(rec)  # ... and replayed from the cache: both messages are applied again
+    rp.control("restart")
+    rp.run()  # ... and replayed from the cache: both messages are applied again
     assert [r["id"] for r in seen] == ["c.1.1", "c.1.2"]
 
 

@@ -1,6 +1,11 @@
+import io
+from contextlib import contextmanager
+from types import SimpleNamespace
+
 import pytest
 
 from sdr_aviation import config, radio
+from tests.fakes import am_iq
 
 
 def test_rtl_sdr_cmd_tunes_below_the_target(monkeypatch):
@@ -30,3 +35,21 @@ def test_stream_closes_process_when_consumer_stops(monkeypatch):
     assert len(raw) == 48000 and len(audio) == 1600
     gen.close()
     assert time.time() - t < 10
+
+
+def test_stream_demod_yields_aligned_blocks_then_reports_a_stopped_dongle(monkeypatch):
+    r = config.radio(config.load())
+    data = io.BytesIO(am_iq(0.2, 0.3, offset=r.tune_offset_hz) + b"\x80" * 10)  # two 0.1 s blocks, then a stub
+
+    @contextmanager
+    def fake_spawned(cmd, stdout=None, popen=None):
+        yield SimpleNamespace(stdout=data)
+
+    monkeypatch.setattr(radio, "rtl_sdr_cmd", lambda radio_cfg: ["rtl_sdr"])
+    monkeypatch.setattr(radio, "spawned", fake_spawned)
+    gen = radio.stream_demod(r)
+    for _ in range(2):
+        audio, level, raw = next(gen)
+        assert len(raw) == r.iq_rate // 10 * 2 and len(audio) == r.sample_rate // 10 and level > -60
+    with pytest.raises(RuntimeError, match="rtl_sdr stopped"):
+        next(gen)
