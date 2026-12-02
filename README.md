@@ -1,5 +1,9 @@
 # Air Traffic Monitor
 
+[![CI](https://github.com/orad86/air-traffic-monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/orad86/air-traffic-monitor/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
+
 A live air picture of Herzliya airport (LLHZ, Israel) built only from its radio frequency.
 
 An RTL-SDR dongle listens to 125.6 MHz and records every transmission. Each one is transcribed (Hebrew with English
@@ -7,7 +11,11 @@ callsigns), and an LLM works out who said what to whom and where each aircraft i
 map in the browser. Between calls the same dongle samples transponder traffic on 1090 MHz, which confirms callsigns,
 altitudes and air/ground.
 
-Status: a working prototype, used daily on one dongle. MIT licensed.
+Status: a working prototype, used daily on one dongle. Open source under the MIT license; issues and pull requests
+are welcome ([CONTRIBUTING.md](CONTRIBUTING.md)).
+
+> **Not for navigation.** A hobby tool built from a public radio channel, not an air traffic service. Never use it
+> for separation or any safety decision. Receiving is legal in most countries, but check your local rules.
 
 ![The dashboard during a replay: map with the runway, circuit, reporting points and aircraft with uncertainty rings;
 side panel with one line per aircraft and the radio conversation](docs/images/dashboard.jpg)
@@ -169,6 +177,16 @@ UPDATE_GOLDEN=1 uv run pytest tests/test_golden.py   # only after an intended be
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `ruff check`, `ruff format --check` and `pytest` on
 every pull request. See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, the test layout and the style rules.
+
+## Privacy and security
+
+The dashboard has no login and listens on `127.0.0.1` only; keep it that way unless you trust the network. Clips and
+transcripts are sent to the OpenAI API. Details and how to report a problem: [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). Changes to transcription, the prompt or the demodulator need an `eval`
+result on labelled clips. [docs/experiments.md](docs/experiments.md) lists what was already tried.
 
 ## License
 

@@ -1,6 +1,6 @@
 [project]
 name = "air-traffic-monitor"
-version = "0.0.30"
+version = "0.0.31"
 description = "Live air picture of Herzliya airport (LLHZ) from its tower frequency: RTL-SDR capture, Hebrew speech-to-text, LLM analysis and a map"
 readme = "README.md"
 license = "MIT"
